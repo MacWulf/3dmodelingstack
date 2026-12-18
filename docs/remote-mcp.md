@@ -69,3 +69,27 @@ Provider-side revocation, if desired, happens in your account authorization sett
 
 ## Verification
 Tests use synthetic tokens and mocked remote sessions, not live account data. Public unauthenticated initialization/endpoint probes returned HTTP 401 for both remote services. Authenticated tool discovery and actual generation require owner OAuth authorization on their local machine. No credits were spent during development.
+
+## v0.3 — Meshy live quoting and optional bounded auto-run
+
+The authenticated Free account structured response contract supports standard geometry and a live price table. The bridge now distinguishes `check_rigging` as a **charged** action. It never uses it as a balance/read-only probe. The public CLI account report and orchestrator account response omit the account email.
+
+After updating, an operator can check live account/price/tool discovery without consuming credits:
+
+```powershell
+.\.venv\Scripts\python.exe -m stack3d.remote_cli verify-meshy
+```
+
+Optional one-time approval for a locally bounded total amount of free credits (replace the example with your desired allowance):
+
+```powershell
+.\.venv\Scripts\python.exe -m stack3d.remote_cli enable-meshy-auto 25
+```
+
+Confirm FREE if appropriate. This enables exact live pricing for supported default/known standard-geometry variants of text preview, image-to-3D, 2k refinement and check-rigging only. Unknown parameters/prices, paid plans, missing structured price data, insufficient live balance and exhausted local allowance fail closed. Every automatic operation checks the current authenticated plan and credit balance before reserving; the price is rechecked before submitting once. The reservation ledger conservatively counts reserved credits even when the outcome is uncertain. No replenishment is automatic. New login/logout disables the stored allowance. To revoke:
+
+```powershell
+.\.venv\Scripts\python.exe -m stack3d.remote_cli disable-meshy-auto
+```
+
+Other Meshy operations and Tripo continue to require explicit quote/credit approval. The policy lives in private local storage; no login/plan details or account-specific balances are committed. The automatic quote contract has synthetic tests; the user must authorize and run any real generation locally. A Free account can have geometry/texture/download restrictions; having positive credits does not guarantee every output is downloadable.

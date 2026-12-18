@@ -3,6 +3,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP, Image
 from .orchestrator import Orchestrator
 from .remote import Remote
+from .meshy_credits import account_projection
 from .remote_download import result_links, download
 from urllib.parse import urlparse
 
@@ -44,7 +45,8 @@ def build(root):
     @mcp.tool()
     async def remote_provider_read(provider:str, tool:str, arguments:dict)->dict:
         """Invoke only allowlisted read-only account, task and asset tools. Results may contain private links; never commit them."""
-        return await remote.read(provider,tool,arguments)
+        result=await remote.read(provider,tool,arguments)
+        return account_projection(result) if provider=="meshy" and tool=="get_account" else result
     @mcp.tool()
     def stage_remote_operation(job:str, provider:str, tool:str, arguments:dict)->dict:
         """Stage exact remote tool arguments for local free-credit authorization, never runs the operation."""
@@ -57,7 +59,7 @@ def build(root):
         return remote.status(operation)
     @mcp.tool()
     async def execute_remote_operation(operation:str)->dict:
-        """Submit once after local operator verified the exact free-credit quote. Uncertain responses are never retried."""
+        """Submit once after local operator verified the quote or enabled a bounded Meshy free-credit allowance. Uncertain responses are never retried."""
         if orch.status(remote.status(operation)["job"])["status"] not in {"ready","revise"}:
             raise ValueError("Asset must be ready or in revision")
         return await remote.execute(operation)

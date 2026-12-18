@@ -13,9 +13,10 @@ import hashlib
 from threading import RLock
 import jsonschema
 from .remote_auth import connect, tools_for, private_root, write_private, ENDPOINTS
+from .meshy_credits import quote, account_projection
 
 READ={
- "meshy": {"get_balance","get_account","get_task","list_tasks","check_rigging","list_animations"},
+ "meshy": {"get_balance","get_account","get_task","list_tasks","list_animations"},
  "tripo": {"tripo_get_model_task","tripo_get_model_task_progress","tripo_get_model_task_by_idempotency_key",
            "tripo_get_image_task_by_idempotency_key","tripo_list_model_tasks","tripo_list_active_model_tasks",
            "tripo_list_model_assets","tripo_get_model_asset","tripo_list_image_assets","tripo_get_image_asset",
@@ -23,7 +24,7 @@ READ={
 }
 MUTATE={
  "meshy": {"text_to_3d_preview","text_to_3d_refine","image_to_3d","multi_image_to_3d",
-           "texture_model","remesh_model","rig_model","animate_model","text_to_motion","download_model"},
+           "texture_model","remesh_model","check_rigging","rig_model","animate_model","text_to_motion","download_model"},
  "tripo": {"tripo_text_to_model","tripo_image_to_model","tripo_multiview_to_model","tripo_smart_low_poly_model",
            "tripo_segment_model","tripo_complete_model","tripo_uv_unwrap","tripo_texture_model",
            "tripo_texture_upscale","tripo_generate_pbr","tripo_rig_model","tripo_text_to_motion",
@@ -41,6 +42,7 @@ class Remote:
         self.root.mkdir(mode=0o700,parents=True,exist_ok=True)
         self.connector=connector
         self.lock=RLock()
+        self.auto_lock=asyncio.Lock()
     def _path(self,op): return self.root/(str(uuid.UUID(op))+".json")
     def _load(self,op): return json.loads(self._path(op).read_text(encoding="utf-8"))
     def _save(self,s): write_private(self._path(s["id"]),s)
@@ -96,7 +98,64 @@ class Remote:
             s.update(state="approved",reserved_credits=credits,verified_free_balance=verified_free_balance,
                      quote_source=quote_source,expires=(now()+timedelta(minutes=15)).isoformat())
             self._save(s);return self.status(op)
+    def _auto_path(self): return self.root/"policy"/"meshy-auto.json"
+    def disable_auto(self): self._auto_path().unlink(missing_ok=True)
+    async def enable_auto(self,limit):
+        """Local operator opt-in, not exposed to the AI. No personal identifiers stored."""
+        if type(limit) is not int or limit<=0:
+            raise ValueError("Positive bounded credit allowance required")
+        account=await self.read("meshy","get_account",{})
+        balance=await self.read("meshy","get_balance",{})
+        from .meshy_credits import structured,nonnegative_int
+        a,b=structured(account),structured(balance)
+        if a.get("tier")!="free" or b.get("downloads",{}).get("plan")!="free" or limit>nonnegative_int(b.get("balance")):
+            raise ValueError("Free plan and sufficient live credits required")
+        with self.lock:
+            if self._auto_path().exists():
+                raise ValueError("Existing allowance must be explicitly disabled first")
+            write_private(self._auto_path(),{"id":str(uuid.uuid4()),"limit":limit,"created":now().isoformat()})
+        return {"enabled":True,"limit":limit}
+
+    async def auto_approve(self,op):
+        # Serialize live checks and persisted reservations in this single operator server.
+        async with self.auto_lock:
+            s=self._load(op)
+            if s["state"]!="awaiting_approval" or s["provider"]!="meshy":
+                raise ValueError("Only awaiting Meshy operations can use auto policy")
+            if not self._auto_path().is_file():
+                raise ValueError("Fresh local credit approval or enabled Meshy allowance required")
+            policy=json.loads(self._auto_path().read_text(encoding="utf-8"))
+            account=await self.read("meshy","get_account",{})
+            balance=await self.read("meshy","get_balance",{})
+            cost,available=quote(s["tool"],s["arguments"],account,balance)
+            with self.lock:
+                if not self._auto_path().is_file() or json.loads(self._auto_path().read_text())!=policy:
+                    raise ValueError("Local allowance changed during quote")
+                spent=0
+                for path in self.root.glob("*.json"):
+                    item=json.loads(path.read_text(encoding="utf-8"))
+                    if item.get("auto_policy")==policy["id"]:
+                        spent+=item.get("reserved_credits",0)
+                if cost>policy["limit"]-spent:
+                    raise ValueError("Local Meshy allowance exhausted")
+                self.approve(op,cost,available,"Live authenticated Meshy get_balance structured pricing",True)
+                approved=self._load(op)
+                approved["auto_policy"]=policy["id"]
+                self._save(approved)
+
     async def execute(self,op):
+        first=self._load(op)
+        if first["state"]=="awaiting_approval" and first["provider"]=="meshy" and self._auto_path().is_file():
+            await self.auto_approve(op)
+        pending=self._load(op)
+        if pending.get("auto_policy") and pending["state"]=="approved":
+            if not self._auto_path().is_file() or json.loads(self._auto_path().read_text())["id"]!=pending["auto_policy"]:
+                raise ValueError("Local auto allowance revoked")
+            account=await self.read("meshy","get_account",{})
+            balance=await self.read("meshy","get_balance",{})
+            amount,_=quote(pending["tool"],pending["arguments"],account,balance)
+            if amount!=pending["reserved_credits"]:
+                raise ValueError("Live price changed after reservation; no submission")
         with self.lock:
             s=self._load(op)
             if s["state"]!="approved" or datetime.fromisoformat(s["expires"])<=now():
