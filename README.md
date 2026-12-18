@@ -1,6 +1,6 @@
 # 3D Asset Orchestrator MCP
 
-A local, single-operator, zero-paid-API foundation for AI-assisted game asset production. ChatGPT/Codex owns creative decisions; the MCP server checkpoints the workflow and runs tools. This is v0.1, not a fully autonomous AAA character generator.
+A local, single-operator, zero-paid-API foundation for AI-assisted game asset production. ChatGPT/Codex owns creative decisions; the MCP server checkpoints the workflow and runs tools. This is v0.2, not a fully autonomous AAA character generator.
 
 ## Install / run
 
@@ -33,13 +33,13 @@ Set `ASSET_WORKSPACE` to an absolute path. One server process per workspace. Sto
 4. Client uses `get_reference` and `get_preview` to actually inspect images. Optional `verify_godot_import` runs native Godot import and mesh scene instantiation. It does not test frame rate or game semantics.
 5. `submit_review` records findings and per-criterion scores. Exceeding every visual threshold and selected technical checks completes the job. Otherwise call `generate_version` with correction notes; the best prior version is retained. Two consecutive non-improvements or the version budget stops the run. `asset_status` reads checkpoints; `recover_interrupted` marks interrupted work without blindly replaying it.
 
-No paid AI API is called. The connected AI client must remain active to inspect images and issue the next tools. The server does not hallucinate scores or issue LLM requests.
+No paid AI API is called. Remote Studio credit-consuming operations require local verified one-use free-credit approval until a reliable live price/balance contract is established. The connected AI client must remain active to inspect images and issue the next tools. The server does not hallucinate scores or issue LLM requests.
 
 ## Generators
 
 - **TripoSR (local, image-to-3D)**: explicit adapter for an existing upstream CLI and locally downloaded weights. Install upstream yourself in a compatible Python/CUDA environment and install this package in the same environment. Copy `examples/providers.example.json` into the workspace as `providers.json` and update absolute paths. It uses a single, pre-cleaned foreground reference image and writes vertex-color GLB; texture baking is not implemented. No real TripoSR inference was executed in the development environment.
 - **Other local AI or Blender generators**: configure a trusted command with `{brief}` and `{output}` placeholders. It must read the supplied brief and produce GLB at the output path. The configuration is operator-controlled; commands are not sandboxed and must not invoke paid or network services.
-- **Meshy / Tripo cloud**: no automatic paid API calls. Their web-generated GLBs may be imported manually where allowed by account terms; preserve license/attribution. Meshy requires a paid API tier, Tripo bills API usage separately. The import path does not manage or verify website credit balances. See [Meshy API pricing](https://docs.meshy.ai/en/api/pricing), [Tripo API terms](https://www.tripo3d.ai/help/api-plugins/tripo-studiotripo-api), [TripoSR upstream](https://github.com/VAST-AI-Research/TripoSR).
+- **Meshy / Tripo Studio remote MCP**: OAuth integration, live tool discovery, allowlisted read tools, staged one-time free-credit approval, remote task evidence and GLB download/import. No paid developer API calls. Free remote access is subject to live account eligibility; see [remote MCP setup and credit/privacy rules](docs/remote-mcp.md).
 
 ## Test
 

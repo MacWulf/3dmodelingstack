@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "3d-asset-orchestrator"
-version = "0.1.0"
+version = "0.2.0"
 description = "Zero-cost, resumable MCP orchestration for game assets"
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.12,<2"]
+dependencies = ["mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5"]
 
 [project.scripts]
 asset-orchestrator = "stack3d.server:main"

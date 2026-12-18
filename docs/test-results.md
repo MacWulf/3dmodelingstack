@@ -33,3 +33,10 @@ During development the native test caught missing world initialization and unava
 ## Reproduce
 
 Use the install instructions and both test commands in README. Native smoke creates an isolated temporary workspace and source fixtures. The repository has no provider credentials, paid service configuration, model weights, or binary fixtures.
+
+## v0.2 remote MCP integration — 2026-12-18
+- Unit suite: 33 passed (18 original + 15 remote tests using synthetic credentials/mock MCP sessions).
+- Native regression: PASS via actual stdio MCP, Blender and Godot, including static LOD triangle counts and rig/action preservation.
+- Public remote service probes: Meshy initialize returned HTTP 401; Tripo endpoint returned HTTP 401. Public OAuth protected resource metadata resolves to the respective MCP resource and authorization server (Meshy api.meshy.ai, Tripo oauth.tripo3d.ai). These are unauthenticated checks, not account login or model generation.
+- Verified remote guard behavior: no mutation without fresh operator approval, non-Free or insufficient balance denied, purchase/unknown tools denied, exact args hashed, expired and modified approvals denied, concurrent outstanding approvals denied, uncertain operation not replayed and blocks further approvals until reconciliation. Both provider mutation contracts tested against mocks; read evidence and safe URL extraction tested. Token write tested in a private temporary directory with fake token and POSIX 0600 permissions.
+- OAuth login, authenticated tool schemas and real AI generation/download on the owner's accounts: pending local browser authorization. No actual user credentials were accessed or created. Zero real credits consumed. The cloud executor HTTPX SOCKS environment lacked socksio; dependency updated to httpx[socks] for installation.

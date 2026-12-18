@@ -5,3 +5,12 @@ __pycache__/
 workspace/
 build/
 dist/
+.env
+.env.*
+!.env.example
+*-oauth.json
+.private-*
+remote-budget.json
+remote-operations/
+credentials/
+tokens/

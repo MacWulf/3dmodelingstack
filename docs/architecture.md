@@ -42,3 +42,6 @@ MCP via official Python SDK; local provider commands accept JSON brief and outpu
 
 ## Future work
 Real AI inference benchmark on the target GPU; provider-specific capability discovery and verified free-balance handling only if a suitable API exists; creative Blender operation plugins (sculpt, retopology, UV/PBR bake, rig, animation, collision), visual loop skill and client integration, richer preview/render and deformation/performance tests, cross-platform installation and hardening.
+
+## v0.2 remote Studio MCP extension
+Two remote provider adapters use the official SDK over authenticated Streamable HTTP with provider-owned OAuth/PKCE. The account connection and remote operation state are intentionally outside the repository. Read-only calls use explicit allowlists and discovered live JSON schemas. A local operator approves a fresh Free-account credit quote and exact argument digest before a single outbound mutation; uncertainty stops retries and further approvals until reconciliation. Task/asset reads and returned artifact links feed the existing Blender pipeline. This preserves zero paid spend but currently introduces a manual remote credit gate and client-driven remote provider selection. See [remote-mcp.md](remote-mcp.md).

@@ -2,9 +2,13 @@ import os
 from pathlib import Path
 from mcp.server.fastmcp import FastMCP, Image
 from .orchestrator import Orchestrator
+from .remote import Remote
+from .remote_download import result_links, download
+from urllib.parse import urlparse
 
 def build(root):
     orch=Orchestrator(root)
+    remote=Remote()
     mcp=FastMCP("3D Asset Orchestrator",instructions=(
         "Collect asset requirements, create a draft, and obtain user approval before approve_asset. "
         "Choose a zero-cost provider, generate/process, inspect all render views and references, "
@@ -33,6 +37,64 @@ def build(root):
                          notes:str="", merge_distance:float=0, source_origin:str="", source_license:str="")->dict:
         """Generate via approved local adapter or import a GLB from workspace/imports; process and render."""
         return orch.generate(job,source,provider,notes,merge_distance,source_origin,source_license)
+    @mcp.tool()
+    async def remote_provider_tools(provider:str)->list[dict]:
+        """Discover authenticated Meshy/Tripo Studio MCP tools and live input schemas. No generation."""
+        return await remote.list(provider)
+    @mcp.tool()
+    async def remote_provider_read(provider:str, tool:str, arguments:dict)->dict:
+        """Invoke only allowlisted read-only account, task and asset tools. Results may contain private links; never commit them."""
+        return await remote.read(provider,tool,arguments)
+    @mcp.tool()
+    def stage_remote_operation(job:str, provider:str, tool:str, arguments:dict)->dict:
+        """Stage exact remote tool arguments for local free-credit authorization, never runs the operation."""
+        if orch.status(job)["status"] not in {"ready","revise"}:
+            raise ValueError("Approved asset must be ready or in revision")
+        return remote.stage(job,provider,tool,arguments)
+    @mcp.tool()
+    def remote_operation_status(operation:str)->dict:
+        """Read only non-sensitive status of staged or submitted operation."""
+        return remote.status(operation)
+    @mcp.tool()
+    async def execute_remote_operation(operation:str)->dict:
+        """Submit once after local operator verified the exact free-credit quote. Uncertain responses are never retried."""
+        if orch.status(remote.status(operation)["job"])["status"] not in {"ready","revise"}:
+            raise ValueError("Asset must be ready or in revision")
+        return await remote.execute(operation)
+    @mcp.tool()
+    def remote_operation_result(operation:str)->dict:
+        """Retrieve actual remote tool response for polling/export. Keep any signed links local."""
+        return remote.result(operation)
+    @mcp.tool()
+    async def remote_asset_read(job:str, provider:str, tool:str, arguments:dict)->dict:
+        """Save private provider task/asset/export evidence for the approved asset; no account data."""
+        if orch.status(job)["status"] not in {"ready","revise"}:
+            raise ValueError("Asset must be ready or in revision")
+        return await remote.read_for_job(job,provider,tool,arguments)
+    @mcp.tool()
+    def remote_artifact_links(operation:str)->list[dict]:
+        """List returned HTTPS link indexes and hosts without revealing signed URL tokens."""
+        return [{"index":i,"host":urlparse(u).hostname} for i,u in enumerate(result_links(remote.result(operation)))]
+    @mcp.tool()
+    async def download_remote_version(job:str, operation:str, link_index:int, license:str, notes:str="")->dict:
+        """Download a returned GLB to local imports and process it. No arbitrary URL or authorization headers."""
+        meta=remote.status(operation)
+        if meta["job"]!=job or meta["state"]!="submitted" or not license.strip():
+            raise ValueError("Submitted operation for this asset and explicit source license required")
+        if orch.status(job)["status"] not in {"ready","revise"}:
+            raise ValueError("Asset must be ready or in revision")
+        urls=result_links(remote.result(operation))
+        if not 0<=link_index<len(urls): raise ValueError("Invalid link index")
+        name=operation+"-"+str(link_index)+".glb"
+        await download(meta["provider"],urls[link_index],orch.root/"imports"/name)
+        return orch.generate(job,name,notes=notes,source_origin=meta["provider"]+":"+operation,source_license=license)
+    @mcp.tool()
+    def import_remote_version(job:str, operation:str, source:str, license:str, notes:str="")->dict:
+        """After downloading the remote GLB into imports, run the Blender pipeline with provenance."""
+        meta=remote.status(operation)
+        if meta["job"]!=job or meta["state"]!="submitted" or not license.strip():
+            raise ValueError("Submitted operation for this asset and explicit source license required")
+        return orch.generate(job,source,notes=notes,source_origin=meta["provider"]+":"+operation,source_license=license)
     @mcp.tool()
     def get_preview(job:str, version:int, view:str)->Image:
         """Return a real rendered image for the AI to inspect."""
