@@ -1,5 +1,9 @@
 # Architecture and approved workflow
 
+The approval-based workflow below remains available for general-purpose assets. The newer
+[local character workflow](character-workflow.md) supplies a separate persistent humanoid
+runner with automated candidate selection, rigging, repair and technical verification.
+
 ## Decisions
 - Zero paid API spend; reuse-first, provider independent.
 - Deterministic checks are preferred and mandatory only where dependable and applicable. Nonempty geometry and finite coordinates are fundamental; other numeric limits must be set in the approved brief.

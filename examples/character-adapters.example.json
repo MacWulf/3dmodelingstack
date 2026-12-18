@@ -1,0 +1,32 @@
+{
+  "references": {
+    "argv": [
+      "C:\\path\\to\\venv\\Scripts\\python.exe",
+      "-m",
+      "stack3d.local_character_ai",
+      "references",
+      "--graph",
+      "C:\\path\\to\\reference-workflows.json",
+      "--model",
+      "local-vision-model",
+      "--request",
+      "{request}",
+      "--result",
+      "{result}"
+    ]
+  },
+  "review": {
+    "argv": [
+      "C:\\path\\to\\venv\\Scripts\\python.exe",
+      "-m",
+      "stack3d.local_character_ai",
+      "review",
+      "--model",
+      "local-vision-model",
+      "--request",
+      "{request}",
+      "--result",
+      "{result}"
+    ]
+  }
+}

@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from mcp.server.fastmcp import FastMCP, Image
 from .orchestrator import Orchestrator
+from .character_pipeline import CharacterPipeline
 from .remote import Remote
 from .meshy_credits import account_projection
 from .remote_download import result_links, download
@@ -10,11 +11,50 @@ from urllib.parse import urlparse
 def build(root):
     orch=Orchestrator(root)
     remote=Remote()
+    characters=CharacterPipeline(root)
     mcp=FastMCP("3D Asset Orchestrator",instructions=(
         "Collect asset requirements, create a draft, and obtain user approval before approve_asset. "
         "Choose a zero-cost provider, generate/process, inspect all render views and references, "
         "then submit criterion scores and evidence. Iterate with targeted notes until complete/stopped. "
         "Never invent visual scores or spend money. An unavailable provider is a blocker, not approval to pay."))
+    @mcp.tool()
+    def create_character_job(description: str, source: str | None = None, geometry: str | None = None,
+                             references: list[str] | None = None, options: dict | None = None,
+                             landmarks: dict | None = None, origin: str = "", license: str = "") -> dict:
+        """Create a local zero-cost humanoid job. All input paths are relative to imports."""
+        return characters.start(description, orch._input(source) if source else None,
+                                orch._input(geometry) if geometry else None,
+                                [orch._input(path) for path in (references or [])],
+                                options, landmarks, origin, license)
+    @mcp.tool()
+    def run_character_job(job: str, steps: int = 1) -> dict:
+        """Run or resume bounded candidate iterations, preserving earlier evidence."""
+        return characters.run(job, steps)
+    @mcp.tool()
+    def character_job_status(job: str) -> dict:
+        """Read the persistent job, evidence, budget and best/accepted candidate."""
+        return characters.status(job)
+    @mcp.tool()
+    def get_character_preview(job: str, candidate: int, view: str) -> Image:
+        """Return a static view, geometry mask, texture map or animation test frame."""
+        state = characters.status(job)
+        if not 1 <= candidate <= len(state["candidates"]):
+            raise ValueError("Unknown character candidate")
+        version = state["candidates"][candidate - 1]
+        folder = Path(version["directory"])
+        if view in {"front", "side", "back", "threequarter", "geometry-mask", "base-color",
+                    "metallic-roughness", "normal"}:
+            path = folder / (view + ".png")
+        elif view in {f"{clip}-{sample}" for clip in ("idle", "walk", "run") for sample in (1, 2)}:
+            path = folder / version["rig_method"] / (view + ".png")
+        else:
+            raise ValueError("Unknown character evidence view")
+        return Image(path=path, format="png")
+    @mcp.tool()
+    def review_character_candidate(job: str, candidate: int, scores: dict[str, float],
+                                   findings: str, evidence: list[str]) -> dict:
+        """Submit visual inspection evidence. Mechanical failures prevent acceptance."""
+        return characters.review(job, candidate, {"scores": scores, "findings": findings, "evidence": evidence})
     @mcp.tool()
     def create_asset(description:str, kind:str, criteria:list[str], references:list[str]=[],
                      threshold:float=80, technical_limits:dict[str,dict[str,int]]|None=None,

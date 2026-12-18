@@ -1,6 +1,6 @@
 # 3D Asset Orchestrator MCP
 
-A local, single-operator, zero-paid-API foundation for AI-assisted game asset production. ChatGPT/Codex owns creative decisions; the MCP server checkpoints the workflow and runs tools. This is v0.4, not a fully autonomous AAA character generator.
+A local, single-operator workflow for AI-assisted game asset production with zero paid API spend. The MCP server checkpoints work and runs native processing and verification tools.
 
 ## Install / run
 
@@ -57,4 +57,8 @@ The native smoke generates an original fixture in Blender, exercises the MCP std
 
 ## Scope
 
-Implemented as a first vertical slice: persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Static mesh reconstruction and base color/metallic-roughness rebaking are implemented as reviewable repair candidates. Automatic creative sculpt/animation-ready retopology, general-purpose PBR baking, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](docs/architecture.md).
+The general asset workflow supports persistent state, provider adapters, imports, version history, visual evidence, technical limits, Blender processing and Godot imports. See [architecture](docs/architecture.md).
+
+## Character refinement and animation
+
+Run the [local character workflow](docs/character-workflow.md) to create and compare bounded Blender repair, PBR and rigging candidates through CLI or MCP. The [target-laptop experiments](docs/character-experiments.md) document measured librarian comparisons and two differently proportioned humanoids.
