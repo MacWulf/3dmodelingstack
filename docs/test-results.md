@@ -43,3 +43,16 @@ Use the install instructions and both test commands in README. Native smoke crea
 
 ## v0.3 — live Meshy balance contract
 An authenticated Free Meshy account returned structured plan, entitlement, credit and price data; account-specific values and identifiers are not retained in the repository. The tests use deliberately synthetic values. 42 unit tests pass, including live-quote parsing, strict unknown-price refusal, paid/insufficient balance refusal, one-use bounded allowance, revocation and charged rig-check classification. Actual automatic generation has not yet been executed against an authenticated account.
+
+## v0.4 — Local TRELLIS.2 adapter
+
+47 unit tests pass (the prior 42 plus 5 new checks of graph/profile
+wiring, schema preflight, PBR GLB header/texture metadata validation,
+one-time OOM fallback, and idempotent local configuration registration).
+The graph was checked against the official ComfyUI native template and
+node definitions from commit f87f531462dd4dab331ee3ae66eeae4e21b73cd1.
+The development machine is Linux without an NVIDIA GPU; the installer,
+CUDA wheel/model downloads and real TRELLIS.2 inference cannot be
+validated on the target Windows machine from this environment.
+No weights or user configuration were committed. The installer's
+real local GPU smoke test is the gate to registering the provider.

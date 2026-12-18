@@ -14,3 +14,7 @@ remote-budget.json
 remote-operations/
 credentials/
 tokens/
+# Local provider installation and machine-specific settings
+local-models/
+providers.json
+providers.json.tmp

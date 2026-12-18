@@ -1,6 +1,6 @@
 # 3D Asset Orchestrator MCP
 
-A local, single-operator, zero-paid-API foundation for AI-assisted game asset production. ChatGPT/Codex owns creative decisions; the MCP server checkpoints the workflow and runs tools. This is v0.3, not a fully autonomous AAA character generator.
+A local, single-operator, zero-paid-API foundation for AI-assisted game asset production. ChatGPT/Codex owns creative decisions; the MCP server checkpoints the workflow and runs tools. This is v0.4, not a fully autonomous AAA character generator.
 
 ## Install / run
 
@@ -37,6 +37,7 @@ No paid AI API is called. Remote Studio credit-consuming operations require loca
 
 ## Generators
 
+- **TRELLIS.2 INT8 (recommended local image-to-3D)**: setup script downloads the official native ComfyUI runtime and public model files, verifies real CUDA inference and a textured PBR GLB, and registers the local provider only on success. Run `git pull` then `python scripts/install_local_model.py` on your NVIDIA PC. See [local setup and limitations](docs/local-model.md). Actual GPU inference on the target PC is pending.
 - **TripoSR (local, image-to-3D)**: explicit adapter for an existing upstream CLI and locally downloaded weights. Install upstream yourself in a compatible Python/CUDA environment and install this package in the same environment. Copy `examples/providers.example.json` into the workspace as `providers.json` and update absolute paths. It uses a single, pre-cleaned foreground reference image and writes vertex-color GLB; texture baking is not implemented. No real TripoSR inference was executed in the development environment.
 - **Other local AI or Blender generators**: configure a trusted command with `{brief}` and `{output}` placeholders. It must read the supplied brief and produce GLB at the output path. The configuration is operator-controlled; commands are not sandboxed and must not invoke paid or network services.
 - **Meshy / Tripo Studio remote MCP**: OAuth integration, live tool discovery, allowlisted read tools, staged one-time free-credit approval, remote task evidence and GLB download/import. No paid developer API calls. Free remote access is subject to live account eligibility; see [remote MCP setup and credit/privacy rules](docs/remote-mcp.md).
@@ -52,4 +53,4 @@ The native smoke generates an original fixture in Blender, exercises the MCP std
 
 ## Scope
 
-Implemented as a first vertical slice: persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Automatic creative sculpt/retopology, UV generation, PBR baking, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](docs/architecture.md).
+Implemented as a first vertical slice: persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Automatic creative sculpt/retopology, general-purpose UV generation/PBR baking outside the TRELLIS.2 adapter, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](docs/architecture.md).
