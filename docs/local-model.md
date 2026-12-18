@@ -104,3 +104,22 @@ the resulting model still requires visual inspection. It looks for Blender
 on PATH and in the standard Windows installation folders, with an explicit
 `--blender` override. To test a different image, pass its path as the
 first argument. Keep private reference images and generated models out of Git.
+
+### Diagnostic run without polygon reduction
+
+```powershell
+git pull
+.\.venv\Scripts\python.exe .\scripts\test_librarian.py --no-decimation
+```
+
+This uses the same reference, but skips the DecimateMesh node and
+downstream LODs. A raw untextured `raw_shape-1024.glb` (or
+`raw_shape-512.glb` on fallback) is saved first, independently of
+UV/texturing success. The textured `source.glb` and Blender-exported
+`asset.glb` are saved if the subsequent stages succeed. High-poly
+UV/texturing may require substantially more memory; the raw shape remains
+available even on a downstream failure. The run records its seed and
+settings next to the files. A new random seed is used because the
+original run did not record its seed, so the two runs are not a controlled
+same-seed comparison. An explicit `target_triangles=0` means skip
+decimation; it is not a zero-triangle target.

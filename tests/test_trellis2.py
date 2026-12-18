@@ -44,6 +44,18 @@ class TrellisTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             t.graph(1024,42,target_triangles=-1)
 
+    def test_no_decimation_and_raw_first_graph(self):
+        for resolution in (512,1024):
+            full=t.graph(resolution,42,target_triangles=0)
+            raw=t.graph(resolution,42,raw_only=True)
+            self.assertNotIn("decimate",full)
+            self.assertEqual(full["smooth"]["inputs"]["mesh"],["mesh",0])
+            self.assertEqual(raw["raw_save"]["inputs"]["mesh"],["mesh",0])
+            self.assertNotIn("texture_stage",raw)
+            self.assertNotIn("uv",raw)
+            for key in raw.keys()-{"raw_save"}:
+                self.assertEqual(raw[key], full[key])
+
     def test_schema_preflight(self):
         graph=t.graph(512,1)
         schemas={v["class_type"]:{"input":{"required":{k:None for k in v["inputs"]}}}
@@ -66,6 +78,7 @@ class TrellisTests(unittest.TestCase):
             write({"meshes":[{}],"materials":[]})
             with self.assertRaisesRegex(ValueError,"PBR"):
                 t.read_glb(p)
+            self.assertIn("meshes",t.read_glb(p,require_pbr=False))
 
     def test_oom_retry_only(self):
         with tempfile.TemporaryDirectory() as d:

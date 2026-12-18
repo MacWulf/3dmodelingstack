@@ -43,7 +43,14 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(brief["target_triangles"],3500)
         self.assertEqual(state["limits"],{})
         with self.assertRaises(ValueError):
-            self.draft(target_triangles=0)
+            self.draft(target_triangles=-1)
+
+    def test_disable_decimation_advisory(self):
+        j=self.ready(target_triangles=0)
+        state=self.gen(j)
+        brief=json.loads((Path(state["versions"][0]["folder"])/"brief.json").read_text())
+        self.assertEqual(brief["target_triangles"],0)
+        self.assertEqual(state["limits"],{})
 
     def test_technical_override(self):
         j=self.ready(technical_limits={"triangles":{"max":10}});self.gen(j)

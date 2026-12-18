@@ -68,8 +68,8 @@ class Orchestrator:
                 raise ValueError("Description, model kind and distinct visual criteria required")
             if not 0 <= threshold <= 100 or not 1 <= max_versions <= 30 or not math.isfinite(vram_gb) or vram_gb < 0:
                 raise ValueError("Invalid threshold, budget or VRAM")
-            if target_triangles is not None and (type(target_triangles) is not int or not 100 <= target_triangles <= 200000):
-                raise ValueError("target_triangles must be between 100 and 200000")
+            if target_triangles is not None and (type(target_triangles) is not int or not (target_triangles == 0 or 100 <= target_triangles <= 200000)):
+                raise ValueError("target_triangles must be 0 (no decimation) or between 100 and 200000")
             limits = technical_limits or {}
             for k, v in limits.items():
                 if k not in METRICS or set(v)-{"min","max"} or not v or any(not isinstance(n,int) or n<0 for n in v.values()) or v.get("min",0)>v.get("max",float("inf")):

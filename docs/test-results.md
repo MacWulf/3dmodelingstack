@@ -67,3 +67,15 @@ baking. 49 unit tests pass, covering the new target's checkpoint and
 adapter propagation, including OOM fallback. The character generation
 itself awaits execution on the owner's GPU; no character quality scores
 or measured final triangle count are claimed.
+
+### First real character result
+
+The user provided the actual low-poly GLB. Native Blender multi-view
+inspection showed disconnected head and torso and missing limbs. The
+result has 3061 triangles, 1097 boundary edges, 1018 nonmanifold edges
+and 10 edge-connected components after positional welding (1e-6
+coordinate rounding). PBR maps are 1024px; valid file format does not
+imply usable anatomy. Visual QA: FAIL. The cause was not isolated from
+the final GLB alone. Added a diagnostic run without decimation, including
+an independent raw shape export before texture/UV work. 51 unit tests
+pass; real GPU diagnostic is pending.
