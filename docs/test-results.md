@@ -79,3 +79,32 @@ imply usable anatomy. Visual QA: FAIL. The cause was not isolated from
 the final GLB alone. Added a diagnostic run without decimation, including
 an independent raw shape export before texture/UV work. 51 unit tests
 pass; real GPU diagnostic is pending.
+
+### Second real character result and native repair experiment
+
+The owner's subsequent full-resolution TRELLIS.2 export preserved the
+character silhouette. Textured source: 2,826,394 triangles, 303,942,340 bytes.
+Independent raw shape: 2,836,750 triangles. Native Blender 4.3.2 experiments
+on both files, without another AI generation:
+
+| Variant | Actual triangles | Visual outcome |
+| --- | ---: | --- |
+| Direct decimation, 15k target | 205,924 | Missed target |
+| Voxel remesh, 3.5k target | 27,689 | Reject: damaged/irregular surface |
+| Solid remesh, 15k target + PBR rebake | 14,985 | Full silhouette, some speckling and rough face |
+| Solid remesh, 7.5k target + PBR rebake | 7,473 | Full silhouette, less geometric detail; similar texture defects |
+
+Both final candidates reimported in Blender with valid UVs, zero
+nonfinite vertices and zero degenerate triangles; base color and
+metallic/roughness rebaked at 1024px. GLB sizes: 1,773,464 and 1,550,420
+bytes. Pre-export topology was not fully manifold (748 and 751 nonmanifold
+edges, excluding boundary edges); neither is certified for
+animation or production acceptance. The 15k candidate passed actual Godot
+4.8 mesh import/instantiation. Four-view renders inspected; no final visual
+acceptance claimed. The 15k variant is preferred for detail retention.
+No private inputs or generated models are included in Git.
+
+53 unit tests pass including the repair revision chain, provenance,
+best-version retention and failed repair behavior. Native MCP/Blender/Godot
+regression smoke also passed. Repair job state transitions tested with a
+mock worker; real native worker tested separately on the character.

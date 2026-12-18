@@ -27,6 +27,45 @@ class TestWorkflow(unittest.TestCase):
         return self.o.generate(j,"fake.glb",notes=notes)
     def review(self,j,score):
         return self.o.review(j,{"shape":score,"finish":score},"simulated test review")
+    def test_repair_keeps_original_and_failed_candidate(self):
+        class RepairBlender(FakeBlender):
+            def repair(self,source,folder,options,geometry=None):
+                self.source=source
+                (folder/"asset.glb").write_bytes(source.read_bytes())
+                return {"roundtrip":{"meshes":1,"triangles":50,"nonfinite_vertices":0}}
+        self.o.blender=RepairBlender()
+        j=self.ready()
+        state=self.gen(j)
+        root=Path(state["versions"][0]["folder"])/"source.glb"
+        original=root.read_bytes()
+        with self.assertRaises(ValueError):
+            self.o.repair_version(j,1,"reduce",{"target_triangles":100})
+        self.review(j,70)
+        state=self.o.repair_version(j,1,"reduce",{"target_triangles":100})
+        self.assertEqual(state["status"],"review")
+        self.assertEqual(state["versions"][1]["parent_version"],1)
+        self.assertEqual(state["versions"][1]["original_version"],1)
+        self.assertEqual(self.o.blender.source,root)
+        self.assertEqual(root.read_bytes(),original)
+        state=self.review(j,65)
+        self.assertEqual(state["best"],1)
+        self.assertEqual(state["status"],"revise")
+        state=self.o.repair_version(j,2,"retry from original",{"target_triangles":100})
+        self.assertEqual(state["versions"][2]["original_version"],1)
+        self.assertEqual(self.o.blender.source,root)
+        self.assertEqual(self.review(j,85)["best"],3)
+
+    def test_repair_failure_preserves_previous_best(self):
+        class FailRepair(FakeBlender):
+            def repair(self,*args,**kwargs):raise RuntimeError("bad candidate")
+        self.o.blender=FailRepair()
+        j=self.ready()
+        self.gen(j);self.review(j,70)
+        state=self.o.repair_version(j,1,"repair",{})
+        self.assertEqual(state["status"],"revise")
+        self.assertEqual(state["best"],1)
+        self.assertEqual(state["versions"][1]["status"],"failed")
+
     def test_requires_approval(self):
         with self.assertRaises(ValueError): self.gen(self.draft())
     def test_acceptance(self):

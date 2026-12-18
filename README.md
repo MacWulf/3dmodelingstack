@@ -31,9 +31,11 @@ Set `ASSET_WORKSPACE` to an absolute path. One server process per workspace. Sto
 2. `eligible_providers` ranks local adapters by capability, VRAM, previous success/quality/time and budget. `generate_version` can run an operator-configured local adapter or import a GLB already in the workspace. Imported assets may record origin and license.
 3. Blender imports, reports geometry, optionally merges duplicate vertices on unrigged meshes, packs assets, saves .blend, exports GLB, creates requested static LODs, renders four directions and reimports the GLB and LODs.
 4. Client uses `get_reference` and `get_preview` to actually inspect images. Optional `verify_godot_import` runs native Godot import and mesh scene instantiation. It does not test frame rate or game semantics.
-5. `submit_review` records findings and per-criterion scores. Exceeding every visual threshold and selected technical checks completes the job. Otherwise call `generate_version` with correction notes; the best prior version is retained. Two consecutive non-improvements or the version budget stops the run. `asset_status` reads checkpoints; `recover_interrupted` marks interrupted work without blindly replaying it.
+5. `submit_review` records findings and per-criterion scores. Exceeding every visual threshold and selected technical checks completes the job. Otherwise call `repair_asset_version` for static geometry/texture corrections or `generate_version` when regeneration is needed, with correction notes; the best prior version is retained. Two consecutive non-improvements or the version budget stops the run. `asset_status` reads checkpoints; `recover_interrupted` marks interrupted work without blindly replaying it.
 
 No paid AI API is called. Remote Studio credit-consuming operations require local one-use free-credit approval except supported Meshy standard-geometry operations covered by an optional locally approved bounded allowance and live-price verification. The connected AI client must remain active to inspect images and issue the next tools. The server does not hallucinate scores or issue LLM requests.
+
+For static mesh repair and reduction without a new generation, see the [repair and quality loop](docs/repair-workflow.md).
 
 ## Generators
 
@@ -55,4 +57,4 @@ The native smoke generates an original fixture in Blender, exercises the MCP std
 
 ## Scope
 
-Implemented as a first vertical slice: persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Automatic creative sculpt/retopology, general-purpose UV generation/PBR baking outside the TRELLIS.2 adapter, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](docs/architecture.md).
+Implemented as a first vertical slice: persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Static mesh reconstruction and base color/metallic-roughness rebaking are implemented as reviewable repair candidates. Automatic creative sculpt/animation-ready retopology, general-purpose PBR baking, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](docs/architecture.md).

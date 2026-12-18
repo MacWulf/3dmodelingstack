@@ -39,6 +39,10 @@ def build(root):
         """Generate via approved local adapter or import a GLB from workspace/imports; process and render."""
         return orch.generate(job,source,provider,notes,merge_distance,source_origin,source_license)
     @mcp.tool()
+    def repair_asset_version(job:str, source_version:int, notes:str, options:dict)->dict:
+        """Create a separate static repair candidate from existing source; inspect previews before review."""
+        return orch.repair_version(job,source_version,notes,options)
+    @mcp.tool()
     async def remote_provider_tools(provider:str)->list[dict]:
         """Discover authenticated Meshy/Tripo Studio MCP tools and live input schemas. No generation."""
         return await remote.list(provider)

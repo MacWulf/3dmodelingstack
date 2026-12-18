@@ -176,6 +176,52 @@ class Orchestrator:
                 self._stats(p.id,False,time.monotonic()-start)
             return self._save(s)
 
+    def repair_version(self, job, source_version, notes, options):
+        """Create a repair candidate using an existing high-resolution source without regeneration."""
+        with self.lock:
+            s=self._load(job)
+            if s["status"]!="revise" or not notes.strip():
+                raise ValueError("Repair requires a reviewed job in revision and targeted notes")
+            if len(s["versions"])>=s["max_versions"]:
+                raise ValueError("Version budget exhausted")
+            if type(source_version) is not int or not 1<=source_version<=len(s["versions"]):
+                raise ValueError("Unknown source version")
+            parent=s["versions"][source_version-1]
+            original_number=parent.get("original_version",source_version)
+            original=s["versions"][original_number-1]
+            source_folder=Path(original["folder"])
+            source=glb(source_folder/"source.glb")
+            raw=next((source_folder/name for name in ("raw_shape-512.glb","raw_shape-1024.glb")
+                      if (source_folder/name).is_file()),None)
+            if raw is not None:
+                glb(raw)
+            n=len(s["versions"])+1
+            folder=self._dir(job)/f"v{n:03}"
+            folder.mkdir(exist_ok=True)
+            v={"number":n,"provider":"blender-repair","license":original["license"],
+               "source_origin":original["source_origin"],"source_license":original["source_license"],
+               "notes":notes,"folder":str(folder),"status":"generating","score":None,
+               "parent_version":source_version,"original_version":original_number,"repair_options":options}
+            s["versions"].append(v);s["status"]="processing";self._save(s)
+            start=time.monotonic()
+            try:
+                technical=self.blender.repair(source,folder,options,geometry=raw)
+                glb(folder/"asset.glb")
+                metrics=technical["roundtrip"]
+                checks={"nonempty_mesh":metrics["meshes"]>0 and metrics["triangles"]>0,
+                        "finite_vertices":metrics["nonfinite_vertices"]==0}
+                for key,limit in s["limits"].items():
+                    val=metrics[key]
+                    checks[key]=limit.get("min",0)<=val<=limit.get("max",float("inf"))
+                v.update(status="review",technical=technical,checks=checks)
+                s["status"]="review"
+                self._stats("blender-repair",True,time.monotonic()-start)
+            except Exception as e:
+                v.update(status="failed",error=str(e))
+                s["status"]="revise" if n<s["max_versions"] else "stopped"
+                self._stats("blender-repair",False,time.monotonic()-start)
+            return self._save(s)
+
     def recover(self, job):
         """Interrupted external work is never replayed automatically."""
         with self.lock:

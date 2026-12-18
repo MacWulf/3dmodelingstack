@@ -19,3 +19,6 @@ local-models/
 providers.json
 providers.json.tmp
 generated_images/
+
+# Private asset inputs
+upload/
