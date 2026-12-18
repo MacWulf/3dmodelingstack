@@ -1,0 +1,35 @@
+# Verification report — 2026-12-18
+
+Environment: Linux, Python 3.12.16, MCP SDK 1.29.0, Blender 4.3.2, Godot 4.8 stable. No paid provider API requests made.
+
+## Automated tests
+
+| Test suite | Result |
+|---|---|
+| `python -m unittest discover -s tests -v` | 18 passed |
+| `python tests/native_smoke.py` | PASS, genuine stdio MCP transport |
+| Blender native .blend reopening | PASS |
+| GLB export/reimport with 4 native renders | PASS |
+| Native Godot import and PackedScene instantiation | PASS (11 meshes) |
+| Requested static LOD creation and reimport | PASS (346 and 132 triangles) |
+| Rig and action-preservation test on animated fixture | PASS (1 armature, 1 bone, Idle_Armature action) |
+| TripoSR wrapper subprocess contract | PASS with fake upstream CLI only |
+| Actual TripoSR AI inference | BLOCKED: upstream environment/weights not provisioned |
+| Cloud Meshy/Tripo API | NOT RUN: zero-cost policy |
+| Production-grade sculpt, automatic retopo/UV/PBR bake, rig synthesis, collision, performance | NOT IMPLEMENTED / NOT TESTED |
+
+Unit tests cover approval, criteria validation, technical constraints, best-version retention, anti-loop, version budget, restart, interrupted recovery, provider filtering, invalid import paths/header, error retention, revision notes, paid configuration rejection, CLI adapter and mocked TripoSR CLI wrapper.
+
+## Native results
+
+Original procedural test beacon created using Blender (not AI-generated): 11 meshes, 692 triangles, 1104 vertices, three materials, zero degenerate triangles/nonfinite vertices/missing UV meshes, unchanged after GLB roundtrip. LOD1 = 346 triangles, LOD2 = 132 triangles. Godot imported and instantiated 11 meshes. All four PNG preview files were returned as real image content through MCP. The smoke-test review scores are synthetic for verifying state transitions only.
+
+A separate actual four-view inspection of the same kind of beacon reported clear symmetric silhouette and identifiable cyan core, amber rings, dark braces. Preview was noisy; simple test asset only, not a production or AAA quality assessment. Scores for that explicit simple brief: silhouette 87/100, material contrast 85/100. No reference image comparison for this fixture.
+
+The animated block fixture reimported with 2 reported meshes, 92 triangles, 66 vertices, 1 armature, 1 bone, and an Idle_Armature action. These facts show preservation, not deformation, animation quality, or rig creation.
+
+During development the native test caught missing world initialization and unavailable CPU denoising; both fixed. The MCP client smoke initially expected structuredContent exclusively; now accepts JSON text with real stdio client. The final rerun passed. MCP SDK emitted a Pydantic lifespan annotation warning, not a test failure.
+
+## Reproduce
+
+Use the install instructions and both test commands in README. Native smoke creates an isolated temporary workspace and source fixtures. The repository has no provider credentials, paid service configuration, model weights, or binary fixtures.

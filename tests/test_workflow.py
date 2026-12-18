@@ -1,0 +1,109 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from stack3d.orchestrator import Orchestrator
+from stack3d.providers import Provider, choose
+
+class FakeBlender:
+    def __init__(self, value=100, fail=False): self.value=value; self.fail=fail
+    def process(self,*args):
+        if self.fail: raise RuntimeError("test failure")
+        return {"roundtrip":{"meshes":1,"triangles":self.value,"nonfinite_vertices":0}}
+
+class TestWorkflow(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.o=Orchestrator(self.temp.name,FakeBlender())
+        self.root=Path(self.temp.name)
+        # Header-valid fixture for state tests; not a valid Blender model.
+        (self.root/"imports"/"fake.glb").write_bytes(b"glTF"+(2).to_bytes(4,"little")+(20).to_bytes(4,"little")+b"12345678")
+    def tearDown(self): self.temp.cleanup()
+    def draft(self,**kwargs):
+        return self.o.create("beacon","prop",[],["shape","finish"],**kwargs)["id"]
+    def ready(self,**kwargs):
+        j=self.draft(**kwargs);self.o.approve(j);return j
+    def gen(self,j,notes=""):
+        return self.o.generate(j,"fake.glb",notes=notes)
+    def review(self,j,score):
+        return self.o.review(j,{"shape":score,"finish":score},"simulated test review")
+    def test_requires_approval(self):
+        with self.assertRaises(ValueError): self.gen(self.draft())
+    def test_acceptance(self):
+        j=self.ready(); self.assertEqual(self.gen(j)["status"],"review")
+        self.assertEqual(self.review(j,90)["status"],"complete")
+    def test_minimum_criterion(self):
+        j=self.ready();self.gen(j)
+        self.assertEqual(self.o.review(j,{"shape":100,"finish":50},"test")["status"],"revise")
+    def test_technical_override(self):
+        j=self.ready(technical_limits={"triangles":{"max":10}});self.gen(j)
+        self.assertEqual(self.review(j,100)["status"],"revise")
+    def test_iteration_stops_and_keeps_best(self):
+        j=self.ready();self.gen(j);self.review(j,70)
+        self.gen(j,"correction");self.review(j,60)
+        self.gen(j,"correction");s=self.review(j,65)
+        self.assertEqual((s["status"],s["best"],s["no_progress"]),("stopped",1,2))
+    def test_version_budget(self):
+        j=self.ready(max_versions=1);self.gen(j)
+        self.assertEqual(self.review(j,50)["status"],"stopped")
+    def test_restart_review(self):
+        j=self.ready();self.gen(j)
+        self.o=Orchestrator(self.root,FakeBlender())
+        self.assertEqual(self.review(j,85)["status"],"complete")
+    def test_recover_interrupted(self):
+        j=self.ready();s=self.o.status(j);s["status"]="processing";s["versions"]=[{"number":1}]
+        self.o._save(s)
+        self.assertEqual(self.o.recover(j)["versions"][0]["status"],"interrupted")
+    def test_provider_block(self):
+        j=self.ready()
+        self.assertIn("blocked",self.o.generate(j))
+        self.assertEqual(self.o.status(j)["versions"],[])
+    def test_reject_outside_imports(self):
+        j=self.ready();p=self.root/"outside.glb";p.write_bytes(b"bad")
+        with self.assertRaises(ValueError):self.o.generate(j,"../outside.glb")
+    def test_reject_bad_glb(self):
+        j=self.ready();(self.root/"imports"/"bad.glb").write_bytes(b"bad")
+        with self.assertRaises(ValueError):self.o.generate(j,"bad.glb")
+    def test_failure_retained(self):
+        j=self.ready();self.o.blender=FakeBlender(fail=True)
+        s=self.gen(j);self.assertEqual(s["status"],"revise")
+        self.assertEqual(s["versions"][0]["status"],"failed")
+    def test_no_fake_review(self):
+        j=self.ready();self.gen(j)
+        with self.assertRaises(ValueError):self.o.review(j,{"shape":100},"test")
+    def test_revision_requires_notes(self):
+        j=self.ready();self.gen(j);self.review(j,70)
+        with self.assertRaises(ValueError):self.gen(j)
+    def test_deny_paid_configuration(self):
+        (self.root/"providers.json").write_text(json.dumps([{"paid":True}]))
+        with self.assertRaises(ValueError): self.o.providers(self.ready())
+    def test_rank_with_credit_and_hardware_filter(self):
+        import sys
+        a=Provider("a",("prop",),("text",),(sys.executable,),min_vram_gb=8)
+        b=Provider("b",("prop",),("text",),(sys.executable,),credit_cost=5,free_credits=4)
+        c=Provider("c",("prop",),("text",),(sys.executable,))
+        self.assertEqual([p.id for p in choose([a,b,c],"prop","text",4,{}, {})],["c"])
+    def test_local_command(self):
+        import sys
+        model=self.root/"imports"/"fake.glb"
+        cfg=[{"id":"local","kinds":["prop"],"modes":["text"],"argv":[sys.executable,"-c",
+              "import shutil,sys;shutil.copyfile(sys.argv[1],sys.argv[2])",str(model),"{output}"]}]
+        (self.root/"providers.json").write_text(json.dumps(cfg))
+        j=self.ready();self.assertEqual(self.o.generate(j)["status"],"review")
+    def test_triposr_cli_wrapper_offline(self):
+        from stack3d.adapters.triposr import run
+        repo=self.root/"triposr";repo.mkdir()
+        weights=self.root/"weights";weights.mkdir()
+        for name in ("config.yaml","model.ckpt"):
+            (weights/name).touch()
+        (repo/"run.py").write_text(
+            "import sys,os,pathlib; assert os.environ['HF_HUB_OFFLINE']=='1'; "
+            "assert '--model-save-format' in sys.argv; "
+            "p=pathlib.Path(sys.argv[sys.argv.index('--output-dir')+1])/'0';p.mkdir();"
+            "(p/'mesh.glb').write_bytes(b'fake wrapper output')"
+        )
+        brief=self.root/"brief.json";brief.write_text(json.dumps({"references":[str(self.root/"image.png")]}))
+        output=self.root/"out.glb"
+        run(repo,weights,brief,output,"cpu")
+        self.assertEqual(output.read_bytes(),b"fake wrapper output")
+if __name__=="__main__":unittest.main()

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "triposr-local",
+    "kinds": ["prop", "environment", "character", "building"],
+    "modes": ["image"],
+    "argv": ["/absolute/path/to/triposr/python", "-m", "stack3d.adapters.triposr", "--repo", "/absolute/TripoSR", "--weights", "/absolute/TripoSR-weights", "--brief", "{brief}", "--output", "{output}"],
+    "required_paths": ["/absolute/TripoSR/run.py", "/absolute/TripoSR-weights/config.yaml", "/absolute/TripoSR-weights/model.ckpt"],
+    "min_vram_gb": 6,
+    "credit_cost": 0,
+    "paid": false,
+    "network": false,
+    "license": "TripoSR upstream terms; review output rights before distribution"
+  }
+]
