@@ -16,7 +16,7 @@ def crossing_pairs(points, triangles):
 
 
 def untangle_small_crossings(obj, passes):
-    """Try bounded sub-millimeter-relative motion on a few persistent intersecting faces."""
+    """Try bounded scale-relative motion on a few persistent intersecting faces."""
     data = obj.data
     _, points, triangles, _ = diagnose(obj)
     if len(triangles) > 60000:
