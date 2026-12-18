@@ -1,0 +1,55 @@
+# 3D Asset Orchestrator MCP
+
+A local, single-operator, zero-paid-API foundation for AI-assisted game asset production. ChatGPT/Codex owns creative decisions; the MCP server checkpoints the workflow and runs tools. This is v0.1, not a fully autonomous AAA character generator.
+
+## Install / run
+
+Python 3.11+, Blender 4.x on PATH. Godot 4.x is optional for the engine-import check.
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
+pip install -e .
+python -m stack3d.server
+```
+
+Connect a stdio-capable MCP client (e.g. Codex) to the Python executable from that environment:
+
+```toml
+[mcp_servers.asset_orchestrator]
+command = "C:/path/to/3dmodelingstack/.venv/Scripts/python.exe"
+args = ["-m", "stack3d.server"]
+env = { ASSET_WORKSPACE = "C:/path/to/asset-workspace" }
+```
+
+Set `ASSET_WORKSPACE` to an absolute path. One server process per workspace. Store source images/GLBs in its `imports/` folder. This is a local stdio server, not a publicly hosted MCP service. A remote ChatGPT client would need a supported connection mechanism; it is not configured by this repository.
+
+## Workflow
+
+1. Discuss requirements. `create_asset` records a brief, model kind, reference images, visual criteria, threshold, max versions, optional technical metric bounds and LOD ratios. User approves the brief; call `approve_asset`.
+2. `eligible_providers` ranks local adapters by capability, VRAM, previous success/quality/time and budget. `generate_version` can run an operator-configured local adapter or import a GLB already in the workspace. Imported assets may record origin and license.
+3. Blender imports, reports geometry, optionally merges duplicate vertices on unrigged meshes, packs assets, saves .blend, exports GLB, creates requested static LODs, renders four directions and reimports the GLB and LODs.
+4. Client uses `get_reference` and `get_preview` to actually inspect images. Optional `verify_godot_import` runs native Godot import and mesh scene instantiation. It does not test frame rate or game semantics.
+5. `submit_review` records findings and per-criterion scores. Exceeding every visual threshold and selected technical checks completes the job. Otherwise call `generate_version` with correction notes; the best prior version is retained. Two consecutive non-improvements or the version budget stops the run. `asset_status` reads checkpoints; `recover_interrupted` marks interrupted work without blindly replaying it.
+
+No paid AI API is called. The connected AI client must remain active to inspect images and issue the next tools. The server does not hallucinate scores or issue LLM requests.
+
+## Generators
+
+- **TripoSR (local, image-to-3D)**: explicit adapter for an existing upstream CLI and locally downloaded weights. Install upstream yourself in a compatible Python/CUDA environment and install this package in the same environment. Copy `examples/providers.example.json` into the workspace as `providers.json` and update absolute paths. It uses a single, pre-cleaned foreground reference image and writes vertex-color GLB; texture baking is not implemented. No real TripoSR inference was executed in the development environment.
+- **Other local AI or Blender generators**: configure a trusted command with `{brief}` and `{output}` placeholders. It must read the supplied brief and produce GLB at the output path. The configuration is operator-controlled; commands are not sandboxed and must not invoke paid or network services.
+- **Meshy / Tripo cloud**: no automatic paid API calls. Their web-generated GLBs may be imported manually where allowed by account terms; preserve license/attribution. Meshy requires a paid API tier, Tripo bills API usage separately. The import path does not manage or verify website credit balances. See [Meshy API pricing](https://docs.meshy.ai/en/api/pricing), [Tripo API terms](https://www.tripo3d.ai/help/api-plugins/tripo-studiotripo-api), [TripoSR upstream](https://github.com/VAST-AI-Research/TripoSR).
+
+## Test
+
+```bash
+python -m unittest discover -s tests -v
+python tests/native_smoke.py
+```
+
+The native smoke generates an original fixture in Blender, exercises the MCP stdio protocol, reopens the blend file, checks GLB roundtrip and previews, tests Godot import, and exercises review transitions with explicitly synthetic scores. Separate visual inspection is documented in [test results](docs/test-results.md).
+
+## Scope
+
+Implemented as a first vertical slice: persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Automatic creative sculpt/retopology, UV generation, PBR baking, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](docs/architecture.md).
