@@ -83,3 +83,24 @@ credentials, reference images or generated models belong in Git.
 - [INT8 model and VAE/encoder files](https://huggingface.co/Comfy-Org/TRELLIS.2)
 - [Background remover](https://huggingface.co/Comfy-Org/BiRefNet)
 - [ComfyUI installation](https://github.com/Comfy-Org/ComfyUI/blob/f87f531462dd4dab331ee3ae66eeae4e21b73cd1/docs/installation.md)
+
+## Real character test: original low-poly librarian
+
+With a working local TRELLIS.2 installation, run from the repo:
+
+```powershell
+git pull
+.\.venv\Scripts\python.exe .\scripts\test_librarian.py
+```
+
+The included original synthetic reference is a non-private test fixture
+(`examples/fixtures/librarian-reference.jpg`), not a user-uploaded image
+or proprietary game asset. The script runs the normal approved local
+orchestrator flow, sets an advisory 3500-triangle target before UV and
+PBR baking, requests two LOD variants, and prints the output folder and
+measured triangle count. Existing jobs and providers are not overwritten.
+The script does not use cloud generation or assign visual QA scores;
+the resulting model still requires visual inspection. It looks for Blender
+on PATH and in the standard Windows installation folders, with an explicit
+`--blender` override. To test a different image, pass its path as the
+first argument. Keep private reference images and generated models out of Git.

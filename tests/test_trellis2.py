@@ -36,6 +36,14 @@ class TrellisTests(unittest.TestCase):
             visit("save",set())
             self.assertEqual(visited,set(graph))
 
+    def test_optional_low_poly_target(self):
+        for resolution in (512, 1024):
+            graph=t.graph(resolution,42,target_triangles=3500)
+            self.assertEqual(graph["decimate"]["inputs"]["target_face_count"],3500)
+            self.assertEqual(graph["bake"]["inputs"]["reference_mesh"],["mesh",0])
+        with self.assertRaises(ValueError):
+            t.graph(1024,42,target_triangles=-1)
+
     def test_schema_preflight(self):
         graph=t.graph(512,1)
         schemas={v["class_type"]:{"input":{"required":{k:None for k in v["inputs"]}}}
@@ -66,12 +74,13 @@ class TrellisTests(unittest.TestCase):
             (repo/"main.py").touch()
             for _,name in t.MODEL_FILES:
                 p=repo/"models"/name; p.parent.mkdir(parents=True,exist_ok=True); p.touch()
-            brief=root/"brief.json"; brief.write_text(json.dumps({"references":[str(root/"image.png")]}))
+            brief=root/"brief.json"; brief.write_text(json.dumps({"references":[str(root/"image.png")],"target_triangles":3500}))
             out=root/"mesh.glb"
             with patch.object(t,"_run_once",side_effect=[RuntimeError("CUDA out of memory"),None]) as run:
                 self.assertEqual(t.run(repo,brief,out,1024,7),512)
                 self.assertEqual([x.args[3] for x in run.call_args_list],[1024,512])
                 self.assertEqual([x.args[4] for x in run.call_args_list],[7,7])
+                self.assertEqual([x.args[6] for x in run.call_args_list],[3500,3500])
             with patch.object(t,"_run_once",side_effect=RuntimeError("broken model")) as run:
                 with self.assertRaisesRegex(RuntimeError,"broken"):
                     t.run(repo,brief,out,1024,7)

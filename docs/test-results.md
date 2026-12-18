@@ -56,3 +56,14 @@ CUDA wheel/model downloads and real TRELLIS.2 inference cannot be
 validated on the target Windows machine from this environment.
 No weights or user configuration were committed. The installer's
 real local GPU smoke test is the gate to registering the provider.
+
+## Real low-poly character test fixture
+
+The owner reported a successful real CUDA TRELLIS.2 smoke generation at
+1024 geometry resolution and registration of the local provider. Added
+an original synthetic librarian reference and a one-command live
+character test, with optional advisory polygon targeting before texture
+baking. 49 unit tests pass, covering the new target's checkpoint and
+adapter propagation, including OOM fallback. The character generation
+itself awaits execution on the owner's GPU; no character quality scores
+or measured final triangle count are claimed.

@@ -18,9 +18,9 @@ def build(root):
     @mcp.tool()
     def create_asset(description:str, kind:str, criteria:list[str], references:list[str]=[],
                      threshold:float=80, technical_limits:dict[str,dict[str,int]]|None=None,
-                     max_versions:int=5, lod_ratios:list[float]|None=None, vram_gb:float=0)->dict:
+                     max_versions:int=5, lod_ratios:list[float]|None=None, vram_gb:float=0, target_triangles:int|None=None)->dict:
         """Create a draft. Reference paths are relative to workspace/imports."""
-        return orch.create(description,kind,references,criteria,threshold,technical_limits,max_versions,lod_ratios,vram_gb)
+        return orch.create(description,kind,references,criteria,threshold,technical_limits,max_versions,lod_ratios,vram_gb,target_triangles)
     @mcp.tool()
     def approve_asset(job:str)->dict:
         """Approve the brief after explicit user approval."""

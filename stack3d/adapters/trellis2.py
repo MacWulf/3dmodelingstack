@@ -31,9 +31,11 @@ MODEL_FILES = (
 PROFILE_RESOLUTIONS = (512, 1024)
 
 
-def graph(resolution, seed, image="reference.png"):
+def graph(resolution, seed, image="reference.png", target_triangles=None):
     if resolution not in PROFILE_RESOLUTIONS:
         raise ValueError("Supported laptop profiles: 512, 1024")
+    if target_triangles is not None and (type(target_triangles) is not int or not 100 <= target_triangles <= 200000):
+        raise ValueError("target_triangles must be between 100 and 200000")
     nodes = {}
     def add(key, cls, **inputs):
         nodes[key] = {"class_type": cls, "inputs": inputs}
@@ -77,7 +79,7 @@ def graph(resolution, seed, image="reference.png"):
     tex = sample("tex", model, "texture_stage", 12, 1.0, offset=3)
     colors = add("colors", "VaeDecodeTextureTrellis", samples=tex, vae=tex_vae, shape_subdivides=out("mesh",1))
     # Keep the generated high poly as the projection surface; simplify only the output.
-    small = add("decimate", "DecimateMesh", mesh=mesh, target_face_count=50000 if resolution==512 else 100000,
+    small = add("decimate", "DecimateMesh", mesh=mesh, target_face_count=target_triangles if target_triangles is not None else (50000 if resolution==512 else 100000),
                 placement_mode="midpoint")
     smooth = add("smooth", "MeshSmoothNormals", mesh=small, crease_angle=180.0)
     uv = add("uv", "UnwrapMesh", mesh=smooth, segmenter="pec", resolution=1024, padding=1, weld_distance=0.0002)
@@ -134,7 +136,7 @@ def validate_graph(nodes, schemas):
             raise RuntimeError(f"ComfyUI schema mismatch for {key}/{cls}: missing {sorted(missing)}")
 
 
-def _run_once(repo, reference, output, resolution, seed, deadline):
+def _run_once(repo, reference, output, resolution, seed, deadline, target_triangles=None):
     port = free_port()
     log = output.with_name(output.stem + f".trellis-{resolution}.log")
     with tempfile.TemporaryDirectory(prefix="stack3d-trellis-") as directory:
@@ -156,7 +158,7 @@ def _run_once(repo, reference, output, resolution, seed, deadline):
                "--disable-auto-launch", "--disable-metadata", "--input-directory", str(inp),
                "--output-directory", str(outdir), "--temp-directory", str(tmp),
                "--user-directory", str(user)]
-        nodes = graph(resolution, seed)
+        nodes = graph(resolution, seed, target_triangles=target_triangles)
         with log.open("w", encoding="utf-8") as handle:
             process = subprocess.Popen(cmd, cwd=repo, env=env, stdout=handle, stderr=subprocess.STDOUT)
             try:
@@ -205,13 +207,17 @@ def run(repo, brief, output, resolution=1024, seed=None, timeout=1650):
     for path in [repo/"main.py", *(repo/"models"/name for _,name in MODEL_FILES)]:
         if not path.is_file():
             raise FileNotFoundError(path)
-    refs = json.loads(Path(brief).read_text(encoding="utf-8"))["references"]
+    data = json.loads(Path(brief).read_text(encoding="utf-8"))
+    refs = data["references"]
+    target = data.get("target_triangles")
+    if target is not None and (type(target) is not int or not 100 <= target <= 200000):
+        raise ValueError("target_triangles must be between 100 and 200000")
     if len(refs) != 1:
         raise ValueError("TRELLIS.2 requires exactly one reference image")
     seed = secrets.randbits(64) if seed is None else seed
     deadline = time.monotonic()+timeout
     try:
-        _run_once(repo, Path(refs[0]).resolve(), output, resolution, seed, deadline)
+        _run_once(repo, Path(refs[0]).resolve(), output, resolution, seed, deadline, target)
         return resolution
     except RuntimeError as err:
         log = output.with_name(output.stem + f".trellis-{resolution}.log")
@@ -221,7 +227,7 @@ def run(repo, brief, output, resolution=1024, seed=None, timeout=1650):
         # A fresh process frees CUDA allocations. Do not retry other failure types.
         if deadline-time.monotonic() < 120:
             raise
-        _run_once(repo, Path(refs[0]).resolve(), output, 512, seed, deadline)
+        _run_once(repo, Path(refs[0]).resolve(), output, 512, seed, deadline, target)
         return 512
 
 

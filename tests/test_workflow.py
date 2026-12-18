@@ -35,6 +35,16 @@ class TestWorkflow(unittest.TestCase):
     def test_minimum_criterion(self):
         j=self.ready();self.gen(j)
         self.assertEqual(self.o.review(j,{"shape":100,"finish":50},"test")["status"],"revise")
+    def test_optional_target_persisted_without_hard_limit(self):
+        j=self.ready(target_triangles=3500)
+        state=self.gen(j)
+        self.assertEqual(state["target_triangles"],3500)
+        brief=json.loads((Path(state["versions"][0]["folder"])/"brief.json").read_text())
+        self.assertEqual(brief["target_triangles"],3500)
+        self.assertEqual(state["limits"],{})
+        with self.assertRaises(ValueError):
+            self.draft(target_triangles=0)
+
     def test_technical_override(self):
         j=self.ready(technical_limits={"triangles":{"max":10}});self.gen(j)
         self.assertEqual(self.review(j,100)["status"],"revise")

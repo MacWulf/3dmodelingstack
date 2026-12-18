@@ -62,12 +62,14 @@ class Orchestrator:
             return self._load(job)
 
     def create(self, description, kind, references, criteria, threshold=80,
-               technical_limits=None, max_versions=5, lod_ratios=None, vram_gb=0):
+               technical_limits=None, max_versions=5, lod_ratios=None, vram_gb=0, target_triangles=None):
         with self.lock:
             if kind not in KINDS or not description.strip() or not criteria or not all(isinstance(c,str) and c.strip() for c in criteria) or len(set(criteria)) != len(criteria):
                 raise ValueError("Description, model kind and distinct visual criteria required")
             if not 0 <= threshold <= 100 or not 1 <= max_versions <= 30 or not math.isfinite(vram_gb) or vram_gb < 0:
                 raise ValueError("Invalid threshold, budget or VRAM")
+            if target_triangles is not None and (type(target_triangles) is not int or not 100 <= target_triangles <= 200000):
+                raise ValueError("target_triangles must be between 100 and 200000")
             limits = technical_limits or {}
             for k, v in limits.items():
                 if k not in METRICS or set(v)-{"min","max"} or not v or any(not isinstance(n,int) or n<0 for n in v.values()) or v.get("min",0)>v.get("max",float("inf")):
@@ -87,7 +89,7 @@ class Orchestrator:
                 refs.append(str(copied))
             return self._save({"id":job, "status":"draft", "description":description, "kind":kind,
                 "references":refs, "criteria":criteria, "threshold":threshold, "limits":limits,
-                "max_versions":max_versions, "lod_ratios":ratios, "vram_gb":vram_gb, "versions":[],
+                "max_versions":max_versions, "lod_ratios":ratios, "vram_gb":vram_gb, "target_triangles":target_triangles, "versions":[],
                 "best":None, "no_progress":0, "events":[], "accepted":None})
     def approve(self, job):
         with self.lock:
@@ -148,6 +150,7 @@ class Orchestrator:
                 # The brief includes prior findings and best version for targeted revisions.
                 atomic(folder/"brief.json", {"description":s["description"],"kind":s["kind"],
                     "references":s["references"],"criteria":s["criteria"],"notes":notes,
+                    "target_triangles":s.get("target_triangles"),
                     "best_version":s["best"], "previous_versions":s["versions"][:-1]})
                 raw = folder/"source.glb"
                 if input_file:

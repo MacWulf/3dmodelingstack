@@ -44,6 +44,8 @@ No paid AI API is called. Remote Studio credit-consuming operations require loca
 
 ## Test
 
+For the installed local TRELLIS.2 model, run the original low-poly character smoke test: `python scripts/test_librarian.py`. See [local setup](docs/local-model.md).
+
 ```bash
 python -m unittest discover -s tests -v
 python tests/native_smoke.py

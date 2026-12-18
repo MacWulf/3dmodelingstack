@@ -18,3 +18,4 @@ tokens/
 local-models/
 providers.json
 providers.json.tmp
+generated_images/
