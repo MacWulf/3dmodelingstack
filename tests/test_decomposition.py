@@ -39,6 +39,41 @@ class DecompositionPolicyTests(unittest.TestCase):
                        observation("conflict", ["removable", "continuous_deformation"])):
             self.assertEqual(plan_breakdown(brief(sample))["parts"][0]["decision"], "trial")
 
+    def test_mandatory_head_overrides_continuous_deformation(self):
+        item = observation("Integrated head and neck", ["continuous_deformation"], "uncertain") | {"role": "head"}
+        plan = plan_breakdown(brief(item) | {"head_present": True})
+        self.assertEqual(plan["parts"][0]["decision"], "separate")
+        self.assertEqual(plan["required_parts"], ["sample"])
+        self.assertIn("head_always_separate", plan["parts"][0]["rule_ids"])
+        with self.assertRaises(ValueError):
+            plan_breakdown(brief(item) | {"head_present": False})
+        with self.assertRaisesRegex(ValueError, "role=head"):
+            plan_breakdown(brief() | {"head_present": True})
+
+    def test_required_head_failure_cannot_promote_whole_control(self):
+        from struct import pack
+        from stack3d.decomposition import select_decomposition
+        simple = {"asset": {"version": "2.0"}, "meshes": [{}]}
+        inner = json.dumps(simple).encode()
+        inner = inner.ljust((len(inner) + 3) // 4 * 4)
+        blob = pack("<4sIIII", b"glTF", 2, len(inner) + 20, len(inner), 0x4E4F534A) + inner
+        item = observation("Identified head", ["continuous_deformation"]) | {"role": "head"}
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work) / "imports"
+            folder.mkdir()
+            (folder / "test.glb").write_bytes(blob)
+            with self.assertRaisesRegex(ValueError, "selected part IDs"):
+                run_decomposition(work, brief(item), "test.glb", {"base": {"glb": "test.glb"}})
+            request = {"base": {"glb": "test.glb"},
+                       "sample": {"glb": "test.glb", "transform": {}}}
+            with patch("stack3d.decomposition.subprocess.run", side_effect=OSError("Fixture failure")):
+                state = run_decomposition(work, brief(item), "test.glb", request)
+            self.assertEqual(state["status"], "required_part_unmet")
+            self.assertIsNone(state["selected"])
+            self.assertTrue(Path(state["baseline"]).is_file())
+            with self.assertRaisesRegex(ValueError, "no reviewable comparison"):
+                select_decomposition(work, state["run_id"], {})
+
     def test_refuses_split_without_attaching_plan(self):
         with self.assertRaises(ValueError):
             plan_breakdown(brief(observation("missing", ["removable"], attachment=" ")))

@@ -3,6 +3,9 @@ A local, opt-in stage for characters, props, buildings and environments. It does
 
 **Single decision policy:** `stack3d/policies/asset-decomposition.yaml`. The policy is versioned and installed with the Python package. An agent or local vision model supplies observations; code validates them and maps them to `keep`, `separate`, or `trial`. Asset names never drive decisions. Uncertain or conflicting splits never run unless explicitly opted in. A material-only difference stays part of the same mesh unless another rule independently justifies splitting.
 
+**Mandatory head (policy v2).** For an asset with an identifiable character head, set `head_present: true` and add a distinct observation with `role: "head"` and a neck/collar attachment. The local vision path looks for this role; CI does not infer a role from a filename or part ID. Any declared head is always separate, including when its neck is continuous with the body. A headless asset is unaffected. If a mandatory split fails or is rejected, the whole GLB remains available as a comparison control only; the workflow returns `required_part_unmet` and does not select a fused head as final output. The current single-mesh humanoid rig can still be used during preparation; it is not proof of motion for the final split asset.
+
+
 This stage does not replace the [quality workflow](quality-workflow.md): its review is static, and the existing humanoid rig does not consume multi-mesh assemblies directly.
 
 ## Local flow
@@ -33,7 +36,7 @@ This stage does not replace the [quality workflow](quality-workflow.md): its rev
    ```
 
    To generate a part instead of importing it, replace its `glb` field with `references: ["lid-front.png", "lid-side.png"]` and `description: "Removable lid only"`; keep its transform. The request can set `kind`, an explicitly configured `provider`, available `vram_gb`, or a list of selected `trials`. Do not repeat GLBs with nested external resources; use self-contained files. Only static GLBs are supported in this stage. Rig the accepted output later, and verify any intended motion in the target engine.
-4. Run `asset-decompose --workspace workspace run request.json`. Blender preserves each component's nodes, reimports the exported GLB to verify membership and renders the whole and split versions from four matching views. Results under `workspace/decomposition-runs/<run_id>/`: `result.json`, `candidate.glb`, four paired renders, technical metrics, and logs. Until reviewed, `selected` is the control. If generation/assembly fails, the control remains selected. With no selected split, no Blender generation is needed.
+4. Run `asset-decompose --workspace workspace run request.json`. Blender preserves each component's nodes, reimports the exported GLB to verify membership and renders the whole and split versions from four matching views. Results under `workspace/decomposition-runs/<run_id>/`: `result.json`, `candidate.glb`, four paired renders, technical metrics, and logs. Until reviewed, `selected` is the control for optional-only plans and empty for mandatory splits. If generation/assembly fails, the control remains selected only if no mandatory separation is unmet. With no selected split, no Blender generation is needed.
 5. Inspect at least two paired views. Check attachment gaps/penetration, style, materials, silhouette, geometry detail and target usage. No automatic visual pass is inferred from filenames, successful import or triangle counts. Supply explicit findings and the three booleans to `asset-decompose --workspace workspace review <run_id> evidence.json`; every gate must pass to select the candidate:
 
    ```json

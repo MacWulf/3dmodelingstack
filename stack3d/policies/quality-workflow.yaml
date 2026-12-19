@@ -29,4 +29,5 @@ motion:
   guidance: For an animated humanoid, check weighted export, Godot import and actual bone movement plus visible deformation. A static A/B comparison is not motion evidence.
 decomposition:
   default: "off"
-  guidance: Compare an optional split against the whole control. Texture or validate components as appropriate; do not feed a multi-mesh result into the current single-mesh humanoid rig stage.
+  mandatory: A positively identified character head must be separate in the delivered assembly.
+  guidance: Compare a split against the whole control. Texture or validate components as appropriate; do not feed a multi-mesh result into the current single-mesh humanoid rig stage.

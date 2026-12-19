@@ -1,4 +1,8 @@
-version: 1
+version: 2
+mandatory_roles:
+  head:
+    id: head_always_separate
+    instruction: An identified anatomical or character head is always a separate asset, even when it shares a continuous surface with the body.
 rules:
   independent_motion:
     action: separate
@@ -18,4 +22,4 @@ rules:
   appearance_only:
     action: keep
     instruction: Color or material differences alone do not justify separate geometry.
-fallback: Keep the whole asset as the control. Uncertain or conflicting splits are opt-in trials, not accepted outputs.
+fallback: Keep the whole asset as the control. Uncertain or conflicting splits are opt-in trials, not accepted outputs. A whole control is comparison-only when the plan has a mandatory separate part.
