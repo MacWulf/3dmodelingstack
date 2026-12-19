@@ -1,0 +1,62 @@
+{
+  "diffusion_models/qwen_image_2.1_int8_convrot.safetensors": {
+    "source": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+    "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d"
+  },
+  "text_encoders/qwen3vl_8b_int8_convrot.safetensors": {
+    "source": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+    "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"
+  },
+  "vae/qwen_image_2.1_vae_bf16.safetensors": {
+    "source": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/vae/qwen_image_2.1_vae_bf16.safetensors",
+    "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
+  },
+  "diffusion_models/trellis_2_int8_convrot.safetensors": {
+    "source": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/diffusion_models/trellis_2_int8_convrot.safetensors",
+    "sha256": "d01952ad137213f6a868f86b6b877026276f84af5eec23069217475a0bad3a31"
+  },
+  "diffusion_models/pixal3d_int8_convrot.safetensors": {
+    "source": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/18e1dedea2294d98e81a74897e6e760fb268ac07/diffusion_models/pixal3d_int8_convrot.safetensors",
+    "sha256": "4621eac3b715484f79303c7152af641fe0b2b14f4d0e3d394fd6922d00f955ec"
+  },
+  "vae/trellis_2_shape_vae_bf16.safetensors": {
+    "source": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/18e1dedea2294d98e81a74897e6e760fb268ac07/vae/trellis_2_shape_vae_bf16.safetensors",
+    "sha256": "de0cb4949a76c59ee5c091a995a69bcc8c51d5aeda939f0c641a50d2a72341f4"
+  },
+  "clip_vision/dino_v3_L_naf_fp32.safetensors": {
+    "source": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/18e1dedea2294d98e81a74897e6e760fb268ac07/clip_vision/dino_v3_L_naf_fp32.safetensors",
+    "sha256": "4ad2ec4e0879a5b5b04cd97325cc37da954a7b6edca5170b86510f17f2b2290f"
+  },
+  "geometry_estimation/moge_2_vitl_normal_fp16.safetensors": {
+    "source": "https://huggingface.co/Comfy-Org/MoGe/resolve/1484985258ba7ef45c314144fcf0e90924ffbf44/geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+    "sha256": "cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f"
+  },
+  "background_removal/birefnet.safetensors": {
+    "source": "https://huggingface.co/Comfy-Org/BiRefNet/resolve/884af709e9b795d89dafbf97f29c8d6a2386f5c6/background_removal/birefnet.safetensors",
+    "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154"
+  },
+  "diffusion_models/flux-2-klein-base-9b-Q4_0.gguf": {
+    "source": "https://huggingface.co/unsloth/FLUX.2-klein-base-9B-GGUF/resolve/62ede6c5d20015b63112603ae59b556ca75f5bc9/flux-2-klein-base-9b-Q4_0.gguf",
+    "sha256": "02d4c2b55b5a6d4aca65eafd0f0eabe8c1e3837391042b6879be04eb99c7e116"
+  },
+  "text_encoders/Qwen3-8B-Q4_K_M.gguf": {
+    "source": "https://huggingface.co/unsloth/Qwen3-8B-GGUF/resolve/a6adef130ffb23ddaf1a62fec9dced968c9bc482/Qwen3-8B-Q4_K_M.gguf",
+    "sha256": "120307ba529eb2439d6c430d94104dabd578497bc7bfe7e322b5d9933b449bd4"
+  },
+  "vae/flux2-vae.safetensors": {
+    "source": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors",
+    "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
+  },
+  "loras/ultratex_flux2.safetensors": {
+    "source": "modelscope:flux2/lora/dit_lora.safetensors",
+    "sha256": "3b1915177a81bc2ab43f501355bf39113df0128e6cbc6fedf8b8621d5e06a01c"
+  },
+  "loras/ultratex_flux2_mr.safetensors": {
+    "source": "modelscope:flux2_mr/lora/dit_lora.safetensors",
+    "sha256": "13e94f5a30a789b1e3e76d8c96cbba5f52fb2f68411e56377f382e145da23fc1"
+  },
+  "ultratex/ultratex_flux2_decoder.pt": {
+    "source": "modelscope:flux2/decoder.pt",
+    "sha256": "981dc4c52481687c6da4e6211617615a2b2bcc33456e1953ee6c5478aa00025b"
+  }
+}

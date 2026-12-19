@@ -1,0 +1,6 @@
+{
+  "placements": {
+    "head": {"scale": 1, "angle_deg": 0, "translate": [0, 0, 0], "mirror": false}
+  },
+  "body_cuts": []
+}

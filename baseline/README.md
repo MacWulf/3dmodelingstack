@@ -1,0 +1,86 @@
+# Character generation baseline v1
+
+The frozen baseline is **PixelArtistry Split Character 07b + 08 → Blender assembly → UniRig's own skeleton and skin weights → Blender retarget**. This is separate from the previous experimental orchestrator paths; it does not change their defaults. UniRig does **not** make a walk: the checked-in sample contains motion-only data from Quaternius' CC0 Walk Loop, exported in-place through ActionForge, and the final clip is applied by our Blender adapter.
+
+**Evidence status:** The original path completed on PowerWolf with RTX 4080 Laptop 12 GiB VRAM, 64 GB RAM. A fresh Windows Python environment and pinned dependencies passed preflight using verified cached model files. The rigging and animation fixture was verified using an already installed WSL runtime. **A fully empty Windows + WSL install with fresh downloads has not been run.** Do not advertise one-click clean-room or universal animation until those gates pass. From a new character image, an agent must supply cropping instructions, inspect the fit, and review the skeleton/animation mapping. This repository ships the workflow, not individual characters, their references, generated meshes or renders.
+
+## 1. Prepare an empty Windows machine
+
+- Windows x64, recent NVIDIA driver with CUDA 12.8 support and WSL GPU support; 12 GiB RTX 40-series + 64 GB host RAM was tested, not a minimum spec. Use system-managed pagefile and plan for **100 GB or more** free for Windows models, WSL, and temporary generated files.
+- Install Git, curl/tar, Python **3.12.10 x64**, Blender **5.2.3**, and VS 2022 Build Tools **Desktop development with C++** (MSVC and Windows SDK). Run `nvidia-smi` and check Python/Blender versions. The env uses PyTorch 2.8.0+cu128 and TorchVision 0.23.0+cu128 and checks native CUDA.
+- From the repo root in PowerShell, using short paths without spaces for runtime/output:
+
+```powershell
+$install = 'C:\char-stack'
+$run = 'C:\char-run'
+$preflight = 'C:\char-preflight'
+$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+.\baseline\bootstrap-windows.ps1 -Root $install -Python 'C:\PATH\TO\Python312\python.exe'
+.\baseline\run-windows.ps1 -Install $install -RunDirectory $preflight -Blender $blender -Stage preflight
+```
+
+Sources, node versions, and 15 model digests are recorded in [sources.json](sources.json), [models.json](models.json) and [windows-lock.txt](runtime/windows-lock.txt). Runtime dependencies are fetched with pinned revisions and official wheels/model publishers; no paid services or API keys. For ModelScope use the listed asset paths if the direct endpoint is unavailable, rename to the manifest names, and run `python baseline/runtime/models.py C:/char-stack/ComfyUI/models` before proceeding. Never suppress a checksum mismatch. Bootstrap assumes upstream Git/registries remain reachable. If Git fetch fails on an upstream, recover that same commit, not a moving branch. For WTiVo on RTX 20/30/40 the script extracts the pinned multi-GPU archive. The default RTX 50 package is upstream's alternative, not tested here.
+
+## 2. Prepare UniRig separately in WSL
+
+Install Ubuntu 24.04 WSL2 and verify `nvidia-smi` in it. Install `uv` from [Astral](https://docs.astral.sh/uv/getting-started/installation/), then run:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git curl libgl1 libegl1 libglib2.0-0t64 libusb-1.0-0 libgomp1
+cd /mnt/c/PATH/TO/3dmodelingstack
+bash baseline/bootstrap-unirig.sh "$HOME/unirig-baseline"
+```
+
+This uses a separate Python 3.11.18 env, CUDA Torch **2.7.1**, bpy **4.2.23**, pinned dependencies and two UniRig checkpoints verified against their recorded SHA-256 digests. It never uses the Windows Comfy env. Checkpoint loading uses weights-only and allows only the `Box` class needed by the original checkpoint, not arbitrary checkpoint code. The OPT configuration cache is architecture-only, not an extra model invocation.
+
+## 3. Generate a character from your own reference
+
+Use an original or authorized full-body reference in a neutral stance, straight front view, with a plain background. Side and back references help to judge depth and fit. Set up a fresh run directory and adapt [the split template](examples/split.template.json): keep the body prompt and define a separate head crop in pixel coordinates. Add arm, leg or loincloth slots only when separately generated detail is worth the seam. The available slots come from Philipp's 07b graph. Use his single-part 07 workflow for a different slot shape.
+
+```powershell
+$runner = '.\baseline\run-windows.ps1'
+$label = 'my-character'
+$parts = @('head', 'body')
+& $runner -Install $install -RunDirectory $run -Blender $blender -Label $label -Stage split -Image C:\inputs\front.png -SplitSpec C:\inputs\split.json
+& $runner -Install $install -RunDirectory $run -Blender $blender -Label $label -Stage parts -Parts $parts -Profile body-1024-6m
+```
+
+Review split images for proportion and pose drift. Graph 08 produces the mesh and materials (Quad Reconstruct, WTiVo, LODTailor, Bake Forger, Fast Merge and UltraTex). Use the same character label throughout. The tested 12 GiB settings are `body-1024-6m` (body 1024, 6M WTiVo proxy points) and `body-1536-6m` (body 1536, 6M). Prefer `author` to retain the original graph settings on capable hardware. Record changes to parameters and which parts were generated.
+
+Inspect the GLBs in Blender before assembly. Copy [the placement template](examples/placement.template.json) and measure the actual scale, rotation and translations for this character. Keep the head separate and hide seams under clothing or intentional overlap. Check the front, back, side and three-quarter views. For optional limb cuts set `body_cuts` entries with `name`, `point`, `normal`, `seed` and `bounds: [[min_x,min_y,min_z],[max_x,max_y,max_z]]` in transformed body coordinates. The plane normal points toward the portion to remove. A local cut must cap cleanly within its bounds; if it fails, remeasure instead of widening it blindly. Alternatively, assemble and export a self-contained unrigged GLB from Blender.
+
+```powershell
+& $runner -Install $install -RunDirectory $run -Blender $blender -Label $label -Stage assemble -FitSpec C:\inputs\placement.json
+```
+
+## 4. Rig, retarget and verify
+
+From the repository root in WSL, with the run directory above on drive C:
+
+```bash
+asset=/mnt/c/char-run/assembly/my-character-fitted.glb
+rig=/mnt/c/char-run/rig
+UNIRIG_PAUSE_FOR_SKELETON_REVIEW=1 bash baseline/runtime/unirig.sh "$HOME/unirig-baseline" "$asset" "$rig"
+# Inspect the predicted FBX. Supply your edited skeleton as a fourth argument if needed.
+bash baseline/runtime/unirig.sh "$HOME/unirig-baseline" "$asset" "$rig"
+```
+
+Use a rig output path without whitespace, commas, or glob characters. The working copies and intermediate data all stay under the output directory. Use a fresh rig directory for an unrelated asset. The outputs are `01-predicted-skeleton.fbx`, `02-predicted-skin.fbx` and `03-unirig-native.glb`. Upstream merge retains the original mesh and materials; do not treat the weight-prediction FBX as the deliverable.
+
+Map the exact joints on this rig to the clip's anatomical joint names. [The bone-map template](examples/bone-map.template.json) shows its format, not a universal mapping; replace all placeholders and map and review each relevant limb. The allowed target names are the keys in the motion JSON's first frame. If geometry needs a custom skeleton, review it before skinning. Apply the walk:
+
+```powershell
+& $blender --background --threads 4 --python-exit-code 2 --python .\baseline\runtime\retarget.py -- "$run\rig\03-unirig-native.glb" .\baseline\examples\quaternius-walk-in-place.json C:\inputs\bone-map.json "$run\animated.glb"
+& "$install\venv\Scripts\python.exe" .\baseline\runtime\verify-glb.py "$run\animated.glb" --animated
+& $blender --background "$run\animated.blend" --python-exit-code 2 --python .\baseline\tests\check_walk.py
+```
+
+The walk regression assumes a full mapping of at least 15 joints. Review the actual movement from front and side after reimport; a file with valid skin, animation and embedded material maps can still have visible stretch or gaps. Keep logs, exact node versions and parameters with the run outside version control. The baseline was exercised on two distinct shapes through assembly and one shape through native rigging and animation export. The animated GLB had 13,490 triangles, two textured and skinned primitives and one animation. Those are verification results, not required counts or quality promises for every character.
+## Provenance and redistribution
+
+- [Philipp Sieben / PixelArtistry Split Character (pinned)](https://github.com/pixelartistry/PixelArtistry-Split-Character/tree/422748f89fbe3c77a024c9599e750fdda43508d3): crop/split graphs 07/07b, 08 and reference-front assembly. The upstream cyclops image remains upstream.
+- [PixelArtistry Animated Characters (pinned)](https://github.com/pixelartistry/PixelArtistry-Animated-Characters/tree/72fe8c2d2c1c02db5dfdc41598bdeaf13cebecc6): upstream graph 05 on which 08 depends; [MostAadTech Watertight installer](https://github.com/Mstafa-awad/Watertight-Meshes/tree/be44271acfc93ff7a11df00915d0f5857c7bd0e2) and UltraTex/W­TiVo/LOD nodes, [VisualBruno/CuMesh](https://github.com/visualbruno/ComfyUI-Trellis2/tree/14597418bbe33a440ead4667e2966408f0524a21), and [city96/ComfyUI-GGUF](https://github.com/city96/ComfyUI-GGUF).
+- [VAST AI Research UniRig (pinned)](https://github.com/VAST-AI-Research/UniRig/tree/6793c6640ff01c8fb389f3993434124bb43d2933) and [official checkpoint repo](https://huggingface.co/VAST-AI/UniRig): independent skeleton, skin and merge. Repo code and checkpoint terms are distinct.
+- [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0 Walk Loop, fitted in [ActionForge](https://actionforge.app/) for the comparison baseline. Motion JSON includes only sampled rotations and displacement, not the ActionForge rig, source mesh, source code, or service. ActionForge is not needed to rerun the included clip. Our Blender retargeting is not a UniRig feature.
+- No upstream code archives, installers, private experiment logs, machine paths, credentials, or model weights are vendored here. Each dependency keeps its own license. PixelArtistry MIT covers its authored materials, not all node/model dependencies. The exact [FLUX.2 Klein Base 9B model](https://huggingface.co/black-forest-labs/FLUX.2-klein-base-9B) has a **non-commercial** model license; this baseline is not cleared for commercial work.

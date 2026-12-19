@@ -1,0 +1,7 @@
+{
+  "body": {"prompt": "Preserve the reference pose, proportions, outfit and silhouette. Keep a plain background and the original camera."},
+  "head": {
+    "prompt": "Isolate the same head, hair and upper neck. Keep original proportions and camera; leave enough neck for overlap. Exclude shoulders and clothing.",
+    "crop": {"x": 0, "y": 0, "width": 256, "height": 256}
+  }
+}
