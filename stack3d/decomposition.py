@@ -10,6 +10,7 @@ import uuid
 import yaml
 
 from .orchestrator import atomic
+from .quality_route import recipe_locator
 from .providers import choose, configured, run_local
 
 POLICY = Path(__file__).with_name("policies") / "asset-decomposition.yaml"
@@ -193,7 +194,9 @@ def run_decomposition(workspace, brief, baseline, assets, *, trials=None, kind="
     folder = workspace / "decomposition-runs" / job
     folder.mkdir(parents=True, exist_ok=False)
     state = {"run_id": job, "plan": plan, "trials": sorted(set(trials)), "status": "working",
-             "baseline": str(control), "candidate": None, "selected": str(control), "folder": str(folder)}
+             "baseline": str(control), "candidate": None, "selected": str(control), "folder": str(folder),
+             "review_scope": "static_decomposition_only",
+             "quality_workflow": recipe_locator()}
     def save():
         atomic(folder / "result.json", state)
         return state

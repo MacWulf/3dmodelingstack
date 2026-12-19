@@ -1,0 +1,32 @@
+version: 1
+reference:
+  guidance: Use a clean, evenly lit or unlit front reference without baked shadows. Keep the approved reference; add matching side and rear views where possible.
+geometry:
+  guidance: Preserve the original high-poly geometry and the projection source. Repair only measured defects. Prefer bounded local cleanup after reconstruction; compare silhouette and topology before changing a good mesh.
+  character_entry: asset-character
+color:
+  inspect: Compare clay geometry, unlit Base Color and lit PBR in the same camera. Diagnose geometry, source albedo and projection separately.
+  projection_repair: Re-bake on the existing UVs and topology; keep the prior candidate. Do not regenerate the shape for a projection-only defect.
+  ultratex:
+    runner: scripts/run_ultratex.py
+    reference: clean front Base Color reference
+    settings:
+      resolution: 1024
+      steps: 4
+      seed: 0
+      bake: sharp_anchor_v2
+      camera-fit: native_mesh_fit
+      uv-mode: keep_existing
+    procedure: Use the existing low-poly UV target and matching rigged GLB if animated. Compare the output before promoting it; keep the original mesh, UVs, rig, animation, normal and metallic-roughness.
+    verified_on:
+      - Librarian (clean front reference; reduced random albedo speckle)
+      - Courier (clean unlit front reference; suppressed side streaks)
+    rejected_on:
+      - Courier with the old small shaded reference; it added visible side streaks
+motion:
+  tests: [Idle, Walk, Run]
+  runner: scripts/run_texture_motion.py
+  guidance: For an animated humanoid, check weighted export, Godot import and actual bone movement plus visible deformation. A static A/B comparison is not motion evidence.
+decomposition:
+  default: "off"
+  guidance: Compare an optional split against the whole control. Texture or validate components as appropriate; do not feed a multi-mesh result into the current single-mesh humanoid rig stage.

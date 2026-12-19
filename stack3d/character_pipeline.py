@@ -15,6 +15,7 @@ from .blender import Blender
 from .godot import verify
 from .orchestrator import atomic, glb
 from .providers import choose, configured, run_local
+from .quality_route import recipe_locator
 
 CRITERIA = ("reference_fidelity", "anatomy", "visual_quality", "style", "topology",
             "textures", "animation", "engine", "resources")
@@ -184,7 +185,8 @@ class CharacterPipeline:
         folder.mkdir()
         state = {"id": job, "status": "ready", "description": description.strip(), "options": config,
                  "landmarks": landmarks, "sources": [], "candidates": [], "events": [], "best": None,
-                 "accepted": None, "no_progress": 0, "seconds": 0, "credits": 0, "references": []}
+                 "accepted": None, "no_progress": 0, "seconds": 0, "credits": 0, "references": [],
+                 "quality_workflow": recipe_locator()}
         for index, src in enumerate(references):
             src = Path(src).resolve(strict=True)
             extension = src.suffix.lower()

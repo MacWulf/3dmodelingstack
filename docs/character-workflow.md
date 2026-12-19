@@ -2,6 +2,8 @@
 
 The character workflow extends the existing Blender runner, provider selection and MCP server. It handles a single upright humanoid mesh in an A or T rest pose. The character should face Blender’s negative Y axis, with height along Z. An imported high-poly GLB is copied and hashed along with its optional aligned raw geometry. Processing writes to new candidate directories.
 
+Use the [quality workflow recipe](quality-workflow.md) to carry forward the proven Librarian geometry, Base Color and motion checks. The recipe is available in CLI and MCP.
+
 ## Run on Windows
 
 Set Blender and Godot paths or put their executables on PATH. The verification environment used Blender 5.2.3 and Godot 4.7.2. Run the commands from the repository’s Python environment.

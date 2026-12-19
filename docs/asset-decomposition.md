@@ -3,6 +3,8 @@ A local, opt-in stage for characters, props, buildings and environments. It does
 
 **Single decision policy:** `stack3d/policies/asset-decomposition.yaml`. The policy is versioned and installed with the Python package. An agent or local vision model supplies observations; code validates them and maps them to `keep`, `separate`, or `trial`. Asset names never drive decisions. Uncertain or conflicting splits never run unless explicitly opted in. A material-only difference stays part of the same mesh unless another rule independently justifies splitting.
 
+This stage does not replace the [quality workflow](quality-workflow.md): its review is static, and the existing humanoid rig does not consume multi-mesh assemblies directly.
+
 ## Local flow
 
 1. Start with a whole-asset comparison GLB (the control). Inspect the description and references, including the target usage. Record observations, including the reason and attachment for possible cuts. Use `examples/decomposition-brief.example.json` as a format example.

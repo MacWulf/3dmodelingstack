@@ -13,6 +13,7 @@ dependencies = ["mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5", "Py
 asset-orchestrator = "stack3d.server:main"
 asset-character = "stack3d.character_cli:main"
 asset-decompose = "stack3d.decomposition_cli:main"
+asset-quality-route = "stack3d.quality_route:main"
 
 [tool.setuptools]
 packages = ["stack3d", "stack3d.adapters"]

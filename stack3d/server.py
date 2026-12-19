@@ -3,6 +3,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP, Image
 from .orchestrator import Orchestrator
 from .character_pipeline import CharacterPipeline
+from .quality_route import quality_route
 from .decomposition import (IMAGES, RUN, VIEWS, infer_observations, local_input,
                             plan_breakdown, run_decomposition, select_decomposition)
 from .remote import Remote
@@ -19,6 +20,12 @@ def build(root):
         "Choose a zero-cost provider, generate/process, inspect all render views and references, "
         "then submit criterion scores and evidence. Iterate with targeted notes until complete/stopped. "
         "Never invent visual scores or spend money. An unavailable provider is a blocker, not approval to pay."))
+    @mcp.tool()
+    def asset_quality_route(usage: str = "static", geometry: str = "unverified", color: str = "unverified",
+                            clean_reference: bool = False, matched_uv: bool = False, assembled: bool = False) -> dict:
+        """Read the proven workflow recipe and choose the next quality stage from observed evidence."""
+        return quality_route(usage, geometry, color, clean_reference, matched_uv, assembled)
+
     @mcp.tool()
     def plan_asset_breakdown(brief: dict) -> dict:
         """Apply shared decomposition rules to a brief's structured observations. No generation."""
