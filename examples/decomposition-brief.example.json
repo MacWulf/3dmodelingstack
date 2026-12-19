@@ -1,0 +1,22 @@
+{
+  "description": "Stylized portable enclosure",
+  "usage": "Game prop with detachable lid",
+  "observations": [
+    {
+      "id": "lid",
+      "label": "Lid",
+      "signals": ["removable"],
+      "confidence": "observed",
+      "evidence": "The usage specification requires the lid to detach.",
+      "attachment": "Match the lid's underside rim to the opening rim."
+    },
+    {
+      "id": "accent",
+      "label": "Decorative stripe",
+      "signals": ["appearance_only"],
+      "confidence": "observed",
+      "evidence": "The stripe has no separate thickness or motion.",
+      "attachment": null
+    }
+  ]
+}

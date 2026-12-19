@@ -1,0 +1,21 @@
+version: 1
+rules:
+  independent_motion:
+    action: separate
+    instruction: An element that needs independent movement merits a separate asset.
+  removable:
+    action: separate
+    instruction: A removable or replaceable element merits a separate asset.
+  distinct_physics:
+    action: separate
+    instruction: Separate an element if the target requires independent physical behavior.
+  detail_lost:
+    action: separate
+    instruction: Separate a detail only when evidence shows that the whole-asset pass loses it.
+  continuous_deformation:
+    action: keep
+    instruction: Keep a continuous surface that deforms together in the base mesh.
+  appearance_only:
+    action: keep
+    instruction: Color or material differences alone do not justify separate geometry.
+fallback: Keep the whole asset as the control. Uncertain or conflicting splits are opt-in trials, not accepted outputs.

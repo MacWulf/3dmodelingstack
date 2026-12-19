@@ -7,11 +7,15 @@ name = "3d-asset-orchestrator"
 version = "0.4.0"
 description = "Zero-cost, resumable MCP orchestration for game assets"
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5"]
+dependencies = ["mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5", "PyYAML>=6,<7"]
 
 [project.scripts]
 asset-orchestrator = "stack3d.server:main"
 asset-character = "stack3d.character_cli:main"
+asset-decompose = "stack3d.decomposition_cli:main"
 
 [tool.setuptools]
 packages = ["stack3d", "stack3d.adapters"]
+
+[tool.setuptools.package-data]
+stack3d = ["policies/*.yaml"]

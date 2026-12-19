@@ -3,6 +3,8 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP, Image
 from .orchestrator import Orchestrator
 from .character_pipeline import CharacterPipeline
+from .decomposition import (IMAGES, RUN, VIEWS, infer_observations, local_input,
+                            plan_breakdown, run_decomposition, select_decomposition)
 from .remote import Remote
 from .meshy_credits import account_projection
 from .remote_download import result_links, download
@@ -17,6 +19,37 @@ def build(root):
         "Choose a zero-cost provider, generate/process, inspect all render views and references, "
         "then submit criterion scores and evidence. Iterate with targeted notes until complete/stopped. "
         "Never invent visual scores or spend money. An unavailable provider is a blocker, not approval to pay."))
+    @mcp.tool()
+    def plan_asset_breakdown(brief: dict) -> dict:
+        """Apply shared decomposition rules to a brief's structured observations. No generation."""
+        return plan_breakdown(brief)
+
+    @mcp.tool()
+    def observe_asset_parts(description: str, usage: str, references: list[str], model: str,
+                            vision_port: int = 11434) -> dict:
+        """Use an explicitly configured local vision model to propose parts from imported references."""
+        paths = [local_input(root, x, IMAGES) for x in references]
+        return infer_observations(description, usage, paths, model, vision_port)
+
+    @mcp.tool()
+    def assemble_asset_parts(brief: dict, baseline: str, assets: dict, trials: list[str] | None = None,
+                             kind: str = "prop", vram_gb: float = 0, provider: str | None = None) -> dict:
+        """Evaluate split vs whole. Use imported GLBs or prepared part views with an explicit placement."""
+        return run_decomposition(root, brief, baseline, assets, trials=trials, kind=kind, vram_gb=vram_gb,
+                                 provider=provider, blender=os.environ.get("ASSET_BLENDER", "blender"))
+
+    @mcp.tool()
+    def get_decomposition_preview(run_id: str, variant: str, view: str) -> Image:
+        """Inspect the control or candidate in one of four matching views."""
+        if not RUN.fullmatch(run_id) or variant not in {"control", "candidate"} or view not in VIEWS:
+            raise ValueError("Invalid run or preview view")
+        return Image(path=Path(root) / "decomposition-runs" / run_id / f"{variant}-{view}.png", format="png")
+
+    @mcp.tool()
+    def review_asset_breakdown(run_id: str, review: dict) -> dict:
+        """Choose the split only after inspecting paired renders and passing all quality gates."""
+        return select_decomposition(root, run_id, review)
+
     @mcp.tool()
     def create_character_job(description: str, source: str | None = None, geometry: str | None = None,
                              references: list[str] | None = None, options: dict | None = None,

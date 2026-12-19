@@ -33,7 +33,7 @@ Set `ASSET_WORKSPACE` to an absolute path. One server process per workspace. Sto
 4. Client uses `get_reference` and `get_preview` to actually inspect images. Optional `verify_godot_import` runs native Godot import and mesh scene instantiation. It does not test frame rate or game semantics.
 5. `submit_review` records findings and per-criterion scores. Exceeding every visual threshold and selected technical checks completes the job. Otherwise call `repair_asset_version` for static geometry/texture corrections or `generate_version` when regeneration is needed, with correction notes; the best prior version is retained. Two consecutive non-improvements or the version budget stops the run. `asset_status` reads checkpoints; `recover_interrupted` marks interrupted work without blindly replaying it.
 
-No paid AI API is called. Remote Studio credit-consuming operations require local one-use free-credit approval except supported Meshy standard-geometry operations covered by an optional locally approved bounded allowance and live-price verification. The connected AI client must remain active to inspect images and issue the next tools. The server does not hallucinate scores or issue LLM requests.
+No paid AI API is called. Remote Studio credit-consuming operations require local one-use free-credit approval except supported Meshy standard-geometry operations covered by an optional locally approved bounded allowance and live-price verification. The connected AI client must remain active to inspect images and issue the next tools. The default job workflow does not issue LLM requests or invent review scores.
 
 For static mesh repair and reduction without a new generation, see the [repair and quality loop](docs/repair-workflow.md).
 
@@ -64,3 +64,7 @@ The general asset workflow supports persistent state, provider adapters, imports
 Run the [local character workflow](docs/character-workflow.md) to create and compare bounded Blender repair, PBR and rigging candidates through CLI or MCP. The [target-laptop experiments](docs/character-experiments.md) document measured librarian comparisons and two differently proportioned humanoids.
 
 Use the [local UltraTex texture stage](docs/ultratex-character-texturing.md) to replace a faulty Base Color on a matched UV atlas and retain the existing skin and animation.
+
+## Optional: generic asset decomposition
+
+Use [the decomposition workflow](docs/asset-decomposition.md) to plan, assemble and compare independent 3D asset parts. The shared policy is available through the `asset-decompose` CLI and the existing MCP server. The optional visual observation stage calls a configured local vision endpoint; the comparison stage requires explicit review rather than inventing visual scores.
