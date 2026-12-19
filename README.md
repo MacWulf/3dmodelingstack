@@ -61,7 +61,7 @@ The general asset workflow supports persistent state, provider adapters, imports
 
 ## Character refinement and animation
 
-Start with the [proven quality workflow](docs/quality-workflow.md). Diagnose geometry and color separately; the optional decomposition stage does not replace the character refinement or motion checks.
+Start with the [executable quality workflow](docs/quality-workflow.md) (`asset-character-finish`). Diagnose geometry and color separately; the optional decomposition stage does not replace the character refinement or motion checks.
 
 Run the [local character workflow](docs/character-workflow.md) to create and compare bounded Blender repair, PBR and rigging candidates through CLI or MCP. The [target-laptop experiments](docs/character-experiments.md) document measured librarian comparisons and two differently proportioned humanoids.
 

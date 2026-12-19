@@ -10,7 +10,7 @@ RECIPE = Path(__file__).with_name("policies") / "quality-workflow.yaml"
 
 def recipe_locator():
     return {"tool": "asset_quality_route", "cli": "asset-quality-route",
-            "version": _recipe()["version"]}
+            "version": _recipe()["version"], "finish_cli": "asset-character-finish"}
 
 
 def _recipe():
