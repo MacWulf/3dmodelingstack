@@ -62,3 +62,5 @@ The general asset workflow supports persistent state, provider adapters, imports
 ## Character refinement and animation
 
 Run the [local character workflow](docs/character-workflow.md) to create and compare bounded Blender repair, PBR and rigging candidates through CLI or MCP. The [target-laptop experiments](docs/character-experiments.md) document measured librarian comparisons and two differently proportioned humanoids.
+
+Use the [local UltraTex texture stage](docs/ultratex-character-texturing.md) to replace a faulty Base Color on a matched UV atlas and retain the existing skin and animation.
