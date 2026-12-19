@@ -38,3 +38,8 @@ asset-quality-route --geometry good --color source_defect --assembled
 ```
 
 For MCP call `asset_quality_route` with the equivalent fields. Only the matching single-mesh texture route returns UltraTex flags. Pass them to the existing local `scripts/run_ultratex.py` with its input/output paths and installed runtime. The router does not install models, start GPU inference or approve any returned candidate. See the [earlier measurements and limitations](character-experiments.md) and [texture A/B evidence](ultratex-character-texturing.md).
+
+## Integrated replay results (PowerWolf)
+
+- A fresh Librarian run through `asset-character-finish` repeated the established 1024-view / 2048-bake recipe with no 512 fallback. Measured UltraTex time was 121.31 s, peak total device VRAM 9,481 MiB, and peak system RAM 40,302 MiB. The output GLB was byte-for-byte identical to the earlier selected texture result. Matching Blender renders and actual Godot motion for Idle, Walk and Run passed; the result remains subject to visual review and the final separate-head requirement.
+- Replaying the saved Librarian and Courier Base Color assets through the same command reconstructed both prior GLBs byte-for-byte. The Courier additionally recorded the native Godot motion capture. Replay is a regression test, not a second live model run.
