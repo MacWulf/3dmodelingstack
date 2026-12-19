@@ -1,0 +1,67 @@
+{
+  "cyclops_arm_final_00001.glb": {
+    "bytes": 9411848,
+    "sha256": "3953bc9732e46ed740a71f05d21172f2f2390f0afcba44f3bb4a76b6c2dd1fb4",
+    "triangles": 2195,
+    "material_textures": [
+      {
+        "albedo": true,
+        "metal_rough": true,
+        "normal": true
+      }
+    ],
+    "mesh_count": 1
+  },
+  "cyclops_body_final_00001.glb": {
+    "bytes": 11870072,
+    "sha256": "baeac364f01df36b83d8247020b3f753253a2d47ac9e5f255a2a0644d643e509",
+    "triangles": 8978,
+    "material_textures": [
+      {
+        "albedo": true,
+        "metal_rough": true,
+        "normal": true
+      }
+    ],
+    "mesh_count": 1
+  },
+  "cyclops_head_final_00001.glb": {
+    "bytes": 13393356,
+    "sha256": "933d61e9c02d82c4029febdd3db36f14bfe0c31321f11d71b01cec9583f890f0",
+    "triangles": 4240,
+    "material_textures": [
+      {
+        "albedo": true,
+        "metal_rough": true,
+        "normal": true
+      }
+    ],
+    "mesh_count": 1
+  },
+  "cyclops_leg_final_00001.glb": {
+    "bytes": 9472380,
+    "sha256": "18ffe2ff1a7b8e7482d2ff6da5caa11943a0f27bf0b7d5575aa1b4050e0ac1e4",
+    "triangles": 2160,
+    "material_textures": [
+      {
+        "albedo": true,
+        "metal_rough": true,
+        "normal": true
+      }
+    ],
+    "mesh_count": 1
+  },
+  "cyclops_loincloth_final_00001.glb": {
+    "bytes": 10393820,
+    "sha256": "d6f9ba9fcf81147976f22ed8919baabd7a3a3c7eabaf2fb65a8facd6ad2c324c",
+    "triangles": 2124,
+    "material_textures": [
+      {
+        "albedo": true,
+        "metal_rough": true,
+        "normal": true
+      }
+    ],
+    "mesh_count": 1
+  }
+}
