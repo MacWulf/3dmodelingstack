@@ -11,6 +11,7 @@ dependencies = ["mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5"]
 
 [project.scripts]
 asset-orchestrator = "stack3d.server:main"
+asset-character = "stack3d.character_cli:main"
 
 [tool.setuptools]
 packages = ["stack3d", "stack3d.adapters"]

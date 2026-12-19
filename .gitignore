@@ -22,3 +22,7 @@ generated_images/
 
 # Private asset inputs
 upload/
+character-adapters.json
+*.glb
+*.blend
+*.blend[0-9]

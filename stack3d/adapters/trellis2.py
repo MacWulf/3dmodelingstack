@@ -143,7 +143,7 @@ def validate_graph(nodes, schemas):
             raise RuntimeError(f"ComfyUI schema mismatch for {key}/{cls}: missing {sorted(missing)}")
 
 
-def _run_once(repo, reference, output, resolution, seed, deadline, target_triangles=None):
+def _run_once(repo, reference, output, resolution, seed, deadline, target_triangles=None, archive_raw=False):
     port = free_port()
     log = output.with_name(output.stem + f".trellis-{resolution}.log")
     with tempfile.TemporaryDirectory(prefix="stack3d-trellis-") as directory:
@@ -198,7 +198,7 @@ def _run_once(repo, reference, output, resolution, seed, deadline, target_triang
                         time.sleep(2)
                     raise TimeoutError(f"ComfyUI inference timeout; see {log}")
 
-                if target_triangles == 0:
+                if target_triangles == 0 or archive_raw:
                     # Run the geometry output FIRST. Keep it even if later UV/texturing fails.
                     # Identical shared node IDs and inputs allow ComfyUI to reuse cached shape.
                     execute_prompt(graph(resolution, seed, raw_only=True))
@@ -231,15 +231,20 @@ def run(repo, brief, output, resolution=1024, seed=None, timeout=1650):
     data = json.loads(Path(brief).read_text(encoding="utf-8"))
     refs = data["references"]
     target = data.get("target_triangles")
+    archive_raw = data.get("archive_raw", False)
+    if type(archive_raw) is not bool:
+        raise ValueError("archive_raw must be a boolean")
     if target is not None and (type(target) is not int or not (target == 0 or 100 <= target <= 200000)):
         raise ValueError("target_triangles must be 0 (no decimation) or between 100 and 200000")
     if len(refs) != 1:
         raise ValueError("TRELLIS.2 requires exactly one reference image")
     seed = secrets.randbits(64) if seed is None else seed
     deadline = time.monotonic()+timeout
-    output.with_name(output.stem+".trellis-settings.json").write_text(json.dumps({"seed":seed,"requested_resolution":resolution,"target_triangles":target},indent=2),encoding="utf-8")
+    output.with_name(output.stem+".trellis-settings.json").write_text(json.dumps({
+        "seed": seed, "requested_resolution": resolution, "target_triangles": target,
+        "archive_raw": archive_raw or target == 0}, indent=2), encoding="utf-8")
     try:
-        _run_once(repo, Path(refs[0]).resolve(), output, resolution, seed, deadline, target)
+        _run_once(repo, Path(refs[0]).resolve(), output, resolution, seed, deadline, target, archive_raw)
         return resolution
     except RuntimeError as err:
         log = output.with_name(output.stem + f".trellis-{resolution}.log")
@@ -249,7 +254,7 @@ def run(repo, brief, output, resolution=1024, seed=None, timeout=1650):
         # A fresh process frees CUDA allocations. Do not retry other failure types.
         if deadline-time.monotonic() < 120:
             raise
-        _run_once(repo, Path(refs[0]).resolve(), output, 512, seed, deadline, target)
+        _run_once(repo, Path(refs[0]).resolve(), output, 512, seed, deadline, target, archive_raw)
         return 512
 
 

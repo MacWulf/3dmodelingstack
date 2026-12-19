@@ -38,6 +38,12 @@ def bounds():
     hi = Vector(tuple(max(p[i] for p in points) for i in range(3)))
     return (lo+hi)/2, max((hi-lo).length, 0.1)
 
+
+def save_render(path):
+    bpy.ops.render.render()
+    bpy.data.images["Render Result"].save_render(filepath=str(path), scene=bpy.context.scene)
+
+
 def previews(out):
     center, diameter = bounds()
     scene = bpy.context.scene
@@ -69,8 +75,7 @@ def previews(out):
     for name, direction in [("front",(0,-1,0)),("back",(0,1,0)),("side",(1,0,0)),("threequarter",(1,-2,1))]:
         cam.location = center + Vector(direction).normalized() * diameter * 2
         cam.rotation_euler = (center-cam.location).to_track_quat("-Z","Y").to_euler()
-        scene.render.filepath = str(out / (name+".png"))
-        bpy.ops.render.render(write_still=True)
+        save_render(out / (name+".png"))
 
 def prepare(req):
     out = Path(req["output"])
