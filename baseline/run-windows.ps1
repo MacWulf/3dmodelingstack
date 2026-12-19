@@ -12,6 +12,7 @@ param(
  [ValidateSet('author','cyclops-12gb','penguin-12gb')][string]$Profile='penguin-12gb'
 )
 $ErrorActionPreference='Stop'
+if ($Label -notmatch '^[A-Za-z0-9_-]+$'){throw 'Invalid character label'}
 $Install=[IO.Path]::GetFullPath($Install)
 $env:CHARACTER_RUN_DIR=[IO.Path]::GetFullPath($RunDirectory)
 $env:CHARACTER_COMFY_DIR="$Install\ComfyUI"

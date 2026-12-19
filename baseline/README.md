@@ -35,6 +35,14 @@ This uses a separate Python 3.11.18 env, CUDA Torch **2.7.1**, bpy **4.2.23**, p
 
 ## 3. Repeat the verified reference fixture
 
+After both installs, the convenience entry point is:
+
+```powershell
+.\baseline\run-fixture.ps1 -Install $install -RunDirectory $run -Blender $blender -WslUniRigRoot '/home/YOU/unirig-baseline'
+```
+
+Use a new run directory. For isolated tests and retries, run the stages below.
+
 ```powershell
 $runner = '.\baseline\run-windows.ps1'
 & $runner -Install $install -RunDirectory $run -Blender $blender -Stage split

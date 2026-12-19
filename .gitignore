@@ -22,3 +22,6 @@ generated_images/
 
 # Private asset inputs
 upload/
+
+# Local character baseline output
+character-run/
