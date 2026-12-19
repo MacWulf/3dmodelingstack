@@ -40,7 +40,7 @@ def execute(parts, prepare=False, reduced=False, character="character", body_102
             where.mkdir(exist_ok=True)
             name=part+'.png'
             if prepare:
-                shutil.copyfile(src/'examples/source_cyclops.png',run/'input'/name)
+                Image.new('RGB',(64,64),'white').save(run/'input'/name)
             else:
                 images=list((w/(character+'-qwen/output/split_parts')).glob(part+'_*.png'))
                 if len(images)!=1: raise RuntimeError(f'{part}: expected one new image, found {images}')

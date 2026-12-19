@@ -18,9 +18,15 @@ extract() {
 }
 # The upstream merge launcher uses unquoted paths internally.
 [[ "$source$dest" != *" "* ]] || { echo "Use a source/output path without spaces" >&2; exit 2; }
+# The pinned extractor derives its cache path from absolute inputs. Copy
+# single-file inputs under the chosen output, never next to user assets.
+stage="$dest/npz"
+case "${source##*.}" in glb|GLB) ;; *) echo "Use a self-contained GLB" >&2; exit 2;; esac
+rig_input="$stage/input.glb"
+cp -- "$source" "$rig_input"
 if [[ $# -lt 4 && ! -s "$edit" ]]; then
- extract "$source"
- python "$safe" --task=configs/task/quick_inference_skeleton_articulationxl_ar_256.yaml --seed=12345 --input="$source" --output="$edit" --npz_dir="$dest/npz"
+ extract "$rig_input"
+ python "$safe" --task=configs/task/quick_inference_skeleton_articulationxl_ar_256.yaml --seed=12345 --input="$rig_input" --output="$edit" --npz_dir="$stage"
  test -s "$edit"
 fi
 if [[ "${UNIRIG_PAUSE_FOR_SKELETON_REVIEW:-0}" == 1 ]]; then
@@ -28,9 +34,11 @@ if [[ "${UNIRIG_PAUSE_FOR_SKELETON_REVIEW:-0}" == 1 ]]; then
  exit 0
 fi
 test -s "$edit"
-extract "$edit"
-python "$safe" --task=configs/task/quick_inference_unirig_skin.yaml --seed=12345 --input="$edit" --output="$dest/02-predicted-skin.fbx" --npz_dir="$dest/npz" --data_name=raw_data.npz
+skin_input="$stage/skeleton.fbx"
+cp -- "$edit" "$skin_input"
+extract "$skin_input"
+python "$safe" --task=configs/task/quick_inference_unirig_skin.yaml --seed=12345 --input="$skin_input" --output="$dest/02-predicted-skin.fbx" --npz_dir="$stage" --data_name=raw_data.npz
 test -s "$dest/02-predicted-skin.fbx"
 # Some pinned launchers have CRLF. Normalize only the launcher stream.
-bash <(sed 's/\r$//' launch/inference/merge.sh) --source "$dest/02-predicted-skin.fbx" --target "$source" --output "$dest/03-unirig-native.glb"
+bash <(sed 's/\r$//' launch/inference/merge.sh) --source "$dest/02-predicted-skin.fbx" --target "$rig_input" --output "$dest/03-unirig-native.glb"
 test -s "$dest/03-unirig-native.glb"

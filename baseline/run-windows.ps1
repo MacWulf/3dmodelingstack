@@ -4,12 +4,12 @@ param(
  [Parameter(Mandatory)][string]$RunDirectory,
  [Parameter(Mandatory)][string]$Blender,
  [ValidateSet('preflight','split','parts','assemble')][string]$Stage='preflight',
- [string]$Label='penguin',
- [string]$Image = "$PSScriptRoot\examples\penguin-reference.png",
- [string]$SplitSpec = "$PSScriptRoot\examples\penguin-split.json",
- [string]$FitSpec = "$PSScriptRoot\examples\placement-v2.json",
+ [string]$Label='character',
+ [string]$Image,
+ [string]$SplitSpec,
+ [string]$FitSpec,
  [string[]]$Parts = @('head','body'),
- [ValidateSet('author','cyclops-12gb','penguin-12gb')][string]$Profile='penguin-12gb'
+ [ValidateSet('author','body-1536-6m','body-1024-6m')][string]$Profile='body-1024-6m'
 )
 $ErrorActionPreference='Stop'
 if ($Label -notmatch '^[A-Za-z0-9_-]+$'){throw 'Invalid character label'}
@@ -19,6 +19,8 @@ $env:CHARACTER_COMFY_DIR="$Install\ComfyUI"
 $env:CHARACTER_SPLIT_DIR="$Install\PixelArtistry-Split-Character"
 $env:CHARACTER_BLENDER=(Resolve-Path -LiteralPath $Blender).Path
 $env:CHARACTER_LABEL=$Label
+if ($Stage -eq 'split' -and (!$Image -or !$SplitSpec)){throw 'Split requires -Image and -SplitSpec.'}
+if ($Stage -eq 'assemble' -and !$FitSpec){throw 'Assemble requires -FitSpec.'}
 $env:CHARACTER_ASSEMBLY_DIR="$env:CHARACTER_RUN_DIR\assembly"
 $env:PYTHONIOENCODING='utf8'
 $py="$Install\venv\Scripts\python.exe"
@@ -35,7 +37,7 @@ if ($Stage -in @('split','parts')) {
 }
 $profileFlags=@()
 if ($Profile -ne 'author') {$profileFlags+=@('--reduced')}
-if ($Profile -eq 'penguin-12gb') {$profileFlags+=@('--body-1024')}
+if ($Profile -eq 'body-1024-6m') {$profileFlags+=@('--body-1024')}
 switch($Stage) {
  'preflight' { & $py "$PSScriptRoot\runtime\parts.py" --prepare --character $Label @profileFlags @Parts }
  'split' { & $py "$PSScriptRoot\runtime\split.py" --image $Image --spec $SplitSpec --label $Label }

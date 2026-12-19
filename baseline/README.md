@@ -2,7 +2,7 @@
 
 The frozen baseline is **PixelArtistry Split Character 07b + 08 → Blender assembly → UniRig's own skeleton and skin weights → Blender retarget**. This is separate from the previous experimental orchestrator paths; it does not change their defaults. UniRig does **not** make a walk: the checked-in sample contains motion-only data from Quaternius' CC0 Walk Loop, exported in-place through ActionForge, and the final clip is applied by our Blender adapter.
 
-**Evidence status:** The original path completed on PowerWolf with RTX 4080 Laptop 12 GiB VRAM, 64 GB RAM. This checkout also tests its command interfaces using the already installed runtimes. **A fully empty Windows + WSL install with fresh downloads has not been run.** Do not advertise one-click clean-room or universal animation until those gates pass. From a new character image, an agent must supply cropping instructions, inspect the fit, and review the skeleton/animation mapping. The included reference penguin already has reviewed fixture settings so an agent can repeat it without redrawing the prompts or touching the browser.
+**Evidence status:** The original path completed on PowerWolf with RTX 4080 Laptop 12 GiB VRAM, 64 GB RAM. A fresh Windows Python environment and pinned dependencies passed preflight using verified cached model files. The rigging and animation fixture was verified using an already installed WSL runtime. **A fully empty Windows + WSL install with fresh downloads has not been run.** Do not advertise one-click clean-room or universal animation until those gates pass. From a new character image, an agent must supply cropping instructions, inspect the fit, and review the skeleton/animation mapping. This repository ships the workflow, not individual characters, their references, generated meshes or renders.
 
 ## 1. Prepare an empty Windows machine
 
@@ -12,10 +12,11 @@ The frozen baseline is **PixelArtistry Split Character 07b + 08 → Blender asse
 
 ```powershell
 $install = 'C:\char-stack'
-$run = 'C:\char-run-penguin'
+$run = 'C:\char-run'
+$preflight = 'C:\char-preflight'
 $blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 .\baseline\bootstrap-windows.ps1 -Root $install -Python 'C:\PATH\TO\Python312\python.exe'
-.\baseline\run-windows.ps1 -Install $install -RunDirectory $run -Blender $blender -Stage preflight
+.\baseline\run-windows.ps1 -Install $install -RunDirectory $preflight -Blender $blender -Stage preflight
 ```
 
 Sources, node versions, and 15 model digests are recorded in [sources.json](sources.json), [models.json](models.json) and [windows-lock.txt](runtime/windows-lock.txt). Runtime dependencies are fetched with pinned revisions and official wheels/model publishers; no paid services or API keys. For ModelScope use the listed asset paths if the direct endpoint is unavailable, rename to the manifest names, and run `python baseline/runtime/models.py C:/char-stack/ComfyUI/models` before proceeding. Never suppress a checksum mismatch. Bootstrap assumes upstream Git/registries remain reachable. If Git fetch fails on an upstream, recover that same commit, not a moving branch. For WTiVo on RTX 20/30/40 the script extracts the pinned multi-GPU archive. The default RTX 50 package is upstream's alternative, not tested here.
@@ -33,63 +34,49 @@ bash baseline/bootstrap-unirig.sh "$HOME/unirig-baseline"
 
 This uses a separate Python 3.11.18 env, CUDA Torch **2.7.1**, bpy **4.2.23**, pinned dependencies and two UniRig checkpoints verified against their recorded SHA-256 digests. It never uses the Windows Comfy env. Checkpoint loading uses weights-only and allows only the `Box` class needed by the original checkpoint, not arbitrary checkpoint code. The OPT configuration cache is architecture-only, not an extra model invocation.
 
-## 3. Repeat the verified reference fixture
+## 3. Generate a character from your own reference
 
-After both installs, the convenience entry point is:
-
-```powershell
-.\baseline\run-fixture.ps1 -Install $install -RunDirectory $run -Blender $blender -WslUniRigRoot '/home/YOU/unirig-baseline'
-```
-
-Use a new run directory. For isolated tests and retries, run the stages below.
+Use an original or authorized full-body reference in a neutral stance, straight front view, with a plain background. Side and back references help to judge depth and fit. Set up a fresh run directory and adapt [the split template](examples/split.template.json): keep the body prompt and define a separate head crop in pixel coordinates. Add arm, leg or loincloth slots only when separately generated detail is worth the seam. The available slots come from Philipp's 07b graph. Use his single-part 07 workflow for a different slot shape.
 
 ```powershell
 $runner = '.\baseline\run-windows.ps1'
-& $runner -Install $install -RunDirectory $run -Blender $blender -Stage split
-& $runner -Install $install -RunDirectory $run -Blender $blender -Stage parts -Profile penguin-12gb
-& $runner -Install $install -RunDirectory $run -Blender $blender -Stage assemble
+$label = 'my-character'
+$parts = @('head', 'body')
+& $runner -Install $install -RunDirectory $run -Blender $blender -Label $label -Stage split -Image C:\inputs\front.png -SplitSpec C:\inputs\split.json
+& $runner -Install $install -RunDirectory $run -Blender $blender -Label $label -Stage parts -Parts $parts -Profile body-1024-6m
 ```
 
-The `split` stage uses the original reference PNG, pinned 07b and the two edited prompts in [penguin-split.json](examples/penguin-split.json). The `parts` stage runs the full 08 graph (including shape, Quad Reconstruct, WTiVo, LODTailor, Bake Forger, Fast Merge and UltraTex). Retain per-step summaries and inspect the head/body and all embedded maps. The 12 GiB penguin profile lowers the body 1536→1024 and body WTiVo proxy points 12M→6M after a reproducible stall at 1536; seeds and texturing unchanged. Cyclops used 1536+6M for body, default for other parts. See [evidence](evidence) for verified triangle counts and deformation tests. Keep the model head as a separate mesh. The fixture fit tucks the neck under the existing collar; do not remove the head already intentionally absent from the body mesh. Recheck front, three-quarter, side and back before animation; the saved transforms are not universal.
+Review split images for proportion and pose drift. Graph 08 produces the mesh and materials (Quad Reconstruct, WTiVo, LODTailor, Bake Forger, Fast Merge and UltraTex). Use the same character label throughout. The tested 12 GiB settings are `body-1024-6m` (body 1024, 6M WTiVo proxy points) and `body-1536-6m` (body 1536, 6M). Prefer `author` to retain the original graph settings on capable hardware. Record changes to parameters and which parts were generated.
+
+Inspect the GLBs in Blender before assembly. Copy [the placement template](examples/placement.template.json) and measure the actual scale, rotation and translations for this character. Keep the head separate and hide seams under clothing or intentional overlap. Check the front, back, side and three-quarter views. For optional limb cuts set `body_cuts` entries with `name`, `point`, `normal`, `seed` and `bounds: [[min_x,min_y,min_z],[max_x,max_y,max_z]]` in transformed body coordinates. The plane normal points toward the portion to remove. A local cut must cap cleanly within its bounds; if it fails, remeasure instead of widening it blindly. Alternatively, assemble and export a self-contained unrigged GLB from Blender.
+
+```powershell
+& $runner -Install $install -RunDirectory $run -Blender $blender -Label $label -Stage assemble -FitSpec C:\inputs\placement.json
+```
+
+## 4. Rig, retarget and verify
+
+From the repository root in WSL, with the run directory above on drive C:
 
 ```bash
-# From the repo root inside WSL. This starts with the unrigged assembled GLB.
-bash baseline/runtime/unirig.sh "$HOME/unirig-baseline" /mnt/c/char-run-penguin/assembly/penguin-fitted-v2.glb /mnt/c/char-run-penguin/rig
+asset=/mnt/c/char-run/assembly/my-character-fitted.glb
+rig=/mnt/c/char-run/rig
+UNIRIG_PAUSE_FOR_SKELETON_REVIEW=1 bash baseline/runtime/unirig.sh "$HOME/unirig-baseline" "$asset" "$rig"
+# Inspect the predicted FBX. Supply your edited skeleton as a fourth argument if needed.
+bash baseline/runtime/unirig.sh "$HOME/unirig-baseline" "$asset" "$rig"
 ```
 
-Outputs: `01-predicted-skeleton.fbx`, `02-predicted-skin.fbx`, `03-unirig-native.glb`. Upstream merge restores the original material/mesh data rather than treating the weight-prediction FBX as a deliverable. Set `UNIRIG_PAUSE_FOR_SKELETON_REVIEW=1` to stop after the skeleton, inspect it in Blender, and optionally pass an edited FBX as the fourth argument when restarting. Baseline uses raw predicted rig, not the later proposed wing edits. Use a fresh output directory for each unrelated shape to avoid an old skeleton.
+The working copies and intermediate data all stay under the output directory. Use a fresh rig directory for an unrelated asset. The outputs are `01-predicted-skeleton.fbx`, `02-predicted-skin.fbx` and `03-unirig-native.glb`. Upstream merge retains the original mesh and materials; do not treat the weight-prediction FBX as the deliverable.
+
+Map the exact joints on this rig to the clip's anatomical joint names. [The bone-map template](examples/bone-map.template.json) shows its format, not a universal mapping; replace all placeholders and map and review each relevant limb. The allowed target names are the keys in the motion JSON's first frame. If geometry needs a custom skeleton, review it before skinning. Apply the walk:
 
 ```powershell
-& $blender --background --threads 4 --python-exit-code 2 --python .\baseline\runtime\retarget.py -- "$run\rig\03-unirig-native.glb" .\baseline\examples\quaternius-walk-in-place.json .\baseline\examples\penguin-walk-map.json "$run\Penguin-animated.glb"
-& "$install\venv\Scripts\python.exe" .\baseline\runtime\verify-glb.py "$run\Penguin-animated.glb" --animated
+& $blender --background --threads 4 --python-exit-code 2 --python .\baseline\runtime\retarget.py -- "$run\rig\03-unirig-native.glb" .\baseline\examples\quaternius-walk-in-place.json C:\inputs\bone-map.json "$run\animated.glb"
+& "$install\venv\Scripts\python.exe" .\baseline\runtime\verify-glb.py "$run\animated.glb" --animated
+& $blender --background "$run\animated.blend" --python-exit-code 2 --python .\baseline\tests\check_walk.py
 ```
 
-The verified conditions are embedded textures, skinned glTF primitives and one animation; that is **not** a visual quality approval. Review an actual movement loop from front and side. The sample retains the known sleeve deformation and is our baseline, not a production-ready result. Original run yielded **13,490 triangles**, a 27-bone predicted rig and one demonstrated walk; random seeds do not promise byte-identical GPU outputs on different machines. A divergent skeleton must get an updated mapping, never silently reuse the penguin bone indices.
-
-### Second geometry fixture: cyclops
-
-The upstream repo ships `examples/source_cyclops.png`; it is not redistributed here. For the cyclops, run the split script with **no** `--image` or `--spec` and `--label cyclops` in the same MSVC-configured environment, setting the Windows launcher environment variables as needed. For example, from a VS 2022 Developer PowerShell:
-
-```powershell
-$env:CHARACTER_RUN_DIR = 'C:\char-run-cyclops'
-$env:CHARACTER_COMFY_DIR = "$install\ComfyUI"
-$env:CHARACTER_SPLIT_DIR = "$install\PixelArtistry-Split-Character"
-$env:CC = (Get-Command cl.exe).Source
-$env:LIB = "$install\venv\Lib\site-packages\triton\backends\nvidia\lib\x64;$env:LIB"
-& "$install\venv\Scripts\python.exe" .\baseline\runtime\split.py --label cyclops
-& $runner -Install $install -RunDirectory $env:CHARACTER_RUN_DIR -Blender $blender -Stage parts -Label cyclops -Parts head,body,loincloth,arm,leg -Profile cyclops-12gb
-& $runner -Install $install -RunDirectory $env:CHARACTER_RUN_DIR -Blender $blender -Stage assemble -Label cyclops -FitSpec .\baseline\examples\cyclops-placement.json
-```
-
-The trial assembled seven pieces including mirrored limbs at 20,424 triangles, with noted cloth defects. Its geometry workflow is recorded; there is no validated cyclops walk or bone map in this baseline.
-
-## 4. New characters (agent checklist)
-
-1. Use a straight front view, neutral stance, plain background; add side/back references where possible and label what you inferred. Create a JSON spec from the sample with a full body prompt and independently cropped head. Enable extra parts only when worthwhile and when the cut can hide under clothing/overlap. The supplied 07b implementation supports body, head, arm, leg and loincloth slots. A different asset breakdown can be implemented with upstream 07's single-part workflow; don't reinterpret a fixed slot without documenting the change.
-2. Run `split` with `-Image` and `-SplitSpec`, a new `-Label` and fresh run directory. Review silhouette and in-plane framing. Run `parts` selecting produced slots. Prefer `author` on capable hardware; record deviations in your run report.
-3. Fit parts in Blender relative to the original front view; the side/depth match matters too. Use `runtime/fit.py` with a **new** transform/plane/cut spec or do the fitting in Blender and save its placement, .blend file and four renders. Hide seams under the collar, sleeve or garment rather than welding unrelated visible surfaces. The current assembler supports uniform transforms, mirroring and plane-cap cuts; the penguin neck fit is explicitly opt-in. Save the same unrigged asset for future comparisons.
-4. Predict your own skeleton and inspect skin zones (especially when changing proportions). If joints are misplaced, edit before skinning. Map the anatomical chain, retain a copy of the exact animation, reimport the export and check limb movement, neck gaps, and texture coverage. If a candidate fails, keep it as evidence, not as the winning output.
-
+The walk regression assumes a full mapping of at least 15 joints. Review the actual movement from front and side after reimport; a file with valid skin, animation and embedded material maps can still have visible stretch or gaps. Keep logs, exact node versions and parameters with the run outside version control. The baseline was exercised on two distinct shapes through assembly and one shape through native rigging and animation export. The animated GLB had 13,490 triangles, two textured and skinned primitives and one animation. Those are verification results, not required counts or quality promises for every character.
 ## Provenance and redistribution
 
 - [Philipp Sieben / PixelArtistry Split Character (pinned)](https://github.com/pixelartistry/PixelArtistry-Split-Character/tree/422748f89fbe3c77a024c9599e750fdda43508d3): crop/split graphs 07/07b, 08 and reference-front assembly. The upstream cyclops image remains upstream.

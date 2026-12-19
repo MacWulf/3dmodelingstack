@@ -36,13 +36,36 @@ def load(part):
 def trim(mesh,cut):
     bm=bmesh.new()
     bm.from_mesh(mesh)
-    bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=1e-6)
     point,n=Vector(cut['point']),Vector(cut['normal']).normalized()
     target=Vector(cut['seed'])
     eps=1e-5
     def dst(v): return (v.co-point).dot(n)
-    bmesh.ops.bisect_plane(bm,geom=list(bm.verts)+list(bm.edges)+list(bm.faces),dist=eps,plane_co=point,plane_no=n)
-    candidates={v for v in bm.verts if dst(v)>eps}
+    bounds=cut.get('bounds')
+    if bounds is not None and (len(bounds)!=2 or any(len(side)!=3 for side in bounds)
+                               or any(lo>=hi for lo,hi in zip(*bounds))):
+        raise ValueError(f"Invalid bounds: {cut['name']}")
+    def local(co):
+        return bounds is None or all(lo-eps<=x<=hi+eps for x,lo,hi in zip(co,*bounds))
+    if not local(target):
+        raise ValueError(f"Seed outside bounds: {cut['name']}")
+    # Do not weld unrelated parts while preparing a local cut.
+    bmesh.ops.remove_doubles(bm,verts=[v for v in bm.verts if local(v.co)],dist=1e-6)
+    local_verts={v for v in bm.verts if local(v.co)}
+    local_edges=[e for e in bm.edges if all(v in local_verts for v in e.verts)]
+    local_faces=[f for f in bm.faces if all(v in local_verts for v in f.verts)]
+    # Only split edges whose incident faces are also inside the box. If the
+    # seeded component reaches a clipped face, fail instead of cutting it.
+    if bounds is None:
+        geom=[v for v in bm.verts if v in local_verts]+local_edges+local_faces
+    else:
+        faces=set(local_faces)
+        interior_edges=[e for e in local_edges if all(f in faces for f in e.link_faces)]
+        edges=set(interior_edges)
+        geom=[v for v in bm.verts if v in local_verts]+interior_edges+[f for f in local_faces if all(e in edges for e in f.edges)]
+    bmesh.ops.bisect_plane(bm,geom=geom,dist=eps,plane_co=point,plane_no=n)
+    candidates={v for v in bm.verts if local(v.co) and dst(v)>eps}
+    if not candidates:
+        raise ValueError(f"No cut candidates: {cut['name']}")
     seed=min(candidates,key=lambda v:(v.co-target).length_squared)
     remove={seed}; todo=[seed]; end=set()
     while todo:
@@ -51,7 +74,9 @@ def trim(mesh,cut):
             o=e.other_vert(v)
             if o in candidates and o not in remove:
                 remove.add(o);todo.append(o)
-            elif abs(dst(o))<=2*eps:
+            elif o not in candidates:
+                if not local(o.co) or abs(dst(o))>2*eps:
+                    raise ValueError(f"Cut exceeds local boundary: {cut['name']}")
                 end.add(o)
     if len(remove)>len(bm.verts)*.24:
         raise ValueError(f"Oversized component: {cut['name']} {len(remove)}/{len(bm.verts)}")
@@ -68,7 +93,7 @@ def trim(mesh,cut):
     return dict(caps=len(filled),removed=len(remove))
 body=load('body')
 for part,p in config['placements'].items():
-    o=load(part)
+    o=body if part=='body' else load(part)
     if part=='arm' and config.get('trim_arm_shoulder',False):
         bm=bmesh.new()
         bm.from_mesh(o.data)

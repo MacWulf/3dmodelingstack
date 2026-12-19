@@ -21,6 +21,7 @@ sc.render.fps=clip['fps']
 tad=target.animation_data_create()
 tad.action=bpy.data.actions.new('Quaternius_Walk_In_Place')
 bones=sorted((target.pose.bones[n] for n in mapping),key=lambda b:len(b.parent_recursive))
+previous = {}
 for entry in clip['frames']:
     frame=entry['frame']; sc.frame_set(frame)
     for bone in target.pose.bones:
@@ -40,7 +41,11 @@ for entry in clip['frames']:
         carrier=c.matrix.to_quaternion()@c.bone.matrix_local.to_quaternion().inverted() if c else Quaternion()
         need=qT.inverted()@Quaternion(entry['rotations'][mapping[b.name]])@qT
         rest=b.bone.matrix_local.to_quaternion()
-        b.rotation_quaternion=rest.inverted()@carrier.inverted()@need@rest
+        rotation=(rest.inverted()@carrier.inverted()@need@rest).normalized()
+        if b.name in previous and rotation.dot(previous[b.name])<0:
+            rotation.negate()
+        previous[b.name]=rotation.copy()
+        b.rotation_quaternion=rotation
         bpy.context.view_layer.update()
         b.keyframe_insert('rotation_quaternion',frame=frame,group=b.name)
 sc.frame_start=clip['frames'][0]['frame'];sc.frame_end=clip['frames'][-1]['frame']

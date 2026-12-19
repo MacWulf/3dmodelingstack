@@ -1,7 +1,6 @@
 import importlib.util
 import json
 import re
-import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,22 +23,26 @@ class BaselineTests(unittest.TestCase):
             self.assertRegex(entry['sha256'],r'^[0-9a-f]{64}$')
             self.assertNotIn('..',Path(path).parts)
             if entry['source'].startswith('https:'):self.assertRegex(entry['source'],r'/resolve/[0-9a-f]{40}/')
-    def test_retarget_fixture_contract(self):
-        m=load('examples/penguin-walk-map.json')['map']
+    def test_motion_contract(self):
         c=load('examples/quaternius-walk-in-place.json')
         self.assertEqual(c['fps'],24)
         self.assertEqual(len(c['frames']),33)
-        self.assertGreater(len(m),15)
+        bones=set(c['frames'][0]['rotations'])
+        self.assertIn('pelvis',bones)
+        self.assertGreater(len(bones),15)
         for i,k in enumerate(c['frames']):
             self.assertEqual(i,k['frame'])
-            for n in m.values():self.assertEqual(len(k['rotations'][n]),4)
-    def test_split_crops_against_png_dimensions(self):
-        data=(w/'examples/penguin-reference.png').read_bytes()
-        width,height=struct.unpack('>II',data[16:24])
-        self.assertEqual((width,height),(1024,1536))
-        crop=load('examples/penguin-split.json')['head']['crop']
-        self.assertLessEqual(crop['x']+crop['width'],width)
-        self.assertLessEqual(crop['y']+crop['height'],height)
+            self.assertEqual(bones,set(k['rotations']))
+            for n in bones:self.assertEqual(len(k['rotations'][n]),4)
+    def test_template_contract(self):
+        split=load('examples/split.template.json')
+        self.assertEqual({'body','head'},set(split))
+        self.assertGreater(split['head']['crop']['width'],0)
+        fit=load('examples/placement.template.json')
+        self.assertIn('head',fit['placements'])
+        self.assertEqual([],fit['body_cuts'])
+        mapping=load('examples/bone-map.template.json')['map']
+        self.assertTrue(set(mapping.values()) <= set(load('examples/quaternius-walk-in-place.json')['frames'][0]['rotations']))
     def test_split_prunes_inactive_parts(self):
         q=module('baseline_split','split.py')
         def node(t,**p):return {'class_type':t,'inputs':p}
