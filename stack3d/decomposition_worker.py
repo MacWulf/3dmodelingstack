@@ -70,8 +70,8 @@ def render_pair(output, sets, comparison):
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 12
-    scene.cycles.use_denoising = True
+    scene.cycles.samples = 40
+    scene.cycles.use_denoising = False  # Some Blender builds do not ship OpenImageDenoise.
     scene.world = scene.world or bpy.data.worlds.new("Comparison world")
     scene.world.color = (.18, .18, .18)
     data = bpy.data.cameras.new("comparison-camera")
