@@ -4,8 +4,14 @@ set -euo pipefail
 export PYTHONUNBUFFERED=1 PYOPENGL_PLATFORM=egl NUMEXPR_MAX_THREADS=4 OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 WANDB_MODE=offline HF_HUB_OFFLINE=1 LIBGL_ALWAYS_SOFTWARE=1
 root="$(realpath "${1:?Usage: unirig.sh <install-dir> <input.glb> <output-dir> [edited-skeleton.fbx]}")"
 source="$(realpath "${2:?Input GLB required}")"
-mkdir -p "${3:?Output directory required}"
-dest="$(realpath "$3")"
+dest="$(realpath -m "${3:?Output directory required}")"
+# Upstream treats commas in --input as separators and its merge launcher
+# expands filenames unquoted. Only staged paths reach those interfaces.
+if [[ "$dest" == *[[:space:],\*\?\[\]]* ]]; then
+ echo "Use a rig output path without whitespace, commas or glob characters" >&2
+ exit 2
+fi
+mkdir -p "$dest"
 safe="$(realpath "$(dirname "$0")/safe-run.py")"
 edit="$dest/01-predicted-skeleton.fbx"
 [[ $# -lt 4 ]] || edit="$(realpath "$4")"
@@ -16,8 +22,6 @@ mkdir -p "$dest/npz"
 extract() {
  python -m src.data.extract --config=configs/data/quick_inference.yaml --require_suffix=obj,fbx,FBX,dae,glb,gltf,vrm --force_override=true --num_runs=1 --id=0 --time=2026-12-20 --faces_target_count=50000 --input="$1" --output_dir="$dest/npz"
 }
-# The upstream merge launcher uses unquoted paths internally.
-[[ "$source$dest" != *" "* ]] || { echo "Use a source/output path without spaces" >&2; exit 2; }
 # The pinned extractor derives its cache path from absolute inputs. Copy
 # single-file inputs under the chosen output, never next to user assets.
 stage="$dest/npz"

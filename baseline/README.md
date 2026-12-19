@@ -66,7 +66,7 @@ UNIRIG_PAUSE_FOR_SKELETON_REVIEW=1 bash baseline/runtime/unirig.sh "$HOME/unirig
 bash baseline/runtime/unirig.sh "$HOME/unirig-baseline" "$asset" "$rig"
 ```
 
-The working copies and intermediate data all stay under the output directory. Use a fresh rig directory for an unrelated asset. The outputs are `01-predicted-skeleton.fbx`, `02-predicted-skin.fbx` and `03-unirig-native.glb`. Upstream merge retains the original mesh and materials; do not treat the weight-prediction FBX as the deliverable.
+Use a rig output path without whitespace, commas, or glob characters. The working copies and intermediate data all stay under the output directory. Use a fresh rig directory for an unrelated asset. The outputs are `01-predicted-skeleton.fbx`, `02-predicted-skin.fbx` and `03-unirig-native.glb`. Upstream merge retains the original mesh and materials; do not treat the weight-prediction FBX as the deliverable.
 
 Map the exact joints on this rig to the clip's anatomical joint names. [The bone-map template](examples/bone-map.template.json) shows its format, not a universal mapping; replace all placeholders and map and review each relevant limb. The allowed target names are the keys in the motion JSON's first frame. If geometry needs a custom skeleton, review it before skinning. Apply the walk:
 
