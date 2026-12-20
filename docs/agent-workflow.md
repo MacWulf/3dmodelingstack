@@ -8,5 +8,9 @@
 6. If below threshold, formulate focused revision notes including highest-impact issues. Prefer corrective changes to unnecessary regeneration and use the best earlier revision as a base where supported by your generator. Submit review, then generate a new version with notes. Do not change criteria merely to pass.
 7. At completion deliver the accepted version, previews, .blend and GLB; report technical and Godot checks, provenance and any unverified capability. On stopped/blocked return the best existing version explicitly as unaccepted. No paid fallback.
 
+## Optional modular prop route
+
+Use [PartCrafter](../baseline/partcrafter/README.md) only for simple, rigid props where editable pieces matter. Run it explicitly, review every required piece in Blender, and keep the surviving pieces separate. A returned part count does not prove meaningful separation. Do not use this route automatically for organic or complex animated characters.
+
 ## Remote Studio MCP option
 Discover Meshy and Tripo Studio schemas with remote_provider_tools, inspect plan/credit information, and stage exact arguments only after the asset brief is approved. The local user verifies the free-credit quote using remote_cli approve; the agent cannot grant itself that approval. Execute once, poll read-only tasks, use remote_asset_read and download_remote_version or import_remote_version. Keep credentials, account results and signed URLs private and never commit them. If a cost/plan/download allowance is uncertain, stop rather than upgrade. See [remote integration](remote-mcp.md).

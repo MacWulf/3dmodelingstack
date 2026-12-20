@@ -1,5 +1,7 @@
 # Character generation baseline v1
 
+For simple props that need detachable pieces, see the [optional PartCrafter route](partcrafter/README.md). It does not replace this character workflow.
+
 The frozen baseline is **PixelArtistry Split Character 07b + 08 → Blender assembly → UniRig's own skeleton and skin weights → Blender retarget**. This is separate from the previous experimental orchestrator paths; it does not change their defaults. UniRig does **not** make a walk: the checked-in sample contains motion-only data from Quaternius' CC0 Walk Loop, exported in-place through ActionForge, and the final clip is applied by our Blender adapter.
 
 **Evidence status:** The original path completed on PowerWolf with RTX 4080 Laptop 12 GiB VRAM, 64 GB RAM. A fresh Windows Python environment and pinned dependencies passed preflight using verified cached model files. The rigging and animation fixture was verified using an already installed WSL runtime. **A fully empty Windows + WSL install with fresh downloads has not been run.** Do not advertise one-click clean-room or universal animation until those gates pass. From a new character image, an agent must supply cropping instructions, inspect the fit, and review the skeleton/animation mapping. This repository ships the workflow, not individual characters, their references, generated meshes or renders.
