@@ -26,7 +26,7 @@ for old_track in list(tad.nla_tracks):
     tad.nla_tracks.remove(old_track)
 for action in list(bpy.data.actions):
     bpy.data.actions.remove(action, do_unlink=True)
-clip_name='Quaternius_Walk_In_Place'
+clip_name=clip.get('name') or ('Quaternius_Walk_In_Place' if clip_file.name=='quaternius-walk-in-place.json' else 'Custom_Motion')
 walk=bpy.data.actions.new(clip_name)
 tad.action=walk
 bones=sorted((target.pose.bones[n] for n in mapping),key=lambda b:len(b.parent_recursive))

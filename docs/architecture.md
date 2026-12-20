@@ -1,5 +1,13 @@
 # Architecture and approved workflow
 
+## Installed character path (0.5)
+
+The local CLI and the stdio MCP server share stack3d/platform. The catalog resolves trusted manifests and legacy providers by capability. The planner stores a version, settings digest and selected adapter fingerprints per project. Acceptance and attempt histories are atomic JSON checkpoints. A per-project OS lock serializes changes. One background worker per active project waits for a workspace compute lock, runs an isolated step, hashes results and exits. Recovery requires an abandoned worker lock and never replays requests. get_status reads snapshots without waiting for generation. The skills and baseline resources travel inside the wheel.
+
+The verifier, stored evidence and operator-controlled adapter boundary are shared by all character routes. An adapter is trusted code, not a sandbox. See [component contracts](components.md) and [installation](installation.md). The original orchestrator below remains available for generic assets and existing jobs.
+
+## General assets
+
 ## Decisions
 - Zero paid API spend; reuse-first, provider independent.
 - Deterministic checks are preferred and mandatory only where dependable and applicable. Nonempty geometry and finite coordinates are fundamental; other numeric limits must be set in the approved brief.

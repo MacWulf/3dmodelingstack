@@ -4,13 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "3d-asset-orchestrator"
-version = "0.4.0"
+version = "0.5.0"
 description = "Zero-cost, resumable MCP orchestration for game assets"
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5"]
+dependencies = ["filelock>=3.16,<5", "mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5"]
 
 [project.scripts]
+stack3d = "stack3d.platform.cli:main"
 asset-orchestrator = "stack3d.server:main"
 
 [tool.setuptools]
-packages = ["stack3d", "stack3d.adapters"]
+include-package-data = false
+packages = ["stack3d", "stack3d.adapters", "stack3d.platform", "baseline"]
+
+[tool.setuptools.package-data]
+baseline = ["tests/make_coherent_fixture.py", "*.ps1", "*.sh", "*.json", "*.md", "examples/*.json", "runtime/*.py", "runtime/*.sh", "runtime/*.txt", "runtime/godot/*", "partcrafter/*.py", "partcrafter/*.sh", "partcrafter/*.txt", "partcrafter/*.md"]
+"stack3d.platform" = ["skills/*/SKILL.md", "*.json"]
