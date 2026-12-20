@@ -4,7 +4,7 @@
 
 ![Marcelline turntable preview: a textured 3D character with rabbit ears, glasses, and a teal vest](docs/media/marcelline-loop.gif)
 
-*Marcelline, a turntable preview from the Stack3D workflow. One prompt starts the project; the agent reviews each stage before continuing.*
+*Marcelline, created with Stack3D from a single reference image and a single prompt.*
 
 [Install](docs/installation.md) · [Agent setup](AGENTS.md) · [Windows GPU pipeline](baseline/README.md) · [Workflow reference](docs/workflow-reference.md)
 
