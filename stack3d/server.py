@@ -1,16 +1,25 @@
 import os
 from pathlib import Path
+from functools import cache
 from mcp.server.fastmcp import FastMCP, Image
 from .orchestrator import Orchestrator
+from .blender import Blender
+from .platform.api import register
+from .platform.catalog import tools
 from .remote import Remote
 from .meshy_credits import account_projection
 from .remote_download import result_links, download
 from urllib.parse import urlparse
 
 def build(root):
-    orch=Orchestrator(root)
-    remote=Remote()
+    orch=Orchestrator(root, Blender(tools(Path(root))['blender']))
+    # Local-only installations do not need OAuth storage or remote filesystem access.
+    @cache
+    def remote():
+        return Remote()
+
     mcp=FastMCP("3D Asset Orchestrator",instructions=(
+        "For characters call get_capabilities then plan_workflow. For general assets: "
         "Collect asset requirements, create a draft, and obtain user approval before approve_asset. "
         "Choose a zero-cost provider, generate/process, inspect all render views and references, "
         "then submit criterion scores and evidence. Iterate with targeted notes until complete/stopped. "
@@ -45,51 +54,51 @@ def build(root):
     @mcp.tool()
     async def remote_provider_tools(provider:str)->list[dict]:
         """Discover authenticated Meshy/Tripo Studio MCP tools and live input schemas. No generation."""
-        return await remote.list(provider)
+        return await remote().list(provider)
     @mcp.tool()
     async def remote_provider_read(provider:str, tool:str, arguments:dict)->dict:
         """Invoke only allowlisted read-only account, task and asset tools. Results may contain private links; never commit them."""
-        result=await remote.read(provider,tool,arguments)
+        result=await remote().read(provider,tool,arguments)
         return account_projection(result) if provider=="meshy" and tool=="get_account" else result
     @mcp.tool()
     def stage_remote_operation(job:str, provider:str, tool:str, arguments:dict)->dict:
         """Stage exact remote tool arguments for local free-credit authorization, never runs the operation."""
         if orch.status(job)["status"] not in {"ready","revise"}:
             raise ValueError("Approved asset must be ready or in revision")
-        return remote.stage(job,provider,tool,arguments)
+        return remote().stage(job,provider,tool,arguments)
     @mcp.tool()
     def remote_operation_status(operation:str)->dict:
         """Read only non-sensitive status of staged or submitted operation."""
-        return remote.status(operation)
+        return remote().status(operation)
     @mcp.tool()
     async def execute_remote_operation(operation:str)->dict:
         """Submit once after local operator verified the quote or enabled a bounded Meshy free-credit allowance. Uncertain responses are never retried."""
-        if orch.status(remote.status(operation)["job"])["status"] not in {"ready","revise"}:
+        if orch.status(remote().status(operation)["job"])["status"] not in {"ready","revise"}:
             raise ValueError("Asset must be ready or in revision")
-        return await remote.execute(operation)
+        return await remote().execute(operation)
     @mcp.tool()
     def remote_operation_result(operation:str)->dict:
         """Retrieve actual remote tool response for polling/export. Keep any signed links local."""
-        return remote.result(operation)
+        return remote().result(operation)
     @mcp.tool()
     async def remote_asset_read(job:str, provider:str, tool:str, arguments:dict)->dict:
         """Save private provider task/asset/export evidence for the approved asset; no account data."""
         if orch.status(job)["status"] not in {"ready","revise"}:
             raise ValueError("Asset must be ready or in revision")
-        return await remote.read_for_job(job,provider,tool,arguments)
+        return await remote().read_for_job(job,provider,tool,arguments)
     @mcp.tool()
     def remote_artifact_links(operation:str)->list[dict]:
         """List returned HTTPS link indexes and hosts without revealing signed URL tokens."""
-        return [{"index":i,"host":urlparse(u).hostname} for i,u in enumerate(result_links(remote.result(operation)))]
+        return [{"index":i,"host":urlparse(u).hostname} for i,u in enumerate(result_links(remote().result(operation)))]
     @mcp.tool()
     async def download_remote_version(job:str, operation:str, link_index:int, license:str, notes:str="")->dict:
         """Download a returned GLB to local imports and process it. No arbitrary URL or authorization headers."""
-        meta=remote.status(operation)
+        meta=remote().status(operation)
         if meta["job"]!=job or meta["state"]!="submitted" or not license.strip():
             raise ValueError("Submitted operation for this asset and explicit source license required")
         if orch.status(job)["status"] not in {"ready","revise"}:
             raise ValueError("Asset must be ready or in revision")
-        urls=result_links(remote.result(operation))
+        urls=result_links(remote().result(operation))
         if not 0<=link_index<len(urls): raise ValueError("Invalid link index")
         name=operation+"-"+str(link_index)+".glb"
         await download(meta["provider"],urls[link_index],orch.root/"imports"/name)
@@ -97,7 +106,7 @@ def build(root):
     @mcp.tool()
     def import_remote_version(job:str, operation:str, source:str, license:str, notes:str="")->dict:
         """After downloading the remote GLB into imports, run the Blender pipeline with provenance."""
-        meta=remote.status(operation)
+        meta=remote().status(operation)
         if meta["job"]!=job or meta["state"]!="submitted" or not license.strip():
             raise ValueError("Submitted operation for this asset and explicit source license required")
         return orch.generate(job,source,notes=notes,source_origin=meta["provider"]+":"+operation,source_license=license)
@@ -133,6 +142,7 @@ def build(root):
     def recover_interrupted(job:str)->dict:
         """Recover interrupted processing without blindly rerunning a generator."""
         return orch.recover(job)
+    register(mcp,orch.root)
     return mcp
 
 def main():

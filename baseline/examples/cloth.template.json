@@ -1,0 +1,6 @@
+{
+  "garment": "garment",
+  "collider": "body",
+  "pin_top_fraction": 0.12,
+  "gap": 0.003
+}

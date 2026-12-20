@@ -1,6 +1,6 @@
 # Asset workflow rules and archived experiments
 
-This is guidance for choosing a route, not a second runtime. The supported Windows/WSL workflow, setup and executable stages are in the [unified baseline](../baseline/README.md#unified-entry-point).
+This is guidance for choosing a route, not a second runtime. The supported native Windows workflow, setup and executable stages are in the [unified baseline](../baseline/README.md#unified-entry-point).
 
 ## Decide what should be separate
 

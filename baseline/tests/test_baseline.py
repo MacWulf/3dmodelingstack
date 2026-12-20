@@ -57,4 +57,19 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(set(x),set('123456'))
         self.assertEqual(x['3']['inputs']['y'],20)
         self.assertEqual(x['4']['inputs']['prompt'],'new head')
+        isolated=q.configure_split(g,{"glasses":{"prompt":"temples","crop":dict(x=0,y=0,width=12,height=8)}})
+        self.assertEqual(set(isolated),set("1346"))
+        self.assertEqual(isolated["6"]["inputs"]["filename_prefix"],"split_parts/glasses")
+
+    def test_quality_settings(self):
+        recipes=module("recipes","recipes.py")
+        self.assertEqual(recipes.quality("auto",[dict(free_mib=11000)])["steps"],25)
+        self.assertEqual(recipes.quality("auto",[])["name"],"preview")
+        graph={str(k):{"class_type":kind,"inputs":{field:4,"seed":0}} for k,kind,field in [(358,"UTXGenerateTextureViewsV23","steps"),(364,"UTXGenerateTextureViewsV23","steps"),(374,"UTXUnwrapMeshUVV25","atlas_size"),(377,"UTXFastSurfaceTextureBaker","texture_size")]}
+        recipes.apply_texture(graph,"production",7)
+        for k in ["358","364"]:
+            self.assertEqual(graph[k]["inputs"],{"steps":25,"seed":7})
+        self.assertEqual(graph["377"]["inputs"]["texture_size"],4096)
+        graph["377"]["inputs"]["texture_size"]=["link",1]
+        with self.assertRaises(ValueError):recipes.apply_texture(graph,"preview")
 if __name__=='__main__':unittest.main()

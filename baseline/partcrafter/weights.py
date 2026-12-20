@@ -2,6 +2,7 @@
 import hashlib
 from pathlib import Path
 import sys
+import subprocess
 
 MODELS = {
     "PartCrafter": ("wgsxm/PartCrafter", "69a0ffc1dad5e48e7e5ed91c0609f2b1276eb31f", {
@@ -15,7 +16,7 @@ MODELS = {
 }
 
 
-def fetch(root):
+def fetch(root, native_http=False):
     from huggingface_hub import snapshot_download
     root.mkdir(parents=True, exist_ok=True)
     marker = root / ".verified-partcrafter-v1"
@@ -23,9 +24,22 @@ def fetch(root):
     for name, (repo, revision, files) in MODELS.items():
         local = root / name
         snapshot_download(repo_id=repo, revision=revision, local_dir=local,
-                          allow_patterns=["*.json", *files])
+                          allow_patterns=["*.json"] if native_http else ["*.json", *files])
         for file, digest in files.items():
-            with (local / file).open("rb") as source:
+            dest = local / file
+            if native_http and not dest.is_file():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                temp = dest.with_suffix(".part")
+                subprocess.run([
+                    "curl.exe", "-fL", "--retry", "3",
+                    f"https://huggingface.co/{repo}/resolve/{revision}/{file}",
+                    "-o", str(temp),
+                ], check=True)
+                with temp.open("rb") as source:
+                    if hashlib.file_digest(source, "sha256").hexdigest() != digest:
+                        raise RuntimeError(f"Unexpected digest for {name}/{file}")
+                temp.replace(dest)
+            with dest.open("rb") as source:
                 found = hashlib.file_digest(source, "sha256").hexdigest()
             if found != digest:
                 raise RuntimeError(f"Unexpected digest for {name}/{file}; do not run this installation.")
@@ -34,4 +48,4 @@ def fetch(root):
 
 
 if __name__ == "__main__":
-    fetch(Path(sys.argv[1]))
+    fetch(Path(sys.argv[1]), native_http="--native-http" in sys.argv[2:])

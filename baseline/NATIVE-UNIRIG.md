@@ -1,0 +1,12 @@
+# Native Windows UniRig
+
+The built-in skinning route in Stack3D provisions a dedicated Windows x64 Python 3.11 environment and uses a native NVIDIA driver. It does not call WSL. Run **provision unirig** in Stack3D, or run the Windows bootstrap documented in the baseline README. Use an existing Windows installation by setting **unirig** to its absolute path. Existing Linux installations and prior artifacts are left alone.
+
+- The original VAST-AI UniRig source revision and checkpoint digests are retained. The official PyTorch CUDA 12.8 wheel, matching PyG Windows wheels, and the spconv Windows wheel are isolated from the character generator. No third-party FlashAttention binary is required.
+- The [Windows compatibility discussion](https://github.com/VAST-AI-Research/UniRig/pull/70) identified the affected attention sites. This port uses PyTorch SDPA with the original cross-attention projection names, non-Flash PTv3 attention, and the upstream-documented Open3D voxelization option. It does not adopt the proposed unsafe deserialization workaround. The runner permits only weights-only loading with the required Box type.
+- The installer preflight exercises CUDA FPS, segment reductions and sparse convolution, not just Python imports. The native runner repeats the skeleton review stop and then exports FBX weights and a merged GLB. The input asset is never overwritten.
+- The optional Windows SkinTokens wrapper needs a separately installed compatible upstream runtime. It does not install SkinTokens or fall back to Bash. PartCrafter has a separate native installer; it is not called by the character workflow. A previously approved Linux install is not evidence that these optional Windows routes work on every GPU.
+
+## Verification
+
+On Windows 11 with an RTX 4080 Laptop GPU, the separately provisioned native runtime ran the pinned upstream giraffe fixture through extraction, skeleton review, GPU skin weights and final GLB merge. The installed Stack3D ZIP also completed skeleton, rig and verify for that fixture from a separate workspace. The GLB verifier found 21,636 triangles, three textured and skinned primitives, and one skin. This is technical smoke coverage, not evidence that every rig is anatomically correct or that all stages of a fresh-machine installation have been exercised.

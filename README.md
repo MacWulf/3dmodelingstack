@@ -1,10 +1,38 @@
-# 3D Asset Orchestrator MCP
+# Stack3D · local 3D asset workflows
 
-**Unified character workflow:** [PixelArtistry + TRELLIS.2, UniRig, coherent split and export verification](baseline/README.md#unified-entry-point). For separate rigid pieces, see the [optional PartCrafter route](baseline/partcrafter/README.md).
+**Start with [the agent installation guide](docs/installation.md) or give your local agent [AGENTS.md](AGENTS.md).** The installer creates a versioned runtime, ten skills, a standalone stdio MCP server and a machine-local plugin ZIP. Normal operation needs no repository checkout. GPU models are separate.
 
-A local, single-operator, zero-paid-API foundation for AI-assisted game asset production. ChatGPT/Codex owns creative decisions; the MCP server checkpoints the workflow and runs tools. This is v0.4, not a fully autonomous AAA character generator.
+~~~powershell
+python install.py --codex --native
+~~~
 
-## Install / run
+Use --codex for the local Codex CLI and --native for a Windows Blender integration test. Both flags are optional. To build the distributable installer ZIP and checksum, install Python 3.11+ and the build package and run python scripts/package.py. Extract the ZIP and use the same install command. The source archive also works directly.
+
+## Independent parts in 0.6
+
+Give a local agent the image and a request like “Keep the same camera. Rebuild my character with the glasses separate, preserve both sleeves and replace the hands inside the cuffs. Check the fit and the walk.” The agent can read [the packaged procedure](stack3d/platform/skills/part-assembly/SKILL.md) with get_guidance("part-assembly"). The method follows [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and extends its crop and reconstruction workflow with separate hand and glasses recipes, measured placement and selective retries.
+
+~~~json
+{"source":"image","target":"animated","parts":["glasses","hand"],"quality":"high","extras":["finish"]}
+~~~
+
+Pass the same options to plan_workflow and create_project. For a registered local hand generator, add `"overrides":{"part:hand":"my-model"}`. The built-in image path isolates one named crop per pass, reconstructs it separately, fits each piece and then rigs the assembly. A mesh project can use GLBs from imports without a generation runtime. The Blender template assumes an upright A-pose. Landmark choices, expression fields and visual scores require inspection by the agent. The server checks numbers, transforms, overlaps, provenance and retry limits. For Blender cloth add the garment part and cloth extra. This produces a separate editable scene and a comparison with the skinned control. Runtime physics in Godot requires a configured scene.
+
+## Character projects
+
+1. Call get_capabilities, check_environment and plan_workflow. Existing projects are discoverable via list_projects.
+2. Place an authorized image or GLB in the reported imports directory. Call create_project with a brief, source_file, source (image, mesh, rigged, animated) and target (mesh, rigged, animated). Request extras explicitly. Use [local component overrides](docs/components.md) to trial a different model.
+3. After the user approves the brief, call approve_project. Use run_next_step and poll get_status. Each step reports the required inputs, available templates, expected checks, attempt number and evidence. Use get_guidance for the installed instructions.
+4. Inspect the evidence with get_evidence. Call review_step with approve, revise or stop and real findings. A rejected generation can be repaired with repair_asset. An interrupted worker can be marked failed with recover_project. Successful evidence stays intact.
+5. Call export_project after the verification review. The return value identifies deliverables on disk. Optional Godot physics belongs to the project scene.
+
+The coherent route uses PixelArtistry, TRELLIS.2, UltraTex and Blender retargeting. Automatic planning uses UniRig when available and a reviewable Blender biped template when prerequisites are missing. Explicit choices stay pinned. The split extra separates a weighted head and runs the native Godot motion comparison. The native Windows GPU setup is separate from the core installer. See the [baseline](baseline/README.md) for runtime prerequisites and test limits. CPU drafts, SkinTokens and PartCrafter are advanced manual routes. Public plugin distribution and an empty-machine Windows installation have not been verified.
+
+## Original general asset API
+
+A local, single-operator, zero-paid-API foundation for AI-assisted game asset production. ChatGPT/Codex owns creative decisions; the MCP server checkpoints the workflow and runs tools. The following commands describe the original static and import workflow.
+
+### Developer install
 
 Python 3.11+, Blender 4.x on PATH. Godot 4.x is optional for the engine-import check.
 
@@ -41,7 +69,7 @@ For static mesh repair and reduction without a new generation, see the [repair a
 
 ## Generators
 
-- **TRELLIS.2 INT8 (recommended local image-to-3D)**: setup script downloads the official native ComfyUI runtime and public model files, verifies real CUDA inference and a textured PBR GLB, and registers the local provider only on success. Run `git pull` then `python scripts/install_local_model.py` on your NVIDIA PC. See [local setup and limitations](docs/local-model.md). Actual GPU inference on the target PC is pending.
+- **TRELLIS.2 INT8 (recommended local image-to-3D)**: setup script downloads the official native ComfyUI runtime and public model files, verifies real CUDA inference and a textured PBR GLB, and registers the local provider only on success. Run `git pull` then `python scripts/install_local_model.py` on your NVIDIA PC. See [local setup and limitations](docs/local-model.md). Use a local trial to check inference on the target GPU.
 - **TripoSR (local, image-to-3D)**: explicit adapter for an existing upstream CLI and locally downloaded weights. Install upstream yourself in a compatible Python/CUDA environment and install this package in the same environment. Copy `examples/providers.example.json` into the workspace as `providers.json` and update absolute paths. It uses a single, pre-cleaned foreground reference image and writes vertex-color GLB; texture baking is not implemented. No real TripoSR inference was executed in the development environment.
 - **Other local AI or Blender generators**: configure a trusted command with `{brief}` and `{output}` placeholders. It must read the supplied brief and produce GLB at the output path. The configuration is operator-controlled; commands are not sandboxed and must not invoke paid or network services.
 - **Meshy / Tripo Studio remote MCP**: OAuth integration, live tool discovery, allowlisted read tools, staged one-time free-credit approval, remote task evidence and GLB download/import. No paid developer API calls. Free remote access is subject to live account eligibility; see [remote MCP setup and credit/privacy rules](docs/remote-mcp.md).
@@ -52,11 +80,16 @@ For the installed local TRELLIS.2 model, run the original low-poly character smo
 
 ```bash
 python -m unittest discover -s tests -v
+python -m unittest discover -s baseline/tests -v
+python -m stack3d.platform.cli self-test
+# With configured native Blender and Godot (no GPU models needed):
+stack3d self-test --head-nod
 python tests/native_smoke.py
+python tests/parts_smoke.py
 ```
 
-The native smoke generates an original fixture in Blender, exercises the MCP stdio protocol, reopens the blend file, checks GLB roundtrip and previews, tests Godot import, and exercises review transitions with explicitly synthetic scores. Separate visual inspection is documented in [test results](docs/test-results.md).
+The native smoke generates an original fixture in Blender, exercises the MCP stdio protocol, reopens the blend file, checks GLB roundtrip and previews, tests Godot import, and exercises review transitions with explicitly synthetic scores. The separate head-nod smoke retargets a small motion on a procedural two-bone fixture, checks the animated neck seam, and verifies that Godot preserves the export. It does not approve any character's walk, run, joint deformation or foot contact. Separate visual inspection is documented in [test results](docs/test-results.md).
 
-## Scope
+## General asset API scope
 
 Implemented as a first vertical slice: persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Static mesh reconstruction and base color/metallic-roughness rebaking are implemented as reviewable repair candidates. Automatic creative sculpt/animation-ready retopology, general-purpose PBR baking, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](docs/architecture.md).

@@ -8,6 +8,8 @@ param(
  [string]$Image,
  [string]$SplitSpec,
  [string]$FitSpec,
+ [ValidateSet("preview","standard","high","production")][string]$Quality,
+ [ValidateRange(0,9999)][int]$Variation=0,
  [string[]]$Parts = @('head','body'),
  [ValidateSet('author','body-1536-6m','body-1024-6m')][string]$Profile='body-1024-6m'
 )
@@ -36,6 +38,7 @@ if ($Stage -in @('split','parts')) {
  $env:LIB="$Install\venv\Lib\site-packages\triton\backends\nvidia\lib\x64;$env:LIB"
 }
 $profileFlags=@()
+if ($Quality) {$profileFlags+=@("--quality",$Quality,"--variation",$Variation)}
 if ($Profile -ne 'author') {$profileFlags+=@('--reduced')}
 if ($Profile -eq 'body-1024-6m') {$profileFlags+=@('--body-1024')}
 switch($Stage) {
