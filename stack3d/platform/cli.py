@@ -185,6 +185,25 @@ def check_head_nod_evidence(stage, report):
         raise RuntimeError(f"Synthetic nod smoke failed at {stage}: {report}")
 
 
+def worker_failure(state, stage):
+    attempt = state.get("last_attempt") or {}
+    message = f"Self-test failed at {stage} (status: {state.get('status', 'unknown')})"
+    # Dispatch errors are recorded in project state before a worker can write a log.
+    if attempt.get("error"):
+        message += f"\n{attempt['error']}"
+    if attempt.get("log"):
+        try:
+            with Path(attempt["log"]).open("rb") as stream:
+                stream.seek(max(0, stream.seek(0, os.SEEK_END) - 6000))
+                tail = stream.read().decode("utf-8", errors="replace").strip()
+        except OSError as exc:
+            message += f"\nWorker log unavailable: {exc}"
+        else:
+            if tail:
+                message += f"\n{tail}"
+    return message
+
+
 async def self_test(native=False, config=None, head_nod=False):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -271,11 +290,7 @@ async def self_test(native=False, config=None, head_nod=False):
                             await asyncio.sleep(0.5)
                             state = await call("get_status", job=job)
                     if state["status"] != "review":
-                        raise RuntimeError(
-                            Path(state["last_attempt"]["log"]).read_text(
-                                errors="replace"
-                            )[-6000:]
-                        )
+                        raise RuntimeError(worker_failure(state, expected))
                     attempt = state["last_attempt"]
                     if attempt["stage"] != expected:
                         raise RuntimeError(f"Unexpected smoke stage: {attempt['stage']}")

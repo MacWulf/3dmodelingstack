@@ -1,12 +1,15 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from baseline.runtime.wtivo_retry import FALLBACK_POINTS, STANDARD_POINTS, TIMEOUT_SECONDS, run_native
+from baseline.runtime.wtivo_retry import FALLBACK_POINTS, STANDARD_POINTS, TIMEOUT_SECONDS, run_native, stop_tree
 
 
 CHILD = """
@@ -30,6 +33,22 @@ print('[FINAL] watertight=True | bad_edge_groups=0')
 
 
 class WTiVoRetryTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows taskkill fallback")
+    def test_native_child_is_reaped_even_if_taskkill_fails_or_does_nothing(self):
+        for failure in (PermissionError("denied"), subprocess.CalledProcessError(1, "taskkill"),
+                        subprocess.TimeoutExpired("taskkill", 15), None):
+            with self.subTest(failure=failure):
+                child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+                try:
+                    with patch("subprocess.run", side_effect=failure) as taskkill:
+                        stop_tree(child)
+                    self.assertTrue(taskkill.call_args.kwargs["check"])
+                    self.assertIsNotNone(child.returncode)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait(timeout=5)
+
     def execute(self, scenario, points=STANDARD_POINTS):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
