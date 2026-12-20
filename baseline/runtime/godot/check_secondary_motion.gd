@@ -125,6 +125,8 @@ func _trial(enabled: bool, hz: int) -> Dictionary:
 	var sum_speed := 0.0
 	var n_speed := 0
 	var previous := PackedVector3Array()
+	var first_hem := PackedVector3Array()
+	var hem_peak_travel := 0.0
 	var pre_roll := maxi(2, roundi(adapter.pre_roll_seconds * hz))
 	var tail_start := maxf(adapter.stop_seconds, length - 0.25)
 	for step in range(-pre_roll, samples):
@@ -154,6 +156,9 @@ func _trial(enabled: bool, hz: int) -> Dictionary:
 					peak_pin_error = maxf(peak_pin_error, sample.pin_error)
 					if step == 0:
 						first_pin_error = sample.first_pose_error
+						first_hem = sample.hem
+					for j in first_hem.size():
+						hem_peak_travel = maxf(hem_peak_travel, first_hem[j].distance_to(sample.hem[j]))
 					if sample.depth > adapter.contact_threshold_m:
 						over += 1
 					if float(step - 1) / hz >= tail_start and not previous.is_empty():
@@ -171,7 +176,7 @@ func _trial(enabled: bool, hz: int) -> Dictionary:
 	if adapter.cloth != null:
 		r["contact"] = {"peak_penetration_m": peak_depth, "frames_over_threshold": over,
 			"threshold_m": adapter.contact_threshold_m, "peak_pin_error_m": peak_pin_error, "first_pose_pin_shift_m": first_pin_error,
-			"hem_rms_after_stop_m_s": sqrt(sum_speed / maxi(1,n_speed)), "hem_speed_samples": n_speed}
+			"hem_peak_travel_m": hem_peak_travel, "hem_rms_after_stop_m_s": sqrt(sum_speed / maxi(1,n_speed)), "hem_speed_samples": n_speed}
 		r["hem_warning"] = adapter.hem_speed_warning_m_s
 	fixture.queue_free()
 	await process_frame

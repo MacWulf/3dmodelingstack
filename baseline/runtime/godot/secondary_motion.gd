@@ -22,7 +22,7 @@ var triangles := PackedInt32Array()
 var vertices := PackedVector3Array()
 var last_tips := PackedVector3Array()
 var _contact_mask := 0
-var _cloth_layer := 0
+var _control_exceptions: Array[PhysicsBody3D] = []
 var _ready_config := false
 
 func pause_automatic_updates() -> void:
@@ -215,11 +215,12 @@ func _prepare_cloth(spec: Dictionary) -> String:
 		if shape == null or shape.disabled or not shape.shape is SphereShape3D or not shape.get_parent() is AnimatableBody3D:
 			return "Cloth contact evidence accepts enabled spherical shapes on AnimatableBody3D."
 		var body := shape.get_parent() as AnimatableBody3D
+		if cloth.get_collision_exceptions().has(body):
+			return "A configured cloth collider already has a collision exception."
 		if body.sync_to_physics or body.collision_layer == 0 or not shape.global_basis.get_scale().is_equal_approx(Vector3.ONE) or colliders.has(shape):
 			return "Spheres require unique shapes, unit scale, a dedicated layer and sync_to_physics off."
 		_contact_mask |= body.collision_layer
 		colliders.append(shape)
-	_cloth_layer = cloth.collision_layer
 	for id in pin_ids:
 		cloth.set_point_pinned(id, true)
 	return ""
@@ -231,8 +232,18 @@ func set_effects(enabled: bool) -> void:
 		simulator.influence = 1.0 if enabled else 0.0
 		simulator.reset()
 	if cloth != null:
-		cloth.collision_layer = _cloth_layer if enabled else 0
 		cloth.collision_mask = _contact_mask if enabled else 0
+		if enabled:
+			for body in _control_exceptions:
+				if is_instance_valid(body):
+					cloth.remove_collision_exception_with(body)
+			_control_exceptions.clear()
+		else:
+			for shape in colliders:
+				var body := shape.get_parent() as AnimatableBody3D
+				if not _control_exceptions.has(body):
+					cloth.add_collision_exception_with(body)
+					_control_exceptions.append(body)
 
 func update_pins() -> void:
 	if cloth == null:

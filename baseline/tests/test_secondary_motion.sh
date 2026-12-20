@@ -23,7 +23,9 @@ for hz in 60 120; do
 done
 "$godot" --headless --path "$work" --script make_secondary_fixture.gd -- scaled > "$work/scaled-create.log" 2>&1
 probe 60 scaled > "$work/scaled.log" 2>&1
-if grep -E 'SCRIPT ERROR|^ERROR:' "$work"/{create,60,120,scaled-create,scaled}.log; then
+"$godot" --headless --path "$work" --script make_secondary_fixture.gd -- gravity > "$work/gravity-create.log" 2>&1
+probe 60 gravity > "$work/gravity.log" 2>&1
+if grep -E 'SCRIPT ERROR|^ERROR:' "$work"/{create,60,120,scaled-create,scaled,gravity-create,gravity}.log; then
   exit 1
 fi
 python3 - "$work" <<'PY'
@@ -50,6 +52,11 @@ scaled = json.loads((w / 'scaled.json').read_text())['spring_tip_peak_delta_m'][
 assert scaled > .001
 assert 'Scaled skeleton authored tip sampled in world meters' in (w / 'scaled-create.log').read_text()
 print('Scaled skeleton tip sampled in world meters')
+field = json.loads((w / 'gravity.json').read_text())
+for take in ('control','enabled'):
+    assert field[take]['frames_over_threshold'] == 0
+    assert field[take]['hem_peak_travel_m'] < .005, (take, field[take])
+print('Control and candidate both retain the zero-gravity Area3D override')
 PY
 if probe 60 60 > "$work/existing.log" 2>&1; then
   echo 'Overwriting an existing report must fail' >&2

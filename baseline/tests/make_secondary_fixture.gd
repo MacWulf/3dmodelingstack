@@ -7,6 +7,9 @@ func _build() -> void:
 	var scene := Node3D.new()
 	scene.name = "Fixture"
 	root.add_child(scene)
+	var zero_gravity := "gravity" in OS.get_cmdline_user_args()
+	if zero_gravity:
+		add_gravity_area(scene)
 	var skeleton := Skeleton3D.new()
 	skeleton.name = "Skeleton"
 	if "scaled" in OS.get_cmdline_user_args():
@@ -79,11 +82,11 @@ func _build() -> void:
 	var t := animation.add_track(Animation.TYPE_POSITION_3D)
 	animation.track_set_path(t, NodePath("Driver"))
 	for k in [[0., .43], [.75, .43], [1.32, -.14], [1.44, -.14], [1.86, .43], [3.3, .43]]:
-		animation.position_track_insert_key(t,k[0],Vector3(0, .51, k[1]))
+		animation.position_track_insert_key(t,k[0],Vector3(0, .51, .43 if zero_gravity else k[1]))
 	t = animation.add_track(Animation.TYPE_POSITION_3D)
 	animation.track_set_path(t, NodePath("Skeleton:waist"))
 	for k in [[0., .12], [.55, .12], [1.02, .22], [1.5, .01], [1.86, .12], [3.3, .12]]:
-		animation.position_track_insert_key(t,k[0],Vector3(k[1],0,0))
+		animation.position_track_insert_key(t,k[0],Vector3(.12 if zero_gravity else k[1],0,0))
 	t = animation.add_track(Animation.TYPE_POSITION_3D)
 	animation.track_set_path(t, NodePath("Skeleton:base"))
 	for k in [[0., 0.], [.5, 0.], [1.0, .32], [1.35, .29], [1.86, .10], [3.3, .10]]:
@@ -110,3 +113,21 @@ func _build() -> void:
 		assert(tips[0].is_equal_approx(Vector3(0, .095, 0)))
 		print("Scaled skeleton authored tip sampled in world meters")
 	quit()
+
+
+func add_gravity_area(scene: Node3D) -> void:
+	var field := Area3D.new()
+	field.name = "GravityField"
+	field.collision_layer = 0
+	field.collision_mask = 1
+	field.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	field.gravity = 0.0
+	scene.add_child(field)
+	field.owner = scene
+	var volume := CollisionShape3D.new()
+	volume.name = "Volume"
+	var box := BoxShape3D.new()
+	box.size = Vector3(8, 8, 8)
+	volume.shape = box
+	field.add_child(volume)
+	volume.owner = scene
