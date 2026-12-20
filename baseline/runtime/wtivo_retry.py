@@ -19,11 +19,18 @@ def stop_tree(process):
     if process.poll() is not None:
         return
     if os.name == "nt":
-        taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
-        subprocess.run(
-            [str(taskkill), "/PID", str(process.pid), "/T", "/F"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
-        )
+        # Tree termination can be denied even when we own the native process.
+        # Use the original process handle as a fallback, never a second PID lookup.
+        try:
+            taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
+            subprocess.run(
+                [str(taskkill), "/PID", str(process.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=True,
+            )
+        except (KeyError, OSError, subprocess.SubprocessError) as exc:
+            print(f"[Stack3D WTiVo] taskkill failed: {exc}", flush=True)
+        if process.poll() is None:
+            process.kill()
     else:
         os.killpg(process.pid, signal.SIGKILL)
     process.wait(timeout=15)

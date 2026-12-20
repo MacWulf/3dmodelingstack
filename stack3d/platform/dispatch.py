@@ -34,6 +34,12 @@ def _com():
         pythoncom.CoUninitialize()
 
 
+def _scheduler_hresult(exc):
+    # COM Dispatch may nest the underlying error in EXCEPINFO.
+    info = getattr(exc, "excepinfo", None)
+    return (info and info[-1]) or getattr(exc, "hresult", None)
+
+
 def _remove_task(name, stop):
     from pywintypes import com_error
 
@@ -47,8 +53,7 @@ def _remove_task(name, stop):
                 pass
         tasks.DeleteTask(name, 0)
     except com_error as exc:
-        # COM Dispatch may nest the underlying error in EXCEPINFO.
-        error = exc.excepinfo[-1] if exc.excepinfo else exc.hresult
+        error = _scheduler_hresult(exc)
         if error != -2147024894:  # HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)
             raise
 
@@ -112,7 +117,8 @@ def launch(root, job, attempt, log, token=None):
         with _com():
             _run_task(root, exe, args, name, token)
     except Exception as exc:
+        detail = "Access denied (0x80070005)" if _scheduler_hresult(exc) == -2147024891 else str(exc)
         raise OSError(
-            f"Could not start the Windows worker via Task Scheduler: {exc}"
+            f"Could not start the Windows worker via Task Scheduler: {detail}"
         ) from exc
     return None
