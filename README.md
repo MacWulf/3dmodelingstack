@@ -2,9 +2,9 @@
 
 **A local 3D character workflow for AI coding agents.** Start with a prompt and a reference image. Stack3D gives your agent a reviewable path from that brief to a textured, rigged, animated GLB.
 
-![Marcelline character animation generated with the Stack3D workflow](docs/media/marcelline-loop.gif)
+![Marcelline turntable preview: a textured 3D character with rabbit ears, glasses, and a teal vest](docs/media/marcelline-loop.gif)
 
-*Marcelline, an example from the Stack3D workflow. One prompt starts the project; the agent reviews each stage before continuing.*
+*Marcelline, a turntable preview from the Stack3D workflow. One prompt starts the project; the agent reviews each stage before continuing.*
 
 [Install](docs/installation.md) · [Agent setup](AGENTS.md) · [Windows GPU pipeline](baseline/README.md) · [Workflow reference](docs/workflow-reference.md)
 
