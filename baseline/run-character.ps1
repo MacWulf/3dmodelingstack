@@ -138,8 +138,8 @@ if($Stage -eq 'generate'){
  if(!$PhysicsProject -or !$PhysicsScene -or !$ReviewEvidence){throw 'Secondary physics requires -PhysicsProject, -PhysicsScene and a new -ReviewEvidence.'}
  if(!(Test-Path -LiteralPath (Join-Path $PhysicsProject 'project.godot') -PathType Leaf)){throw 'PhysicsProject must contain project.godot.'}
  if(Test-Path -LiteralPath $ReviewEvidence){throw 'Existing physics evidence retained; choose a new report path.'}
- $projectPath=[IO.Path]::GetFullPath($PhysicsProject)
- $evidencePath=[IO.Path]::GetFullPath($ReviewEvidence)
+ $projectPath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PhysicsProject)
+ $evidencePath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReviewEvidence)
  $physicsRate=[string]$PhysicsHz
  $checkScript=Join-Path $PSScriptRoot 'runtime/godot/check_secondary_motion.gd'
  & $Godot --headless --fixed-fps $physicsRate --path $projectPath --script $checkScript -- $PhysicsScene $evidencePath $physicsRate

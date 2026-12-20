@@ -21,7 +21,9 @@ probe() {
 for hz in 60 120; do
   probe "$hz" "$hz" > "$work/$hz.log" 2>&1
 done
-if grep -E 'SCRIPT ERROR|^ERROR:' "$work"/{create,60,120}.log; then
+"$godot" --headless --path "$work" --script make_secondary_fixture.gd -- scaled > "$work/scaled-create.log" 2>&1
+probe 60 scaled > "$work/scaled.log" 2>&1
+if grep -E 'SCRIPT ERROR|^ERROR:' "$work"/{create,60,120,scaled-create,scaled}.log; then
   exit 1
 fi
 python3 - "$work" <<'PY'
@@ -38,11 +40,16 @@ for rate in (60, 120):
     assert enabled['frames_over_threshold'] < control['frames_over_threshold']
     assert enabled['peak_penetration_m'] < 0.035
     assert enabled['peak_pin_error_m'] < 0.001 and control['peak_pin_error_m'] < 0.001
+    assert enabled['first_pose_pin_shift_m'] < 0.001 and control['first_pose_pin_shift_m'] < 0.001
     assert enabled['hem_speed_samples'] > 0
     assert max(a['spring_tip_peak_delta_m']) > .01
     assert max(a['spring_tip_late_delta_m']) < max(a['spring_tip_peak_delta_m']) * .20
     print(rate, control['frames_over_threshold'], '->', enabled['frames_over_threshold'],
           'frames >5mm;', 'peak', round(enabled['peak_penetration_m']*1000, 2), 'mm')
+scaled = json.loads((w / 'scaled.json').read_text())['spring_tip_peak_delta_m'][0]
+assert scaled > .001
+assert 'Scaled skeleton authored tip sampled in world meters' in (w / 'scaled-create.log').read_text()
+print('Scaled skeleton tip sampled in world meters')
 PY
 if probe 60 60 > "$work/existing.log" 2>&1; then
   echo 'Overwriting an existing report must fail' >&2

@@ -22,6 +22,7 @@ var triangles := PackedInt32Array()
 var vertices := PackedVector3Array()
 var last_tips := PackedVector3Array()
 var _contact_mask := 0
+var _cloth_layer := 0
 var _ready_config := false
 
 func pause_automatic_updates() -> void:
@@ -55,21 +56,15 @@ func _index(value: Variant) -> bool:
 func is_prepared() -> bool:
 	return _ready_config
 
-func prepare() -> String:
-	if _ready_config:
-		return ""
+func resolve_review() -> String:
 	if not FileAccess.file_exists(profile_path):
 		return "Missing secondary-motion profile: " + profile_path
 	var profile: Variant = JSON.parse_string(FileAccess.get_file_as_string(profile_path))
 	if not profile is Dictionary or profile.get("version") != 1:
 		return "Expected a version 1 secondary-motion profile."
-	var springs: Variant = profile.get("springs", [])
-	var material: Variant = profile.get("cloth", {})
 	var review: Variant = profile.get("review")
-	if not springs is Array or not material is Dictionary or not review is Dictionary:
-		return "Expected springs array, cloth object and review object."
-	if springs.is_empty() and material.is_empty():
-		return "Configure at least one effect."
+	if not review is Dictionary:
+		return "Expected a review object."
 	player = _node(review.get("player")) as AnimationPlayer
 	if player == null or not review.get("clip") is String or not player.has_animation(review.clip):
 		return "Review must identify an existing AnimationPlayer and clip."
@@ -85,6 +80,21 @@ func prepare() -> String:
 	pre_roll_seconds = preroll
 	contact_threshold_m = depth
 	hem_speed_warning_m_s = speed
+	return ""
+
+func prepare() -> String:
+	if _ready_config:
+		return ""
+	var problem := resolve_review()
+	if not problem.is_empty():
+		return problem
+	var profile: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(profile_path))
+	var springs: Variant = profile.get("springs", [])
+	var material: Variant = profile.get("cloth", {})
+	if not springs is Array or not material is Dictionary:
+		return "Expected springs array and cloth object."
+	if springs.is_empty() and material.is_empty():
+		return "Configure at least one effect."
 	var chains: Array[Vector2i] = []
 	var claimed := {}
 	if not springs.is_empty():
@@ -113,7 +123,7 @@ func prepare() -> String:
 				return "Spring stiffness/drag/gravity out of profile range."
 			chains.append(Vector2i(b, tip))
 	if not material.is_empty():
-		var problem := _prepare_cloth(material)
+		problem = _prepare_cloth(material)
 		if not problem.is_empty():
 			_clear_cloth()
 			return problem
@@ -184,12 +194,17 @@ func _prepare_cloth(spec: Dictionary) -> String:
 		var anchor := _node(pin.get("anchor")) as Node3D if pin is Dictionary else null
 		if anchor == null or not pin.get("vertices") is Array or pin.vertices.is_empty():
 			return "Each pin group needs an anchor and a nonempty vertex list."
+		if anchor is BoneAttachment3D:
+			var attachment := anchor as BoneAttachment3D
+			var rig := attachment.get_skeleton()
+			if attachment.override_pose or rig == null or attachment.bone_idx < 0:
+				return "Use a following BoneAttachment3D with a valid bone, not an overriding attachment."
 		for id in pin.vertices:
 			if not _index(id) or pin_ids.has(int(id)):
 				return "Pin indices must be valid and unique."
 			pin_ids.append(int(id))
 			pin_nodes.append(anchor)
-			pin_offsets.append(anchor.to_local(vertices[int(id)]))
+			pin_offsets.append(_anchor_world(anchor).affine_inverse() * vertices[int(id)])
 	for id in hem:
 		if not _index(id) or pin_ids.has(int(id)) or hem_ids.has(int(id)):
 			return "Hem indices must be free, valid and unique."
@@ -204,6 +219,7 @@ func _prepare_cloth(spec: Dictionary) -> String:
 			return "Spheres require unique shapes, unit scale, a dedicated layer and sync_to_physics off."
 		_contact_mask |= body.collision_layer
 		colliders.append(shape)
+	_cloth_layer = cloth.collision_layer
 	for id in pin_ids:
 		cloth.set_point_pinned(id, true)
 	return ""
@@ -215,15 +231,32 @@ func set_effects(enabled: bool) -> void:
 		simulator.influence = 1.0 if enabled else 0.0
 		simulator.reset()
 	if cloth != null:
+		cloth.collision_layer = _cloth_layer if enabled else 0
 		cloth.collision_mask = _contact_mask if enabled else 0
 
 func update_pins() -> void:
 	if cloth == null:
 		return
 	for i in pin_ids.size():
-		PhysicsServer3D.soft_body_move_point(cloth.get_physics_rid(), pin_ids[i], pin_nodes[i].to_global(pin_offsets[i]))
+		PhysicsServer3D.soft_body_move_point(cloth.get_physics_rid(), pin_ids[i], pin_target(i))
+
+func _anchor_world(anchor: Node3D) -> Transform3D:
+	# A BoneAttachment3D node's cached transform may update after the pin write.
+	# Compute its followed pose directly from the current animated skeleton instead.
+	if anchor is BoneAttachment3D:
+		var attachment := anchor as BoneAttachment3D
+		var rig := attachment.get_skeleton()
+		return rig.global_transform * rig.get_bone_global_pose(attachment.bone_idx)
+	return anchor.global_transform
+
+func pin_target(i: int) -> Vector3:
+	return _anchor_world(pin_nodes[i]) * pin_offsets[i]
+
+func authored_tip_positions() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in tail_bones:
+		out.append(skeleton.to_global(skeleton.get_bone_global_pose(i).origin))
+	return out
 
 func _sample_springs() -> void:
-	last_tips.clear()
-	for i in tail_bones:
-		last_tips.append(skeleton.get_bone_global_pose(i).origin)
+	last_tips = authored_tip_positions()

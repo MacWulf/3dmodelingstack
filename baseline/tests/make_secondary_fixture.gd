@@ -7,19 +7,23 @@ func _build() -> void:
 	var scene := Node3D.new()
 	scene.name = "Fixture"
 	root.add_child(scene)
-	var anchor := Node3D.new()
-	anchor.name = "Anchor"
-	scene.add_child(anchor)
-	anchor.owner = scene
 	var skeleton := Skeleton3D.new()
 	skeleton.name = "Skeleton"
+	if "scaled" in OS.get_cmdline_user_args():
+		skeleton.scale = Vector3.ONE * 0.25
 	scene.add_child(skeleton)
 	skeleton.owner = scene
 	for i in 3:
 		skeleton.add_bone(["base", "joint", "tip"][i])
 		skeleton.set_bone_parent(i, i - 1)
 		skeleton.set_bone_rest(i, Transform3D(Basis.IDENTITY, Vector3(0, 0.19 if i else 0, 0)))
+	skeleton.add_bone("waist")
 	skeleton.reset_bone_poses()
+	var anchor := BoneAttachment3D.new()
+	anchor.name = "Anchor"
+	anchor.bone_name = "waist"
+	skeleton.add_child(anchor)
+	anchor.owner = scene
 	var p := PackedVector3Array()
 	var ix := PackedInt32Array()
 	for y in 11:
@@ -39,7 +43,7 @@ func _build() -> void:
 	cloth.name = "Panel"
 	cloth.top_level = true
 	cloth.mesh = mesh
-	cloth.collision_layer = 0
+	cloth.collision_layer = 1
 	cloth.collision_mask = 0
 	cloth.simulation_precision = 16
 	cloth.linear_stiffness = 0.78
@@ -77,8 +81,8 @@ func _build() -> void:
 	for k in [[0., .43], [.75, .43], [1.32, -.14], [1.44, -.14], [1.86, .43], [3.3, .43]]:
 		animation.position_track_insert_key(t,k[0],Vector3(0, .51, k[1]))
 	t = animation.add_track(Animation.TYPE_POSITION_3D)
-	animation.track_set_path(t, NodePath("Anchor"))
-	for k in [[0., 0.], [.55, 0.], [1.02, .10], [1.5, -.11], [1.86, 0.], [3.3, 0.]]:
+	animation.track_set_path(t, NodePath("Skeleton:waist"))
+	for k in [[0., .12], [.55, .12], [1.02, .22], [1.5, .01], [1.86, .12], [3.3, .12]]:
 		animation.position_track_insert_key(t,k[0],Vector3(k[1],0,0))
 	t = animation.add_track(Animation.TYPE_POSITION_3D)
 	animation.track_set_path(t, NodePath("Skeleton:base"))
@@ -90,7 +94,7 @@ func _build() -> void:
 	var profile := {
 		"version": 1, "skeleton": "../Skeleton",
 		"springs": [{"root":"base","tip":"tip","stiffness":0.55,"drag":0.38}],
-		"cloth": {"node":"../Panel", "pins":[{"anchor":"../Anchor","vertices":range(0,11)}],
+		"cloth": {"node":"../Panel", "pins":[{"anchor":"../Skeleton/Anchor","vertices":range(0,11)}],
 			"collision_shapes":["../Driver/Sphere"],"hem":range(110,121)},
 		"review": {"player":"../Player", "clip":"stress","stop_seconds":1.90}
 	}
@@ -100,4 +104,9 @@ func _build() -> void:
 	var pack := PackedScene.new()
 	assert(pack.pack(scene) == OK)
 	assert(ResourceSaver.save(pack,"res://fixture.tscn") == OK)
+	if "scaled" in OS.get_cmdline_user_args():
+		assert(adapter.prepare() == "")
+		var tips: PackedVector3Array = adapter.authored_tip_positions()
+		assert(tips[0].is_equal_approx(Vector3(0, .095, 0)))
+		print("Scaled skeleton authored tip sampled in world meters")
 	quit()

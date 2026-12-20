@@ -86,15 +86,18 @@ func _run() -> void:
 
 func _trial(enabled: bool, hz: int) -> Dictionary:
 	var fixture := review_scene.instantiate()
-	root.add_child(fixture)
 	var adapter = fixture.get_node_or_null("SecondaryMotion")
 	if adapter == null or not adapter.has_method("prepare"):
-		fixture.queue_free()
+		fixture.free()
 		return {"error": "The review scene needs a direct SecondaryMotion adapter child."}
-	var problem: String = adapter.prepare()
-	if not problem.is_empty() or not adapter.is_prepared():
+	if adapter.enable_on_ready:
+		fixture.free()
+		return {"error": "Leave enable_on_ready off in the isolated review scene."}
+	root.add_child(fixture)
+	var problem: String = adapter.resolve_review()
+	if not problem.is_empty():
 		fixture.queue_free()
-		return {"error": problem if not problem.is_empty() else "Adapter preparation did not finish."}
+		return {"error": problem}
 	adapter.pause_automatic_updates()
 	var player: AnimationPlayer = adapter.player
 	var clip: StringName = adapter.clip
@@ -106,6 +109,10 @@ func _trial(enabled: bool, hz: int) -> Dictionary:
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	player.play(clip)
 	player.seek(0, true, true)
+	problem = adapter.prepare()
+	if not problem.is_empty() or not adapter.is_prepared():
+		fixture.queue_free()
+		return {"error": problem if not problem.is_empty() else "Adapter preparation did not finish."}
 	if adapter.skeleton != null:
 		adapter.skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
 	adapter.set_effects(enabled)
@@ -113,6 +120,7 @@ func _trial(enabled: bool, hz: int) -> Dictionary:
 	var anchors := PackedVector3Array()
 	var peak_depth := 0.0
 	var peak_pin_error := 0.0
+	var first_pin_error := 0.0
 	var over := 0
 	var sum_speed := 0.0
 	var n_speed := 0
@@ -128,10 +136,7 @@ func _trial(enabled: bool, hz: int) -> Dictionary:
 				elif enabled:
 					tips.append(adapter.last_tips.duplicate())
 				else:
-					var authored := PackedVector3Array()
-					for id in adapter.tail_bones:
-						authored.append(adapter.skeleton.get_bone_global_pose(id).origin)
-					tips.append(authored)
+					tips.append(adapter.authored_tip_positions())
 				if tips.back().size() != adapter.tail_bones.size():
 					fixture.queue_free()
 					return {"error": "Spring modifier did not produce the configured sample."}
@@ -147,6 +152,8 @@ func _trial(enabled: bool, hz: int) -> Dictionary:
 					anchors.append_array(sample.centers)
 					peak_depth = maxf(peak_depth, sample.depth)
 					peak_pin_error = maxf(peak_pin_error, sample.pin_error)
+					if step == 0:
+						first_pin_error = sample.first_pose_error
 					if sample.depth > adapter.contact_threshold_m:
 						over += 1
 					if float(step - 1) / hz >= tail_start and not previous.is_empty():
@@ -156,14 +163,14 @@ func _trial(enabled: bool, hz: int) -> Dictionary:
 					previous = sample.hem
 		if step < samples - 1:
 			player.seek(minf(length, float(maxi(step + 1, 0)) / hz), true, true)
-			adapter.update_pins()
 			if adapter.skeleton != null:
 				adapter.skeleton.advance(1.0 / hz)
+			adapter.update_pins()
 			await process_frame
 	var r := {"clip": String(clip), "anchors": anchors, "tips": tips, "spring_chains": adapter.tail_bones.size()}
 	if adapter.cloth != null:
 		r["contact"] = {"peak_penetration_m": peak_depth, "frames_over_threshold": over,
-			"threshold_m": adapter.contact_threshold_m, "peak_pin_error_m": peak_pin_error,
+			"threshold_m": adapter.contact_threshold_m, "peak_pin_error_m": peak_pin_error, "first_pose_pin_shift_m": first_pin_error,
 			"hem_rms_after_stop_m_s": sqrt(sum_speed / maxi(1,n_speed)), "hem_speed_samples": n_speed}
 		r["hem_warning"] = adapter.hem_speed_warning_m_s
 	fixture.queue_free()
@@ -183,8 +190,10 @@ func _cloth_sample(adapter) -> Dictionary:
 	for i in adapter.hem_ids:
 		hem.append(verts[i])
 	var pin_error := 0.0
+	var first_pose_error := 0.0
 	for i in adapter.pin_ids.size():
-		var expected: Vector3 = adapter.pin_nodes[i].to_global(adapter.pin_offsets[i])
+		var expected: Vector3 = adapter.pin_target(i)
+		first_pose_error = maxf(first_pose_error, verts[adapter.pin_ids[i]].distance_to(adapter.vertices[adapter.pin_ids[i]]))
 		centers.append(expected)
 		pin_error = maxf(pin_error, expected.distance_to(verts[adapter.pin_ids[i]]))
 	var depth := 0.0
@@ -203,7 +212,7 @@ func _cloth_sample(adapter) -> Dictionary:
 			var c: Vector3 = verts[adapter.triangles[j + 2]]
 			nearest = minf(nearest, center.distance_to(_closest(center, a, b, c)))
 		depth = maxf(depth, radius - nearest)
-	return {"depth": depth, "hem": hem, "centers": centers, "pin_error": pin_error}
+	return {"depth": depth, "hem": hem, "centers": centers, "pin_error": pin_error, "first_pose_error": first_pose_error}
 
 func _closest(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3:
 	# Projection onto a nondegenerate face, otherwise onto its nearest edge.
