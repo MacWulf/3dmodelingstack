@@ -7,6 +7,9 @@ param(
  [ValidateSet('generate','assemble','rig','skin-alternative','cpu-draft','normal-detail','contacts','animate','coherent-split','joint-check','secondary-physics','verify')][string]$Stage='generate',
  [ValidateSet('coherent','separate')][string]$Assembly='coherent',
  [ValidateSet('author','body-1536-6m','body-1024-6m')][string]$Profile='body-1024-6m',
+ [ValidateSet("preview","standard","high","production")][string]$Quality,
+ [ValidateRange(0,9999)][int]$Variation=0,
+ [string]$OnlyPart,
  [string]$Image, [string]$SplitSpec, [string]$FitSpec,
  [string]$Candidate, [string]$PreserveFrom, [string]$Godot='godot',
  [string]$ReviewEvidence, [switch]$NewClip, [switch]$ApprovedSplit,
@@ -20,6 +23,7 @@ $ErrorActionPreference='Stop'
 $runner=Join-Path $PSScriptRoot 'run-windows.ps1'
 if ($Label -notmatch '^[A-Za-z0-9_-]+$') { throw 'Invalid character label' }
 $common=@{Install=$Install;RunDirectory=$RunDirectory;Blender=$Blender;Label=$Label;Profile=$Profile}
+if ($Quality) { $common.Quality=$Quality; $common.Variation=$Variation }
  function To-Wsl([string]$WinPath){
   $absolute=[IO.Path]::GetFullPath($WinPath).Replace('\','/')
   $mapped=(& wsl.exe -d $WslDistro -- wslpath -a $absolute | Out-String).Trim().Replace([string][char]0,'')
@@ -34,6 +38,9 @@ if($Stage -eq 'generate'){
   image_sha256=(Get-FileHash -LiteralPath $Image -Algorithm SHA256).Hash
   split_spec_sha256=(Get-FileHash -LiteralPath $SplitSpec -Algorithm SHA256).Hash
   assembly=$Assembly
+  quality=$Quality
+  variation=$Variation
+  part=$OnlyPart
   profile=$Profile
  }
  $requestJson=$request | ConvertTo-Json -Compress
@@ -46,6 +53,10 @@ if($Stage -eq 'generate'){
  $imgDir=Join-Path $RunDirectory "$Label-qwen\output\split_parts"
  $needed=@('body')
  if ($Assembly -eq 'separate') { $needed+=@('head') }
+ if ($OnlyPart) {
+  if ($OnlyPart -cnotmatch '^[a-z]{2,20}$') {throw 'Invalid part'}
+  $needed=@($OnlyPart)
+ }
  $outputs=@($needed | ForEach-Object { @(Get-ChildItem -LiteralPath $imgDir -Filter ('{0}_*.png' -f $_) -ErrorAction SilentlyContinue).Count })
  if (($outputs -contains 1) -and @($outputs | Where-Object { $_ -ne 1 }).Count) { throw 'Partial or ambiguous split; inspect it in a fresh run.' }
  if (!($outputs -contains 1)) {

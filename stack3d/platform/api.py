@@ -17,6 +17,8 @@ def register(mcp, root):
             "sources": list(flow.ROUTES),
             "targets": list(flow.TARGETS),
             "optional": sorted(flow.EXTRAS),
+            "parts": sorted(flow.BUDGETS.keys() - {"body"}),
+            "quality": ["auto", "preview", "standard", "high", "production"],
             "imports": str(root / "imports"),
             "workflow": "check_environment, plan_workflow, create_project, explicit user brief approval, approve_project, run_next_step. Poll get_status. Inspect get_evidence then review_step. Repeat until export_project.",
             "templates": list(flow.TEMPLATES),
@@ -65,9 +67,11 @@ def register(mcp, root):
         target: str = "animated",
         extras: list[str] | None = None,
         overrides: dict[str, str] | None = None,
+        parts: list[str] | None = None,
+        quality: str = "auto",
     ) -> list[dict]:
         """Preview a character plan and missing dependencies. Overrides map stage to registered ID."""
-        return flow.plan(root, source, target, extras, overrides)
+        return flow.plan(root, source, target, extras, overrides, parts, quality)
 
     @mcp.tool()
     def create_project(
@@ -78,10 +82,21 @@ def register(mcp, root):
         extras: list[str] | None = None,
         overrides: dict[str, str] | None = None,
         max_attempts: int = 4,
+        parts: list[str] | None = None,
+        quality: str = "auto",
     ) -> dict:
-        """Draft a pinned project from an image or GLB under imports. Optional stages: detail, split, contacts, joint, physics."""
+        """Draft a pinned project from an image or GLB under imports. Use parts for isolated reconstruction before assembly. See get_guidance("part-assembly")."""
         return flow.create(
-            root, brief, source_file, source, target, extras, overrides, max_attempts
+            root,
+            brief,
+            source_file,
+            source,
+            target,
+            extras,
+            overrides,
+            max_attempts,
+            parts,
+            quality,
         )
 
     @mcp.tool()
@@ -104,7 +119,7 @@ def register(mcp, root):
 
     @mcp.tool()
     def run_next_step(job: str, inputs: dict | None = None) -> dict:
-        """Start one worker. Supply named JSON objects from get_status. Optional edited FBX or dense GLB are imports filenames."""
+        """Start one worker. Supply named JSON objects from get_status. Optional edited FBX, ready part and dense GLB are imports filenames. Use variation 1-9999 for a fresh PixelArtistry candidate."""
         return flow.start(root, job, inputs)
 
     @mcp.tool()
@@ -135,6 +150,33 @@ def register(mcp, root):
         return {"path": str(path), "sha256": expected}
 
     @mcp.tool()
+    def measure_landmarks(
+        job: str, attempt: int, pixels: list[list[float]]
+    ) -> list[list[float]]:
+        """Convert [front_x, front_y, side_x] pixels of matching landmarks to Blender XYZ from this candidate's previews. Use top-left pixel origin."""
+        import math
+
+        s = flow.load(root, job)
+        if not 1 <= attempt <= len(s["history"]):
+            raise ValueError("Invalid attempt")
+        a = s["history"][attempt - 1]
+        flow.check_files(a)
+        frame = read(Path(a["files"]["framing"]))
+        n = frame["pixels"]
+        if not pixels or any(
+            len(row) != 3 or not all(math.isfinite(x) and 0 <= x <= n for x in row)
+            for row in pixels
+        ):
+            raise ValueError("Use triples within preview")
+        return [
+            [
+                c + (p / n - 0.5) * frame["span"]
+                for c, p in zip(frame["center"], (x, side, n - y))
+            ]
+            for x, y, side in pixels
+        ]
+
+    @mcp.tool()
     def compare_versions(job: str, attempts: list[int]) -> list[dict]:
         """Compare evidence, timing, hashes and review notes for numbered attempts. Inspect images separately."""
         history = flow.load(root, job)["history"]
@@ -146,6 +188,34 @@ def register(mcp, root):
     def review_step(job: str, attempt: int, decision: str, findings: str) -> dict:
         """After actual inspection choose approve, revise or stop for the pending attempt."""
         return flow.review(root, job, attempt, decision, findings)
+
+    @mcp.tool()
+    def score_candidate(
+        job: str,
+        attempt: int,
+        scores: dict[str, int],
+        findings: str,
+        defects: list[str] | None = None,
+        explore: bool = False,
+    ) -> dict:
+        """After reviewing all four images, rate identity, silhouette, surface, fit (0-100). Defects or any score below 80 require revision unless a better passing candidate exists. Explore to request another variant while retaining this one."""
+        return flow.review(
+            root,
+            job,
+            attempt,
+            "revise",
+            findings,
+            scores=scores,
+            defects=defects,
+            explore=explore,
+        )
+
+    @mcp.tool()
+    def revisit_part(
+        job: str, attempt: int, part: str, findings: str, recrop: bool = False
+    ) -> dict:
+        """At assembly reopen a part without rebuilding other branches. At part review recrop=True returns to isolation."""
+        return flow.reopen_part(root, job, attempt, part, findings, recrop)
 
     @mcp.tool()
     def recover_project(job: str) -> dict:

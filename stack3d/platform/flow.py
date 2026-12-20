@@ -11,6 +11,8 @@ from pathlib import Path
 from filelock import FileLock, Timeout
 
 from baseline.runtime.export_quality import glb_document
+from baseline.runtime.recipes import BUDGETS
+from baseline.runtime.recipes import quality as resolve_quality
 
 from ..orchestrator import atomic
 from .catalog import (
@@ -38,6 +40,11 @@ def validate_glb(path):
 
 
 CHECKS = {
+    "isolate": "Inspect the same-camera crop against the original. Check identity, clean background and full seam cover.",
+    "part": "Inspect all views and compare to crop. Check attachment, handedness and missing thin features.",
+    "assemble": "Check projected landmarks, depth, cut caps, overlaps, occlusion and seams before rigging.",
+    "cloth": "Inspect the simulated scene for pin drift, hem motion, intersections and settling.",
+    "finish": "Compare material regions, silhouette, bend topology and any authored facial shape keys.",
     "prepare": "Inspect body and head crops, identity, silhouette and background.",
     "generate": "Compare geometry, silhouette, missing parts, floating faces and textures against the reference.",
     "detail": "Compare relief under matched directional lighting. Check UV seams and mirrored areas.",
@@ -53,6 +60,10 @@ CHECKS = {
 }
 REQUIRED = {
     "prepare": ["split"],
+    "isolate": ["isolation"],
+    "assemble": ["fit"],
+    "finish": ["finish"],
+    "cloth": ["cloth"],
     "animate": ["bone_map"],
     "split": ["plane"],
     "contacts": ["contacts"],
@@ -62,6 +73,11 @@ REQUIRED = {
 }
 TEMPLATES = {
     "split": "split",
+    "isolation": "isolation",
+    "fit": "fit",
+    "finish": "finish",
+    "cloth": "cloth",
+    "humanoid": "humanoid",
     "bone_map": "bone-map",
     "plane": "plane",
     "joint": "joint",
@@ -70,11 +86,45 @@ TEMPLATES = {
 }
 ROUTES = {"image": 0, "mesh": 1, "rigged": 2, "animated": 3}
 TARGETS = {"mesh": 1, "rigged": 2, "animated": 3}
-EXTRAS = {"detail", "split", "contacts", "joint", "physics"}
+EXTRAS = {"cloth", "finish", "detail", "split", "contacts", "joint", "physics"}
 
 
-def plan(root, source="image", target="animated", extras=None, overrides=None):
+def plan(
+    root,
+    source="image",
+    target="animated",
+    extras=None,
+    overrides=None,
+    parts=None,
+    quality="auto",
+):
+    parts = parts or []
+    if (
+        not isinstance(parts, list)
+        or len(parts) != len(set(parts))
+        or set(parts) - (BUDGETS.keys() - {"body"})
+    ):
+        raise ValueError("Use unique supported part names")
     extras = set(extras or [])
+    if (
+        parts
+        and source not in ("image", "mesh")
+        or "finish" in extras
+        and source not in ("image", "mesh")
+    ):
+        raise ValueError("Assemble and finish before rigging")
+    if "cloth" in extras and (
+        source == "image"
+        and not set(parts) & {"garment", "loincloth"}
+        or "split" in extras
+    ):
+        raise ValueError("Cloth needs a separate garment and an intact animated host")
+    if ("split" in extras and (parts or "finish" in extras)) or (
+        parts and "detail" in extras
+    ):
+        raise ValueError(
+            "Coherent split and dense detail need a single compatible mesh. Bake individual parts before assembly."
+        )
     if (
         source not in ROUTES
         or target not in TARGETS
@@ -83,7 +133,7 @@ def plan(root, source="image", target="animated", extras=None, overrides=None):
     ):
         raise ValueError("Invalid source, target or optional stages")
     if (
-        extras - {"detail"}
+        extras - {"detail", "finish"}
         and target != "animated"
         or "detail" in extras
         and ROUTES[source] > 1
@@ -93,29 +143,70 @@ def plan(root, source="image", target="animated", extras=None, overrides=None):
         )
     selected = {**BUILTIN, **defaults(root)["active"], **(overrides or {})}
     cat = catalog(root)
+    cfg = tools(root)
+    gpus = gpu()
+    preset = resolve_quality(quality, gpus)
+    if selected["generate"] == "import-part":
+        raise ValueError("Use source=mesh for an existing body")
+    fallback = []
+    if (
+        ROUTES[source] < 2 <= TARGETS[target]
+        and selected["rig"] == "unirig"
+        and "rig" not in (overrides or {})
+        and "rig" not in defaults(root)["active"]
+    ):
+        fallback = missing(cat["unirig"], cfg, gpus)
+        if any(c in str(root) for c in " ,*?[]"):
+            fallback.append("UniRig workspace path incompatible")
+        if parts or "finish" in extras:
+            fallback.append("Retain named meshes and shape keys")
+        if fallback and not missing(cat["blender-humanoid"], cfg, gpus):
+            selected["rig"] = "blender-humanoid"
     stages = []
     if source == "image":
         if selected["generate"] == "pixelartistry":
             stages.append("prepare")
         stages.append("generate")
-    if "detail" in extras:
-        stages.append("detail")
+    for part in parts:
+        name = selected.get(
+            "part:" + part, selected["generate"] if source == "image" else "import-part"
+        )
+        if source == "mesh" and name != "import-part":
+            raise ValueError("Mesh projects accept imported parts")
+        if name != "import-part":
+            stages.append("isolate:" + part)
+        stages.append("part:" + part)
+    if parts:
+        stages.append("assemble")
+    stages.extend(x for x in ("detail", "finish") if x in extras)
     if ROUTES[source] < 2 <= TARGETS[target]:
         if selected["rig"] == "unirig":
             stages.append("skeleton")
         stages.append("rig")
     if target == "animated" and source != "animated":
         stages.append("animate")
-    stages.extend(x for x in ["split", "joint", "contacts", "physics"] if x in extras)
+    stages.extend(
+        x for x in ["split", "joint", "contacts", "cloth", "physics"] if x in extras
+    )
     stages.append("verify")
-    if set(overrides or {}) - set(stages) or set(overrides or {}) - BUILTIN.keys():
+    if set(overrides or {}) - set(stages) or set(overrides or {}) - BUILTIN.keys() - {
+        "part:" + p for p in parts
+    }:
         raise ValueError("Select adapters only for scheduled capabilities")
-    cfg = tools(root)
-    gpus = gpu()
     steps = []
-    for stage in stages:
+    for token in stages:
+        stage, _, part = token.partition(":")
         capability = {"prepare": "generate", "skeleton": "rig"}.get(stage, stage)
-        name = selected[capability]
+        if part:
+            capability = "generate"
+        name = (
+            "pixelartistry"
+            if stage == "isolate"
+            else selected.get(
+                token,
+                "import-part" if source == "mesh" and part else selected[capability],
+            )
+        )
         if name not in cat or cat[name]["stage"] != capability:
             raise ValueError("No compatible component for " + capability)
         spec = cat[name]
@@ -126,13 +217,31 @@ def plan(root, source="image", target="animated", extras=None, overrides=None):
             issues.append(
                 "UniRig requires a short workspace path without spaces, commas or glob characters"
             )
+        options = {}
+        required = REQUIRED.get(stage, []) if spec.get("builtin") else []
+        if part:
+            options.update(part=part, triangles=BUDGETS[part])
+        if name == "pixelartistry":
+            options["quality"] = preset
+        if name == "import-part":
+            required = ["file"]
+        if stage == "rig" and fallback and name == "blender-humanoid":
+            options["fallback_reasons"] = fallback
+        if (
+            stage == "animate"
+            and selected["rig"] == "blender-humanoid"
+            and "rig" in stages
+            and name == "retarget"
+        ):
+            required = []
         steps.append(
             {
                 "stage": stage,
                 "component": name,
                 "version": spec["version"],
                 "fingerprint": fingerprint(spec),
-                "required": REQUIRED.get(stage, []) if spec.get("builtin") else [],
+                "required": required,
+                **options,
                 "checks": CHECKS[stage],
                 "missing": issues,
             }
@@ -169,10 +278,12 @@ def create(
     extras=None,
     overrides=None,
     max_attempts=4,
+    parts=None,
+    quality="auto",
 ):
     if not brief.strip() or not 1 <= max_attempts <= 15:
         raise ValueError("Specify a brief and 1–15 attempts per step")
-    steps = plan(root, source, target, extras, overrides)
+    steps = plan(root, source, target, extras, overrides, parts, quality)
     original = incoming(
         root,
         source_file,
@@ -219,6 +330,37 @@ def current_asset(s):
     return latest(s, "asset") or (s["file"] if s["source"] != "image" else None)
 
 
+def prompts(part):
+    details = {
+        "glasses": (
+            "Keep both rims, bridge, hinges and two temples. Remove face, eyes and hair.",
+            "the complete bridge and temple ends",
+        ),
+        "hand": (
+            "Keep the exact hand and finger pose. Exclude the torso and other hand.",
+            "wrist, cuff and a short overlapping forearm section",
+        ),
+        "arm": (
+            "Keep forearm, hand and bracer together.",
+            "full bracer over the forearm cut",
+        ),
+        "leg": ("Keep the lower leg and foot together.", "wrap covering the shin cut"),
+        "foot": ("Keep the exact foot, footwear and ankle.", "ankle and boot rim"),
+        "head": (
+            "Preserve the complete head, face, ears and hair without shoulders.",
+            "neck with collar overlap and any beard",
+        ),
+    }
+    text, join = details.get(
+        part,
+        (
+            "Keep only the full " + part + " and its attachment points.",
+            "complete edges that overlap the host",
+        ),
+    )
+    return {"prompt": text, "join": join}
+
+
 def status(root, job):
     s = load(root, job)
     current = s["plan"][s["index"]] if s["index"] < len(s["plan"]) else None
@@ -261,6 +403,22 @@ def status(root, job):
             for k in current["required"]
             if k in TEMPLATES
         }
+        if current["stage"] == "prepare" and any(
+            step["stage"] == "part" for step in s["plan"]
+        ):
+            result["templates"]["split"].pop("head", None)
+        if current["stage"] == "isolate":
+            result["templates"]["isolation"].update(prompts(current["part"]))
+        if current["component"] == "blender-humanoid":
+            result["templates"]["humanoid"] = read(
+                BASE / "examples/humanoid.template.json"
+            )
+        if current["stage"] == "assemble":
+            result["part_files"] = {
+                a["part"]: a["files"]["piece"]
+                for a in s["history"]
+                if a["stage"] == "part" and a["decision"] == "approve"
+            }
         if current["stage"] == "physics":
             result["scenes"] = list(tools(root)["physics_projects"])
     return result
@@ -285,7 +443,56 @@ def exhausted(s):
     return sum(a["index"] == s["index"] for a in s["history"]) >= s["max_attempts"]
 
 
-def review(root, job, attempt, decision, findings):
+def reopen_part(root, job, attempt, part, findings, recrop=False):
+    """From assembly review revisit only one approved branch, retaining all other parts."""
+    with lock(folder(root, job)):
+        s = load(root, job)
+        if (
+            s["status"] not in ("review", "failed", "revise")
+            or len(s["history"]) != attempt
+            or not findings.strip()
+            or s["plan"][s["index"]]["stage"] not in ("assemble", "part")
+        ):
+            raise ValueError("Revisit at a current part or assembly review")
+        current = s["plan"][s["index"]]
+        if current["stage"] == "part" and current["part"] != part:
+            raise ValueError("Reopen the current part or wait for assembly")
+        start = next(
+            (
+                i
+                for i, step in enumerate(s["plan"])
+                if step.get("part") == part
+                and step["stage"] == ("isolate" if recrop else "part")
+            ),
+            None,
+        )
+        if start is None or start >= s["index"]:
+            raise ValueError("No previous matching part stage")
+        end = s["index"]
+        for i in range(start, end + 1):
+            if (i == end or s["plan"][i].get("part") == part) and sum(
+                a["index"] == i for a in s["history"]
+            ) >= s["max_attempts"]:
+                raise ValueError("Attempt limit for dependent stage")
+        if s["status"] == "review":
+            s["history"][-1].update(decision="revise", findings=findings)
+        if current["stage"] == "assemble":
+            s["resume_assembly"] = end
+        for a in s["history"]:
+            if (
+                a.get("part") == part
+                and a["index"] >= start
+                and a["decision"] in ("approve", "revise")
+            ):
+                a["decision"] = "superseded"
+        s.update(index=start, status="ready")
+        atomic(folder(root, job) / "project.json", s)
+    return status(root, job)
+
+
+def review(
+    root, job, attempt, decision, findings, *, scores=None, explore=False, defects=None
+):
     work = folder(root, job)
     with lock(work):
         s = load(root, job)
@@ -299,9 +506,60 @@ def review(root, job, attempt, decision, findings):
                 "Review the pending attempt number with findings and approve, revise or stop"
             )
         a = s["history"][-1]
+        if scores is not None:
+            if a["stage"] not in (
+                "generate",
+                "repair",
+                "part",
+                "assemble",
+                "finish",
+                "detail",
+            ):
+                raise ValueError("Score a visual mesh candidate")
+            if set(scores) != {"identity", "silhouette", "surface", "fit"} or not all(
+                type(v) is int and 0 <= v <= 100 for v in scores.values()
+            ):
+                raise ValueError(
+                    "Score identity, silhouette, surface and fit from 0 to 100"
+                )
+            if not all(
+                view in a["files"] for view in ("front", "back", "side", "threequarter")
+            ):
+                raise ValueError("Enable previews for scored visual review")
+            check_files(a)
+            a.update(scores=scores, defects=defects or [], findings=findings)
+            # Do not compare against another crop or another assembly's parts.
+            eligible = [
+                x
+                for x in s["history"]
+                if x["index"] == a["index"]
+                and x["decision"] in ("pending", "revise")
+                and x.get("inputs_from") == a.get("inputs_from")
+                and x.get("scores")
+                and not x["defects"]
+                and min(x["scores"].values()) >= 80
+            ]
+            decision = "revise"
+            if eligible and (not explore or exhausted(s)):
+                winner = max(
+                    eligible,
+                    key=lambda x: (
+                        min(x["scores"].values()),
+                        sum(x["scores"].values()),
+                    ),
+                )
+                check_files(winner)
+                decision = "approve"
+                if winner is not a:
+                    a.update(decision="regression", restored=winner["attempt"])
+                    a = winner
+                    findings = winner["findings"]
         if decision == "approve":
             check_files(a)
-            s["index"] += 1
+            if a["stage"] == "part" and "resume_assembly" in s:
+                s["index"] = s.pop("resume_assembly")
+            else:
+                s["index"] += 1
             s["status"] = "complete" if s["index"] == len(s["plan"]) else "ready"
         else:
             s["status"] = "stopped" if decision == "stop" or exhausted(s) else "revise"
@@ -343,6 +601,13 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
                 "required": [],
                 "checks": CHECKS["repair"],
             }
+        if (
+            "motion" in inputs
+            and step["stage"] == "animate"
+            and step["component"] == "retarget"
+            and not inputs.get("bone_map")
+        ):
+            raise ValueError("Supply the custom clip bone_map")
         if set(step["required"]) - inputs.keys():
             raise ValueError("Supply inputs: " + str(step["required"]))
         if s["stack"] != VERSION or s["settings"] != fingerprint(tools(root)):
@@ -358,6 +623,14 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
                 raise ValueError(
                     "Resolve missing requirements before running: " + str(issues)
                 )
+        if (
+            step["stage"] in ("generate", "part")
+            and step["component"] == "pixelartistry"
+        ):
+            variation = inputs.get("variation", 0)
+            if type(variation) is not int or not 0 <= variation <= 9999:
+                raise ValueError("Use variation 0 to 9999")
+            step = {**step, "variation": variation}
         n = len(s["history"]) + 1
         path = work / f"v{n:03}"
         path.mkdir(exist_ok=True)
@@ -369,6 +642,11 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
             "files": {},
             "started": time.time(),
             "log": str(path / "worker.log"),
+            "inputs_from": [
+                p["attempt"]
+                for p in s["history"]
+                if p["decision"] == "approve" and p["index"] < s["index"]
+            ],
         }
         atomic(path / "inputs.json", {"inputs": inputs, "repair": repair})
         s["history"].append(a)
@@ -439,6 +717,12 @@ def export(root, job):
     return {
         "asset": current_asset(s),
         "head": latest(s, "head"),
+        "cloth_scene": latest(s, "cloth_scene"),
+        "parts": {
+            a["part"]: a["files"]["piece"]
+            for a in s["history"]
+            if a["stage"] == "part" and a["decision"] == "approve"
+        },
         "report": latest(s, "verify"),
         "evidence": [a["files"] for a in s["history"] if a["decision"] == "approve"],
         "note": "Godot secondary physics is scene-side only.",

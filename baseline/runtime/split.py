@@ -88,7 +88,15 @@ def qwen(image=None, spec=None, label="character"):
         for n in nodes.values():
             if n['class_type']=='LoadImage': n['inputs']['image']=source.name
         if spec is not None:
-            nodes=configure_split(nodes,json.loads(Path(spec).read_text(encoding="utf-8-sig")))
+            config=json.loads(Path(spec).read_text(encoding="utf-8-sig"))
+            from PIL import Image
+            with Image.open(source) as im:
+                for part,row in config.items():
+                    if part!='body':
+                        box=row['crop']
+                        if box['x']+box['width']>im.width or box['y']+box['height']>im.height:
+                            raise ValueError(f'{part}: crop outside source')
+            nodes=configure_split(nodes,config)
         elif image is not None:
             raise ValueError("Custom image requires --spec; the author's fixed crops are for the cyclops only")
         submit(port,nodes,run)
@@ -96,9 +104,10 @@ def qwen(image=None, spec=None, label="character"):
         proc.terminate(); proc.wait(timeout=30); log.close()
 def configure_split(nodes, config):
     """Keep 07b model and sampling; replace only character framing and per-part instructions."""
-    allowed={'body','head','loincloth','arm','leg'}
-    if not {'body','head'}<=config.keys() or not config.keys()<=allowed:
-        raise ValueError('Provide body/head and optionally arm/leg/loincloth')
+    try: from recipes import BUDGETS
+    except ImportError: from baseline.runtime.recipes import BUDGETS
+    if not config or config.keys()-BUDGETS.keys():
+        raise ValueError('Unknown or empty part request')
     keep=set()
     by_output={n['inputs']['filename_prefix'].split('/')[-1]:k for k,n in nodes.items() if n['class_type']=='SaveImage'}
     def marked(k):
@@ -116,7 +125,11 @@ def configure_split(nodes, config):
                 hit=chain(str(v[0]),typ,visited)
                 if hit is not None:return hit
     for part,c in config.items():
-        key=by_output[part]
+        # Reuse an independent 07b crop row for one accessory per isolated worker.
+        if part not in by_output and len(config)!=1:
+            raise ValueError('Custom parts need their own crop run')
+        key=by_output.get(part,by_output['head'])
+        nodes[key]['inputs']['filename_prefix']='split_parts/'+part
         prompt=chain(key,'TextEncodeQwenImage21')
         prompt['prompt']=c['prompt']
         if part!='body':

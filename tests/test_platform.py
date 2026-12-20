@@ -88,7 +88,9 @@ class Platform(unittest.TestCase):
 
     def test_default_and_optional_order(self):
         result = flow.plan(
-            self.root, extras=["split", "joint", "contacts", "detail", "physics"]
+            self.root,
+            extras=["split", "joint", "contacts", "detail", "physics"],
+            overrides={"rig": "unirig"},
         )
         self.assertEqual(
             [x["stage"] for x in result],
@@ -213,6 +215,140 @@ class Platform(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.step(job)
         self.assertEqual(flow.status(self.root, job)["attempts"], 0)
+
+    def test_part_order_and_swappable_generators(self):
+        plan = flow.plan(
+            self.root,
+            target="mesh",
+            parts=["glasses", "hand"],
+            overrides={"part:hand": "alternate"},
+            quality="high",
+        )
+        self.assertEqual(
+            [x["stage"] for x in plan],
+            [
+                "prepare",
+                "generate",
+                "isolate",
+                "part",
+                "isolate",
+                "part",
+                "assemble",
+                "verify",
+            ],
+        )
+        self.assertEqual(plan[3]["quality"]["steps"], 25)
+        self.assertEqual(plan[5]["component"], "alternate")
+        for parts in (["hand", "hand"], ["../bad"], ["body"]):
+            with self.assertRaises(ValueError):
+                flow.plan(self.root, parts=parts)
+        with self.assertRaises(ValueError):
+            flow.plan(self.root, parts=["head"], extras=["split"])
+
+    def test_fallback_is_planned_and_explicit_choice_wins(self):
+        with patch.object(
+            flow,
+            "missing",
+            side_effect=lambda spec, *_: ["no WSL"] if spec["id"] == "unirig" else [],
+        ):
+            auto = flow.plan(self.root, source="mesh")
+            self.assertEqual(auto[0]["component"], "blender-humanoid")
+            self.assertIn("no WSL", auto[0]["fallback_reasons"])
+            self.assertEqual(auto[1]["required"], [])
+            explicit = flow.plan(self.root, source="mesh", overrides={"rig": "unirig"})
+            self.assertEqual(explicit[0]["stage"], "skeleton")
+
+    def test_revisit_does_not_regenerate_sibling(self):
+        with (
+            patch.object(flow, "missing", return_value=[]),
+            patch.object(worker, "missing", return_value=[]),
+        ):
+            job = flow.create(
+                self.root,
+                "test",
+                "source.glb",
+                "mesh",
+                "mesh",
+                parts=["glasses", "hand"],
+            )["id"]
+            flow.approve(self.root, job)
+            for i in [1, 2]:
+                s = flow.start(self.root, job, {"file": "source.glb"}, sync=True)
+                self.assertEqual(s["asset"], s["file"])
+                self.review(job, i)
+
+            def fake(root, path, *_):
+                file = path / "assembly.glb"
+                fixture(file)
+                return {"asset": file}
+
+            with patch.object(worker, "native", side_effect=fake):
+                flow.start(self.root, job, {"fit": {}}, sync=True)
+            s = flow.reopen_part(self.root, job, 3, "glasses", "Wrong frame width")
+            self.assertEqual(s["step"]["part"], "glasses")
+            flow.start(self.root, job, {"file": "source.glb"}, sync=True)
+            s = self.review(job, 4)
+            self.assertEqual(s["step"]["stage"], "assemble")
+            self.assertIn("v002", s["part_files"]["hand"])
+            self.assertIn("v004", s["part_files"]["glasses"])
+
+    def test_restore_better_scored_candidate(self):
+        job = self.create()
+        flow.approve(self.root, job)
+
+        def synthetic(root, path, s):
+            files = {}
+            for key in ("front", "back", "side", "threequarter", "asset"):
+                p = path / key
+                p.write_bytes(b"synthetic evidence")
+                files[key] = str(p)
+            return files
+
+        with patch.object(worker, "execute", side_effect=synthetic):
+            self.step(job)
+            score = dict.fromkeys(["identity", "silhouette", "surface", "fit"], 90)
+            self.assertEqual(
+                flow.review(
+                    self.root,
+                    job,
+                    1,
+                    "revise",
+                    "Synthetic A",
+                    scores=score,
+                    explore=True,
+                )["status"],
+                "revise",
+            )
+            self.step(job)
+            s = flow.review(
+                self.root,
+                job,
+                2,
+                "revise",
+                "Synthetic B",
+                scores=score,
+                defects=["gap"],
+            )
+            self.assertEqual(s["last_attempt"]["restored"], 1)
+            self.assertIn("v001", s["asset"])
+
+    def test_adapter_receives_crop_and_never_promotes_a_part_to_body(self):
+        folder = self.root / "piece"
+        folder.mkdir()
+        state = {
+            "history": [
+                {"files": {"crop_hand": "approved.png"}, "decision": "approve"},
+                {"part": "hand", "decision": "pending"},
+            ],
+            "source": "image",
+            "file": "original.png",
+            "brief": "test",
+        }
+        with patch.object(worker, "run"):
+            worker.adapter(self.spec, folder, state, {})
+        brief = catalog.read(folder / "brief.json")
+        self.assertEqual(brief["references"], ["approved.png"])
+        self.assertIsNone(brief["source"])
 
     def test_existing_provider_bridge(self):
         atomic(

@@ -21,6 +21,7 @@ from .catalog import (
     missing,
     read,
     tools,
+    windows_env,
 )
 from .flow import (
     check_files,
@@ -37,7 +38,11 @@ from .flow import (
 
 def run(argv):
     subprocess.run(
-        [str(x) for x in argv], check=True, timeout=14400, stdin=subprocess.DEVNULL
+        [str(x) for x in argv],
+        check=True,
+        env=windows_env() if str(argv[0]).lower() == "powershell.exe" else None,
+        timeout=14400,
+        stdin=subprocess.DEVNULL,
     )
 
 
@@ -45,14 +50,23 @@ def adapter(spec, path, s, inputs):
     result = path / OUTPUT[spec["stage"]]
     request = path / "brief.json"
     previous = s["history"][:-1]
+    piece = s["history"][-1].get("part")
     atomic(
         request,
         {
             "schema": 1,
-            "description": s["brief"],
+            "description": (
+                f"Reconstruct only the isolated {piece} in the approved camera pose. "
+                if piece
+                else ""
+            )
+            + s["brief"],
             "kind": "character",
-            "references": [s["file"]] if s["source"] == "image" else [],
-            "source": current_asset(s),
+            "references": [latest(s, "crop_" + piece)]
+            if piece
+            else ([s["file"]] if s["source"] == "image" else []),
+            "part": piece,
+            "source": None if piece else current_asset(s),
             "stage": spec["stage"],
             "inputs": inputs,
             "notes": previous[-1].get("findings", "") if previous else "",
@@ -103,19 +117,148 @@ def native(root, path, s, stage, inputs, cfg):
             ]
         )
 
+    attempt = s["history"][-1]
+    name = attempt["component"]
+    part = attempt.get("part")
+
+    def blender(script, *args):
+        run(
+            [
+                cfg["blender"],
+                "-b",
+                "--factory-startup",
+                "--disable-autoexec",
+                "--python-exit-code",
+                "1",
+                "--python",
+                BASE / "runtime" / script,
+                "--",
+                *args,
+            ]
+        )
+
+    if stage == "cloth":
+        blender("cloth.py", source, spec("cloth"), path)
+        return {"cloth_scene": path / "cloth.blend", "simulation": path / "simulation.json"}
+    if stage == "isolate":
+        row = inputs["isolation"]
+        if not row.get("prompt", "").strip() or not row.get("join", "").strip():
+            raise ValueError("Describe identity and seam cover or attachment")
+        if part == "head" and any(step.get("part") == "glasses" for step in s["plan"]):
+            row = {
+                **row,
+                "prompt": row["prompt"] + " Remove glasses, restore face beneath them.",
+            }
+        row = {
+            **row,
+            "prompt": row["prompt"]
+            + " Keep "
+            + row["join"]
+            + ". Preserve pose, camera, scale and orientation. Only this part on white.",
+        }
+        atomic(path / "isolation.json", {part: row})
+        invoke(
+            "generate",
+            "-Image",
+            s["file"],
+            "-SplitSpec",
+            path / "isolation.json",
+            "-OnlyPart",
+            part,
+        )
+        return {
+            "crop_" + part: one(
+                path / "asset-qwen/output/split_parts", part + "_*.png"
+            ),
+            "isolation_" + part: path / "isolation.json",
+        }
+    if stage == "part":
+        if name == "import-part":
+            file = incoming(root, inputs["file"], {".glb"})
+            shutil.copyfile(file, path / "piece.glb")
+            return {"piece": path / "piece.glb"}
+        out = path / "asset-qwen/output/split_parts"
+        out.mkdir(parents=True)
+        shutil.copyfile(latest(s, "crop_" + part), out / (part + "_00001.png"))
+        q = attempt["quality"]
+        invoke(
+            "generate",
+            "-Image",
+            s["file"],
+            "-SplitSpec",
+            latest(s, "isolation_" + part),
+            "-ApprovedSplit",
+            "-OnlyPart",
+            part,
+            "-Profile",
+            q["profile"],
+            "-Quality",
+            q["name"],
+            "-Variation",
+            attempt["variation"],
+        )
+        return {
+            "piece": one(path / "asset-08/output/3d", "asset_" + part + "_final_*.glb")
+        }
+    if stage == "assemble":
+        pieces = {
+            a["part"]: a["files"]["piece"]
+            for a in s["history"]
+            if a["stage"] == "part" and a["decision"] == "approve"
+        }
+        fit = inputs["fit"]
+        if set(fit["placements"]) != set(pieces) or set(fit) - {
+            "placements",
+            "body_cuts",
+            "midline_x",
+        }:
+            raise ValueError(
+                "Fit exactly the reviewed parts without filename overrides"
+            )
+        atomic(path / "sources.json", {"body": source, **pieces})
+        blender("fit.py", spec("fit"), path / "sources.json")
+        return {
+            "asset": path / "asset-fitted.glb",
+            "fit": path / "fit.json",
+            "alignment": path / "alignment.json",
+        }
+    if stage == "finish" or name == "blender-humanoid":
+        atomic(
+            path / "controls.json",
+            inputs["finish"] if stage == "finish" else inputs.get("humanoid", {}),
+        )
+        blender("refine.py", source, path, stage)
+        files = {"asset": path / "result.glb", "metrics": path / "metrics.json"}
+        if stage == "rig":
+            files["mapping"] = path / "mapping.json"
+        return files
     if stage == "prepare":
-        invoke("generate", "-Image", s["file"], "-SplitSpec", spec("split"))
+        split = inputs["split"]
+        requested = [step["part"] for step in s["plan"] if step["stage"] == "part"]
+        if requested:
+            split = {"body": dict(split["body"])}
+            strip = set(requested) & {"glasses", "accessory", "loincloth", "garment"}
+            if strip:
+                split["body"]["prompt"] += (
+                    " Remove separate overlays ("
+                    + ", ".join(sorted(strip))
+                    + "). Keep fitted base clothing and original pose."
+                )
+            split["body"]["prompt"] += (
+                " Keep full body with placeholders for replaced anatomy. Preserve landmarks for alignment."
+            )
+        atomic(path / "split.json", split)
+        invoke("generate", "-Image", s["file"], "-SplitSpec", path / "split.json")
         out = path / "asset-qwen/output/split_parts"
         return {
             "split": path / "split.json",
             "body": one(out, "body_*.png"),
-            "head_crop": one(out, "head_*.png"),
+            **({"head_crop": one(out, "head_*.png")} if "head" in split else {}),
         }
     if stage == "generate":
         out = path / "asset-qwen/output/split_parts"
         out.mkdir(parents=True)
-        for part, key in (("body", "body"), ("head", "head_crop")):
-            shutil.copyfile(latest(s, key), out / (part + "_00001.png"))
+        shutil.copyfile(latest(s, "body"), out / "body_00001.png")
         invoke(
             "generate",
             "-Image",
@@ -123,6 +266,12 @@ def native(root, path, s, stage, inputs, cfg):
             "-SplitSpec",
             latest(s, "split"),
             "-ApprovedSplit",
+            "-Profile",
+            attempt["quality"]["profile"],
+            "-Quality",
+            attempt["quality"]["name"],
+            "-Variation",
+            attempt["variation"],
         )
         return {"asset": one(path / "asset-08/output/3d", "asset_body_final_*.glb")}
     if stage in ("skeleton", "rig"):
@@ -157,6 +306,12 @@ def native(root, path, s, stage, inputs, cfg):
             if "motion" in inputs
             else BASE / "examples/quaternius-walk-in-place.json"
         )
+        if "expressions" in inputs:
+            atomic(
+                path / "clip.json",
+                {**read(motion), "expressions": inputs["expressions"]},
+            )
+            motion = path / "clip.json"
         out = path / "motion.glb"
         invoke(
             "animate",
@@ -165,11 +320,12 @@ def native(root, path, s, stage, inputs, cfg):
             "-Motion",
             motion,
             "-BoneMap",
-            spec("bone_map"),
+            spec("bone_map") if "bone_map" in inputs else latest(s, "mapping"),
             "-Candidate",
             out,
         )
-        return {"asset": out}
+        blender("check_motion.py", out, path / "deformation.json")
+        return {"asset": out, "deformation": path / "deformation.json"}
     if stage == "split":
         invoke("coherent-split", "-Source", source, "-PlaneSpec", spec("plane"))
         return {
@@ -292,6 +448,8 @@ def execute(root, path, s):
             files = native(root, path, s, stage, params["inputs"], cfg)
         else:
             files = adapter(component, path, s, params["inputs"])
+            if stage == "part":
+                files = {"piece": files["asset"]}
     for p in files.values():
         if (
             not p.resolve(strict=True).is_relative_to(path.resolve())
@@ -303,6 +461,8 @@ def execute(root, path, s):
             read(p)
         if p.suffix == ".glb":
             doc = validate_glb(p)
+            if stage == "part" and (doc.get("skins") or doc.get("animations")):
+                raise ValueError("Parts must be static")
             if stage in ("rig", "animate", "split") and not doc.get("skins"):
                 raise ValueError("Expected skinned output")
             if stage == "animate" and not doc.get("animations"):
@@ -311,8 +471,9 @@ def execute(root, path, s):
         files["blend"] = files["asset"].with_suffix(".blend")
     if stage == "split":
         files["before_split"] = Path(current_asset(s))
+    subject = files.get("piece", files.get("asset"))
     if (
-        "asset" in files
+        subject is not None
         and cfg["previews"]
         and shutil.which(cfg["blender"])
         and stage != "repair"
@@ -328,10 +489,12 @@ def execute(root, path, s):
                 "--python",
                 BASE / "runtime/render-import-cpu.py",
                 "--",
-                files["asset"],
+                subject,
                 path,
             ]
         )
+    if (path / "framing.json").is_file():
+        files["framing"] = path / "framing.json"
     for view in ("front", "back", "side", "threequarter"):
         p = path / (view + ".png")
         if p.is_file():

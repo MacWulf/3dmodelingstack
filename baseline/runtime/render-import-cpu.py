@@ -12,6 +12,9 @@ world=[o.matrix_world@Vector(v) for o in meshes for v in o.bound_box]
 lo=Vector([min(v[i] for v in world) for i in range(3)])
 hi=Vector([max(v[i] for v in world) for i in range(3)])
 d=max(hi-lo); center=(hi+lo)/2
+# Matched orthographic projection and mesh bounds allow calibrated landmarks.
+(out/'framing.json').write_text(json.dumps(dict(center=list(center),span=d*1.17,pixels=512,axes="Blender X right, Y depth, Z up. Front u=X, side u=Y, v=-Z.",
+    objects={o.name:[list(map(min,zip(*(o.matrix_world@Vector(v) for v in o.bound_box)))),list(map(max,zip(*(o.matrix_world@Vector(v) for v in o.bound_box))))] for o in meshes}),indent=2))
 sc=bpy.context.scene
 sc.render.engine='CYCLES';sc.cycles.device='CPU';sc.cycles.samples=12;sc.cycles.use_denoising=True
 sc.render.resolution_x=512; sc.render.resolution_y=512;sc.render.resolution_percentage=100

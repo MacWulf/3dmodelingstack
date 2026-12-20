@@ -33,7 +33,7 @@ def verify(source, executable="godot", timeout=120):
         logs=[]
         for args in (["--editor","--import"],["--script","res://check.gd"]):
             result=subprocess.run([executable,"--headless","--path",str(project),*args],
-                                  text=True,capture_output=True,timeout=timeout)
+                                  text=True,capture_output=True,timeout=timeout,stdin=subprocess.DEVNULL)
             logs.append(result.stdout+result.stderr)
             if result.returncode:
                 raise RuntimeError("Godot import check failed: "+"\n".join(logs)[-4000:])

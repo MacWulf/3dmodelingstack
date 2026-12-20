@@ -12,7 +12,7 @@ python install.py --home "$HOME/.stack3d" --codex --native
 
 Python 3.11 vagy újabb kell. A telepítő a gépen elérhető uv-t használja, egyébként a venv és pip eszközöket. Windows alatt az install.ps1 -Codex -Native, Linuxon a sh install.sh is használható. A GPU-s karakterkészítés Windows és WSL2 környezetre készült. A Linuxos indító az alaprendszert telepíti. A csomag függőségeinek első telepítéséhez internet kell.
 
-A --codex kapcsoló helyi MCP-bejegyzést hoz létre. Más kliensnél hagyd el. Az ügynök az elkészült plugin/mcp.json fájlból olvassa ki a pontos STDIO parancsot és argumentumokat, vagy telepítse a stack3d-plugin.zip fájlt helyi plugint támogató kliensbe. Egyetlen módot használj. A ZIP az adott gép útvonalait tartalmazza. A kliens újraindítása vagy felhasználói engedélyezés szükséges lehet. A kilenc útmutató MCP-n át is elérhető. A böngésző önmagában nem ad helyi futtatási jogosultságot.
+A --codex kapcsoló helyi MCP-bejegyzést hoz létre. Más kliensnél hagyd el. Az ügynök az elkészült plugin/mcp.json fájlból olvassa ki a pontos STDIO parancsot és argumentumokat, vagy telepítse a stack3d-plugin.zip fájlt helyi plugint támogató kliensbe. Egyetlen módot használj. A ZIP az adott gép útvonalait tartalmazza. A kliens újraindítása vagy felhasználói engedélyezés szükséges lehet. A tíz útmutató MCP-n át is elérhető. A böngésző önmagában nem ad helyi futtatási jogosultságot.
 
 A --native kapcsoló Windows alatt a Blenderben létrehoz egy szintetikus tesztmodellt, mozgást illeszt rá, majd ellenőrzi az exportot. Blender nélkül hagyd el. Az alaprendszer tesztje önmagában nem igazol GPU-s generálást.
 
@@ -40,6 +40,18 @@ python -I $launcher doctor
 ~~~
 
 Ha a rendszer egy előfeltételt hiányol, javítsd azt a célgépen és ismételd meg a parancsot. A telepítő nem módosít illesztőprogramot, WSL-beállítást vagy rendszerszintű jogosultságot. A teljes üres gépes telepítés külön ellenőrzést igényel.
+
+## Részletek külön elkészítése
+
+A felhasználó egy mondatban is kérheti a részletes változatot.
+
+> Készíts animálható karaktert a képből. A szemüveget külön tedd rá az arcra. A kezeket a mandzsettával együtt dolgozd ki, majd ellenőrizd az illesztéseket járás közben.
+
+Az ügynök a get_guidance("part-assembly") útmutatóból dolgozhat. Az eredeti képen megkeresi a részleteket, megtartja a kameranézetet, és minden elemhez külön referenciát készít. A program legalább három pontpárból kiszámítja az elhelyezést. A szemüveg rákerül a fejre, a régi kezet pedig a mandzsetta alatt vágja le. Hibás kéz esetén csak a kéz és az összeillesztés ismétlendő. A képkivágásokat, a takarást és a mozgást az ügynök ellenőrzi.
+
+A különálló ruhához a garment elemet és a cloth lépést kérd. A Blender szerkeszthető jelenetet készít, és megméri a rögzített pontok meg a szegély mozgását. A szimuláció a Blender-jelenetben játszható vissza. Godotban külön jelenet kezeli a fizikát.
+
+Az auto beállítás a tervezéskor szabad videomemória alapján választ. A preview gyors próba, a high 25 lépéses, 2048 pixeles textúrázást kér, a production 4096 pixeleset. A telepítés külön ellenőrzése és a modell tényleges futtatása eltérő erőforrásokat igényel. Ha a WSL vagy az UniRig nem érhető el, a tervező felajánlja a Blender emberalakhoz készült vázát. Az ügynöknek a modellhez kell igazítania az ízületeket. Kifejezett modellválasztás esetén a rendszer jelzi a hiányzó előfeltételeket.
 
 ## Modellcsere és karbantartás
 

@@ -32,6 +32,12 @@ with tempfile.TemporaryDirectory() as tmp:
     with zipfile.ZipFile(wheel) as files:
         for required in (
             "baseline/run-character.ps1",
+            "baseline/runtime/refine.py",
+            "baseline/runtime/cloth.py",
+            "baseline/runtime/check_motion.py",
+            "baseline/runtime/recipes.py",
+            "baseline/examples/fit.template.json",
+            "stack3d/platform/skills/part-assembly/SKILL.md",
             "baseline/runtime/unirig.sh",
             "baseline/runtime/godot/project.godot",
             "stack3d/platform/skills/3d-modeling/SKILL.md",

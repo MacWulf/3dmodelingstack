@@ -22,6 +22,9 @@ BASE = Path(baseline.__file__).resolve().parent
 VERSION = version("3d-asset-orchestrator")
 BUILTIN = {
     "generate": "pixelartistry",
+    "assemble": "blender-fit",
+    "finish": "blender-finish",
+    "cloth": "blender-cloth",
     "rig": "unirig",
     "animate": "retarget",
     "split": "coherent",
@@ -83,6 +86,22 @@ def tools(root):
     }
 
 
+def windows_env():
+    # Windows PowerShell 5 must discover its own utility modules under PS7 hosts.
+    env = os.environ.copy()
+    if os.name == "nt":
+        env["PSMODULEPATH"] = os.pathsep.join(
+            [
+                str(
+                    Path(os.environ["SystemRoot"])
+                    / "System32/WindowsPowerShell/v1.0/Modules"
+                ),
+                str(Path(os.environ["ProgramFiles"]) / "WindowsPowerShell/Modules"),
+            ]
+        )
+    return env
+
+
 def gpu():
     try:
         data = subprocess.check_output(
@@ -107,6 +126,18 @@ def catalog(root):
     result = {
         name: {"id": name, "stage": stage, "version": VERSION, "builtin": True}
         for stage, name in BUILTIN.items()
+    }
+    result["blender-humanoid"] = {
+        "id": "blender-humanoid",
+        "stage": "rig",
+        "version": VERSION,
+        "builtin": True,
+    }
+    result["import-part"] = {
+        "id": "import-part",
+        "stage": "generate",
+        "version": VERSION,
+        "builtin": True,
     }
     for p in configured(root / "providers.json"):
         if p.manual or "character" not in p.kinds or "image" not in p.modes:
@@ -176,6 +207,10 @@ def missing(spec, cfg, gpus):
             errors.append("required GPU memory")
         return errors
     stage = spec["stage"]
+    if spec["id"] == "import-part":
+        return []
+    if spec["id"] == "blender-humanoid" or stage in ("assemble", "finish", "cloth"):
+        return [] if shutil.which(cfg["blender"]) else ["Blender"]
     if stage != "verify" and not shutil.which("powershell.exe"):
         errors.append("Windows PowerShell")
     if stage not in ("verify", "physics", "rig") and not shutil.which(cfg["blender"]):
@@ -202,6 +237,24 @@ def missing(spec, cfg, gpus):
         not shutil.which("wsl.exe") or not cfg["unirig"].startswith("/")
     ):
         errors.append("WSL UniRig installation (run provision unirig)")
+    elif stage == "rig":
+        try:
+            subprocess.run(
+                [
+                    "wsl.exe",
+                    "-d",
+                    cfg["distro"],
+                    "--",
+                    "test",
+                    "-x",
+                    cfg["unirig"].rstrip("/") + "/.venv/bin/python",
+                ],
+                capture_output=True,
+                check=True,
+                timeout=8,
+            )
+        except (OSError, subprocess.SubprocessError):
+            errors.append("WSL distribution or UniRig Python unavailable")
     if stage == "physics":
         if not shutil.which(cfg["godot"]):
             errors.append("Godot")
@@ -302,6 +355,8 @@ def select(root, component=None, trial=None):
     with FileLock(str(root / "selection.lock"), timeout=5):
         d = defaults(root)
         cat = catalog(root)
+        if component == "import-part":
+            raise ValueError("Part imports are not a model default")
         if component is None:
             if not d["history"]:
                 raise ValueError("No previous selection")

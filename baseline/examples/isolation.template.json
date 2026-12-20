@@ -1,0 +1,10 @@
+{
+  "prompt": "Keep this hand, all fingers, wrist and full cuff. Exclude torso, props and opposite hand.",
+  "join": "the full cuff and a short section of forearm inside the sleeve",
+  "crop": {
+    "x": 0,
+    "y": 0,
+    "width": 256,
+    "height": 256
+  }
+}

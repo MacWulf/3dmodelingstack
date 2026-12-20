@@ -58,6 +58,20 @@ for entry in clip['frames']:
         bpy.context.view_layer.update()
         b.keyframe_insert('rotation_quaternion',frame=frame,group=b.name)
 sc.frame_start=clip['frames'][0]['frame'];sc.frame_end=clip['frames'][-1]['frame']
+expressions={}
+for row in clip.get("expressions",[]):
+    ob=next(o for o in mesh if o.name==row["object"])
+    keys=ob.data.shape_keys
+    key=keys.key_blocks[row["name"]]
+    if key==keys.reference_key or not row["keys"]:raise ValueError("Expected a non-empty morph track")
+    prev=sc.frame_start-1
+    for frame,value in row["keys"]:
+        if not (prev<frame<=sc.frame_end and sc.frame_start<=frame and 0<=value<=1):
+            raise ValueError("Use increasing clip frames and morph weights in [0,1]")
+        key.value=value
+        key.keyframe_insert(data_path="value",frame=frame)
+        prev=frame
+    expressions[ob.name]=keys.animation_data
 sc.frame_set(sc.frame_start)
 out.parent.mkdir(parents=True,exist_ok=True)
 bpy.ops.object.select_all(action='DESELECT')
@@ -70,5 +84,11 @@ tad.action=None
 track=tad.nla_tracks.new()
 track.name=clip_name
 track.strips.new(clip_name,sc.frame_start,walk)
+for anim in expressions.values():
+    action=anim.action
+    anim.action=None
+    facial=anim.nla_tracks.new()
+    facial.name=clip_name
+    facial.strips.new(clip_name,int(action.frame_range[0]),action)
 bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',use_selection=True,
     export_animations=True,export_animation_mode='NLA_TRACKS',export_force_sampling=True)

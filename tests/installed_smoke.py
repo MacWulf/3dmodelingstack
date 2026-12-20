@@ -19,7 +19,7 @@ async def main(home):
             for name in z.namelist()
             if name.endswith("/SKILL.md")
         }
-        assert len(skills) == 9
+        assert len(skills) == 10 and "part-assembly" in skills
     with tempfile.TemporaryDirectory() as tmp:
         params = StdioServerParameters(
             command=cfg["command"], args=cfg["args"], cwd=tmp
@@ -29,6 +29,8 @@ async def main(home):
             tools = {t.name for t in (await client.list_tools()).tools}
             assert {
                 "get_status",
+                "score_candidate",
+                "revisit_part",
                 "create_project",
                 "create_asset",
                 "compare_components",
@@ -37,6 +39,26 @@ async def main(home):
             for name in skills:
                 response = await client.call_tool("get_guidance", {"topic": name})
                 assert not response.isError and name in response.content[0].text
+            plan = await client.call_tool(
+                "plan_workflow",
+                {
+                    "source": "mesh",
+                    "target": "animated",
+                    "parts": ["glasses", "hand"],
+                    "extras": ["finish"],
+                    "overrides": {"rig": "blender-humanoid"},
+                },
+            )
+            assert not plan.isError
+            assert [x["stage"] for x in plan.structuredContent["result"]] == [
+                "part",
+                "part",
+                "assemble",
+                "finish",
+                "rig",
+                "animate",
+                "verify",
+            ]
             response = await client.call_tool("check_environment", {})
             assert not response.isError
             info = response.structuredContent or json.loads(response.content[0].text)

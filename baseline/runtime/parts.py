@@ -1,11 +1,12 @@
 import argparse, importlib.util, json, shutil
 from pathlib import Path
 import os
+from recipes import BUDGETS, PROFILES, apply_texture
 from split import session, submit, src, w
 from PIL import Image
 
 B=Path(os.environ.get('CHARACTER_BLENDER','blender.exe'))
-PARTS={'body':(1536,9000,.0015),'head':(1024,4500,.005),'loincloth':(1024,2000,.005),'arm':(1024,2200,.005),'leg':(1024,2200,.005)}
+PARTS={k: (1536,n,.0015) if k=='body' else (1024,n,.005) for k,n in BUDGETS.items()}
 
 def workflow(part, filename, reduced=False, character="character", body_1024=False):
     T=next((src/'workflows').glob('*08*'))
@@ -25,7 +26,7 @@ def workflow(part, filename, reduced=False, character="character", body_1024=Fal
         elif k in (343,386,361,362,366,367): v[0]=v[0].replace('PixelArtistry_part',character+'_'+part)
     return data
 
-def execute(parts, prepare=False, reduced=False, character="character", body_1024=False):
+def execute(parts, prepare=False, reduced=False, character="character", body_1024=False, preset=None,variation=0):
     if importlib.util.find_spec('trimesh') is None:
         raise RuntimeError('WTiVo subprocess needs trimesh: install the pinned baseline/runtime/windows-lock.txt before generation.')
     run=w/('preflight-08' if prepare else character+'-08'); proc,log,port,schema=session(run,False,cpu=prepare)
@@ -50,6 +51,7 @@ def execute(parts, prepare=False, reduced=False, character="character", body_102
             data=workflow(part,name,reduced,character,body_1024)
             (where/'workflow.json').write_text(json.dumps(data,indent=2),encoding='utf-8')
             graph=compile_upstream(data,schema)
+            if preset:apply_texture(graph,preset,variation)
             (where/'graph.json').write_text(json.dumps(graph,indent=2),encoding='utf-8')
             print(part,'compiled',len(graph),flush=True)
             if not prepare:submit(port,graph,where)
@@ -61,8 +63,11 @@ if __name__=='__main__':
     a.add_argument('--prepare',action='store_true')
     a.add_argument('--reduced',action='store_true')
     a.add_argument('--character',default='character')
-    a.add_argument('parts',nargs='*',default=list(PARTS))
+    a.add_argument('--variation',type=int,default=0)
+    a.add_argument('--quality',choices=list(PROFILES))
+    a.add_argument('parts',nargs='*',default=['body','head','loincloth','arm','leg'])
     a.add_argument('--body-1024',action='store_true')
     q=a.parse_args()
     if not q.character.replace('-','').replace('_','').isalnum(): a.error('Invalid character label')
-    execute(q.parts,q.prepare,q.reduced,q.character,q.body_1024)
+    if set(q.parts)-PARTS.keys():a.error("Unknown part")
+    execute(q.parts,q.prepare,q.reduced,q.character,q.body_1024,q.quality,q.variation)

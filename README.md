@@ -1,12 +1,22 @@
 # Stack3D · local 3D asset workflows
 
-**Start with [the agent installation guide](docs/installation.md) or give your local agent [AGENTS.md](AGENTS.md).** The installer creates a versioned runtime, nine skills, a standalone stdio MCP server and a machine-local plugin ZIP. Normal operation needs no repository checkout. GPU models are separate.
+**Start with [the agent installation guide](docs/installation.md) or give your local agent [AGENTS.md](AGENTS.md).** The installer creates a versioned runtime, ten skills, a standalone stdio MCP server and a machine-local plugin ZIP. Normal operation needs no repository checkout. GPU models are separate.
 
 ~~~powershell
 python install.py --codex --native
 ~~~
 
 Use --codex for the local Codex CLI and --native for a Windows Blender integration test. Both flags are optional. To build the distributable installer ZIP and checksum, install Python 3.11+ and the build package and run python scripts/package.py. Extract the ZIP and use the same install command. The source archive also works directly.
+
+## Independent parts in 0.6
+
+Give a local agent the image and a request like “Keep the same camera. Rebuild my character with the glasses separate, preserve both sleeves and replace the hands inside the cuffs. Check the fit and the walk.” The agent can read [the packaged procedure](stack3d/platform/skills/part-assembly/SKILL.md) with get_guidance("part-assembly"). The method follows [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and extends its crop and reconstruction workflow with separate hand and glasses recipes, measured placement and selective retries.
+
+~~~json
+{"source":"image","target":"animated","parts":["glasses","hand"],"quality":"high","extras":["finish"]}
+~~~
+
+Pass the same options to plan_workflow and create_project. For a registered local hand generator, add `"overrides":{"part:hand":"my-model"}`. The built-in image path isolates one named crop per pass, reconstructs it separately, fits each piece and then rigs the assembly. A mesh project can use GLBs from imports without a generation runtime. The Blender template assumes an upright A-pose. Landmark choices, expression fields and visual scores require inspection by the agent. The server checks numbers, transforms, overlaps, provenance and retry limits. For Blender cloth add the garment part and cloth extra. This produces a separate editable scene and a comparison with the skinned control. Runtime physics in Godot requires a configured scene.
 
 ## Character projects
 
@@ -16,7 +26,7 @@ Use --codex for the local Codex CLI and --native for a Windows Blender integrati
 4. Inspect the evidence with get_evidence. Call review_step with approve, revise or stop and real findings. A rejected generation can be repaired with repair_asset. An interrupted worker can be marked failed with recover_project. Successful evidence stays intact.
 5. Call export_project after the verification review. The return value identifies deliverables on disk. Optional Godot physics belongs to the project scene.
 
-The default coherent route uses PixelArtistry, TRELLIS.2, UltraTex, UniRig and Blender retargeting. The split extra separates a weighted head and runs the native Godot motion comparison. The Windows + WSL GPU setup is separate from the core installer. See the [baseline](baseline/README.md) for runtime prerequisites and test limits. CPU drafts, separate assembly, SkinTokens and PartCrafter are advanced manual routes. Public plugin distribution and an empty-machine Windows/WSL installation have not been verified.
+The coherent route uses PixelArtistry, TRELLIS.2, UltraTex and Blender retargeting. Automatic planning uses UniRig when available and a reviewable Blender biped template when prerequisites are missing. Explicit choices stay pinned. The split extra separates a weighted head and runs the native Godot motion comparison. The Windows + WSL GPU setup is separate from the core installer. See the [baseline](baseline/README.md) for runtime prerequisites and test limits. CPU drafts, SkinTokens and PartCrafter are advanced manual routes. Public plugin distribution and an empty-machine Windows/WSL installation have not been verified.
 
 ## Original general asset API
 
@@ -73,6 +83,7 @@ python -m unittest discover -s tests -v
 python -m unittest discover -s baseline/tests -v
 python -m stack3d.platform.cli self-test
 python tests/native_smoke.py
+python tests/parts_smoke.py
 ```
 
 The native smoke generates an original fixture in Blender, exercises the MCP stdio protocol, reopens the blend file, checks GLB roundtrip and previews, tests Godot import, and exercises review transitions with explicitly synthetic scores. Separate visual inspection is documented in [test results](docs/test-results.md).

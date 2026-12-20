@@ -25,6 +25,7 @@ from .catalog import (
     trellis_folder,
     trellis_manifest,
     validate,
+    windows_env,
 )
 
 
@@ -109,6 +110,7 @@ def provision(root, name, python, install):
                 python,
             ],
             check=True,
+            env=windows_env(),
         )
         subprocess.run(
             [
@@ -124,6 +126,7 @@ def provision(root, name, python, install):
                 cfg["blender"],
             ],
             check=True,
+            env=windows_env(),
         )
         cfg["install"] = str(directory)
     atomic(root / "settings.json", cfg)
