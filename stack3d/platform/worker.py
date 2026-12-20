@@ -214,7 +214,8 @@ def native(root, path, s, stage, inputs, cfg):
             attempt["variation"],
         )
         return {
-            "piece": one(path / "asset-08/output/3d", "asset_" + part + "_final_*.glb")
+            "piece": one(path / "asset-08/output/3d", "asset_" + part + "_final_*.glb"),
+            "wtivo": one(path / "asset-08", "*/wtivo.json"),
         }
     if stage == "assemble":
         pieces = {
@@ -289,7 +290,10 @@ def native(root, path, s, stage, inputs, cfg):
             "-Variation",
             attempt["variation"],
         )
-        return {"asset": one(path / "asset-08/output/3d", "asset_body_final_*.glb")}
+        return {
+            "asset": one(path / "asset-08/output/3d", "asset_body_final_*.glb"),
+            "wtivo": one(path / "asset-08", "*/wtivo.json"),
+        }
     if stage in ("skeleton", "rig"):
         extra = (
             ["-ReviewSkeleton"]

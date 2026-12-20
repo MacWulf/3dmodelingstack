@@ -186,3 +186,21 @@ blender -b --python-exit-code 2 --python baseline/tests/make_joint_fixture.py --
 blender -b --python-exit-code 2 --python baseline/runtime/joint-check.py -- /tmp/joint-proof/bad.glb /tmp/joint-proof/spec.json /tmp/joint-proof/report.json --auto-candidate /tmp/joint-proof/trial.glb
 python baseline/runtime/promote-joint.py /tmp/joint-proof/bad.glb /tmp/joint-proof/trial.glb /tmp/joint-proof/report.json /tmp/joint-proof/promoted.glb --godot godot
 ```
+
+### WTiVo timeout and fallback (native Windows)
+
+The Stack3D runner gives **each native WTiVo invocation 180 seconds**, not the
+entire character generation. The 6M body profile makes one retry at 6M only
+after timeout; after a second timeout it attempts 2M once. This keeps the same
+input mesh and resolution and does not repeat TRELLIS.2, texture generation, or
+earlier stages. Other point budgets are bounded but are not changed
+automatically. Native errors and invalid/missing output fail visibly instead
+of silently lowering the quality. An unsuccessful 2M attempt also fails the
+stage.
+
+The Comfy log gives each attempt's budget, duration, and outcome; the stage
+evidence `wtivo.json` records the successful budget and previous timeouts, and
+the `wtivo/` directory in that Comfy run keeps per-attempt native logs. Review
+geometry and texture before accepting a 2M fallback. The upstream checkout is
+unmodified; this policy applies when launched through the Stack3D runner, not
+when opening the author's workflow in a standalone Comfy instance.

@@ -29,7 +29,7 @@ def workflow(part, filename, reduced=False, character="character", body_1024=Fal
 def execute(parts, prepare=False, reduced=False, character="character", body_1024=False, preset=None,variation=0):
     if importlib.util.find_spec('trimesh') is None:
         raise RuntimeError('WTiVo subprocess needs trimesh: install the pinned baseline/runtime/windows-lock.txt before generation.')
-    run=w/('preflight-08' if prepare else character+'-08'); proc,log,port,schema=session(run,False,cpu=prepare)
+    run=w/('preflight-08' if prepare else character+'-08'); proc,log,port,schema=session(run,False,cpu=prepare,wtivo=True)
     try:
         # Ensure all active upstream dependencies registered before submission.
         needed={'MeshReconstructWithQuad','MemoryCleaner','WTiVoNativeMeshToMesh','LODTailorTheMeshTrimmer','LODTailorBakeForger','WTiVoFastMergeByDistance','UTXGenerateTextureViewsV23','UTXApplyMaterials','UTXFastSurfaceTextureBaker','UTXConfigureRuntime','UnetLoaderGGUF','CLIPLoaderGGUF'}
@@ -54,7 +54,14 @@ def execute(parts, prepare=False, reduced=False, character="character", body_102
             if preset:apply_texture(graph,preset,variation)
             (where/'graph.json').write_text(json.dumps(graph,indent=2),encoding='utf-8')
             print(part,'compiled',len(graph),flush=True)
-            if not prepare:submit(port,graph,where)
+            if not prepare:
+                old=set((run/"wtivo").glob("*/attempts.jsonl"))
+                try:
+                    submit(port,graph,where)
+                finally:
+                    logs=sorted(set((run/"wtivo").glob("*/attempts.jsonl"))-old)
+                    evidence=[json.loads(line) for path in logs for line in path.read_text(encoding="utf-8").splitlines()]
+                    (where/"wtivo.json").write_text(json.dumps(evidence,indent=2),encoding="utf-8")
     finally:
         proc.terminate();proc.wait(timeout=30);log.close()
 
