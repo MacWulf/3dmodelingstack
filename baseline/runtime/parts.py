@@ -1,4 +1,4 @@
-import argparse, json, shutil, time
+import argparse, importlib.util, json, shutil
 from pathlib import Path
 import os
 from split import session, submit, src, w
@@ -26,6 +26,8 @@ def workflow(part, filename, reduced=False, character="character", body_1024=Fal
     return data
 
 def execute(parts, prepare=False, reduced=False, character="character", body_1024=False):
+    if importlib.util.find_spec('trimesh') is None:
+        raise RuntimeError('WTiVo subprocess needs trimesh: install the pinned baseline/runtime/windows-lock.txt before generation.')
     run=w/('preflight-08' if prepare else character+'-08'); proc,log,port,schema=session(run,False,cpu=prepare)
     try:
         # Ensure all active upstream dependencies registered before submission.
