@@ -82,11 +82,13 @@ For the installed local TRELLIS.2 model, run the original low-poly character smo
 python -m unittest discover -s tests -v
 python -m unittest discover -s baseline/tests -v
 python -m stack3d.platform.cli self-test
+# With configured native Blender and Godot (no GPU models needed):
+stack3d self-test --head-nod
 python tests/native_smoke.py
 python tests/parts_smoke.py
 ```
 
-The native smoke generates an original fixture in Blender, exercises the MCP stdio protocol, reopens the blend file, checks GLB roundtrip and previews, tests Godot import, and exercises review transitions with explicitly synthetic scores. Separate visual inspection is documented in [test results](docs/test-results.md).
+The native smoke generates an original fixture in Blender, exercises the MCP stdio protocol, reopens the blend file, checks GLB roundtrip and previews, tests Godot import, and exercises review transitions with explicitly synthetic scores. The separate head-nod smoke retargets a small motion on a procedural two-bone fixture, checks the animated neck seam, and verifies that Godot preserves the export. It does not approve any character's walk, run, joint deformation or foot contact. Separate visual inspection is documented in [test results](docs/test-results.md).
 
 ## General asset API scope
 

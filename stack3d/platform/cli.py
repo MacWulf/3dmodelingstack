@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import math
 import os
 import subprocess
 import sys
@@ -140,7 +141,51 @@ def provision(root, name, python, install):
     return doctor(root)
 
 
-async def self_test(native=False, config=None):
+def head_nod_steps():
+    # Technical fixture only; no production character or motion assumptions.
+    frames = []
+    for frame, degrees in ((0, 0), (8, 7), (16, 0), (24, -7), (32, 0)):
+        a = math.radians(degrees) / 2
+        frames.append({
+            "frame": frame,
+            "rotations": {"pelvis": [1, 0, 0, 0], "Head": [math.cos(a), math.sin(a), 0, 0]},
+            "pelvis_displacement_by_height": [0, 0, 0],
+        })
+    return (
+        ("animate", {"bone_map": {"map": {"Body": "pelvis", "Nod": "Head"}},
+                     "motion": {"name": "Smoke_Nod", "fps": 24, "frames": frames}}, "deformation"),
+        ("split", {"plane": {"point": [0, 0, .32], "normal": [0, 0, 1],
+                              "tolerance": 1e-5}}, "seam"),
+        ("verify", {}, "verify"),
+    )
+
+
+def check_head_nod_evidence(stage, report):
+    if stage == "animate":
+        meshes = report.get("meshes", {}).values()
+        passed = report.get("samples", 0) >= 3 and bool(meshes) and all(
+            m["unweighted"] == 0 and m["edges_above_2x"] == 0
+            and m["peak_motion_by_height"] > .001 and m["endpoint_distance"] < 1e-5
+            for m in meshes
+        )
+    elif stage == "split":
+        passed = (report.get("coverage") == "sampled_action"
+                  and report.get("paired_seam_vertices", 0) >= 3
+                  and report.get("poses_measured", 0) >= 3
+                  and 0 <= report.get("max_gap_asset_units", 1) <= 1e-5)
+    elif stage == "verify":
+        motion = report.get("preservation", {})
+        passed = (report.get("skinned_primitives") == 2 and motion.get("status") == "passed"
+                  and any(c["clip"] == "Smoke_Nod" and c["joints"] == 2
+                          and c["pose_samples"] >= 3 and not c["failed_metrics"]
+                          for c in motion.get("clips", [])))
+    else:
+        raise ValueError(f"Unknown nod smoke stage: {stage}")
+    if not passed:
+        raise RuntimeError(f"Synthetic nod smoke failed at {stage}: {report}")
+
+
+async def self_test(native=False, config=None, head_nod=False):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -184,7 +229,7 @@ async def self_test(native=False, config=None):
                 "native": "not run",
                 "inference": "not run",
             }
-            if native:
+            if native or head_nod:
                 asset = root / "imports" / "fixture.glb"
                 await asyncio.to_thread(
                     subprocess.run,
@@ -196,7 +241,7 @@ async def self_test(native=False, config=None):
                         "--python-exit-code",
                         "1",
                         "--python",
-                        BASE / "tests/make_coherent_fixture.py",
+                        BASE / ("tests/make_nod_fixture.py" if head_nod else "tests/make_coherent_fixture.py"),
                         "--",
                         asset,
                     ],
@@ -211,10 +256,15 @@ async def self_test(native=False, config=None):
                         source_file=asset.name,
                         source="rigged",
                         target="animated",
+                        extras=["split"] if head_nod else [],
                     )
                 )["id"]
                 await call("approve_project", job=job)
-                for data in ({"bone_map": {"map": {"Joint": "pelvis"}}}, {}):
+                steps = head_nod_steps() if head_nod else (
+                    ("animate", {"bone_map": {"map": {"Joint": "pelvis"}}}, "asset"),
+                    ("verify", {}, "verify"),
+                )
+                for expected, data, evidence_key in steps:
                     state = await call("run_next_step", job=job, inputs=data)
                     async with asyncio.timeout(420):
                         while state["status"] == "running":
@@ -226,9 +276,12 @@ async def self_test(native=False, config=None):
                                 errors="replace"
                             )[-6000:]
                         )
-                    await call(
-                        "get_evidence", job=job, key="asset" if data else "verify"
-                    )
+                    attempt = state["last_attempt"]
+                    if attempt["stage"] != expected:
+                        raise RuntimeError(f"Unexpected smoke stage: {attempt['stage']}")
+                    await call("get_evidence", job=job, key=evidence_key)
+                    if head_nod:
+                        check_head_nod_evidence(expected, read(Path(attempt["files"][evidence_key])))
                     await call(
                         "review_step",
                         job=job,
@@ -236,7 +289,11 @@ async def self_test(native=False, config=None):
                         decision="approve",
                         findings="Synthetic protocol fixture only, no visual rating",
                     )
-                await call("export_project", job=job)
+                exported = await call("export_project", job=job)
+                if head_nod:
+                    if not all(Path(exported[key]).is_file() for key in ("asset", "head", "report")):
+                        raise RuntimeError("Missing animated body, separate head or report")
+                    summary["head_nod"] = "passed; locomotion not tested"
                 summary["native"] = (
                     "Blender fixture, retarget, animated GLB and export verification passed"
                 )
@@ -257,7 +314,9 @@ def main():
         sub.add_parser(name)
     for name in ("install-component", "remove-component"):
         sub.add_parser(name).add_argument("value")
-    sub.add_parser("self-test").add_argument("--native", action="store_true")
+    smoke = sub.add_parser("self-test")
+    smoke.add_argument("--native", action="store_true")
+    smoke.add_argument("--head-nod", action="store_true", help="Run the separate synthetic Blender + Godot nod smoke test")
     trellis = sub.add_parser("register-trellis")
     trellis.add_argument("--install", type=Path, default=trellis_folder())
     trellis.add_argument("--resolution", type=int, choices=[512, 1024], default=1024)
@@ -274,7 +333,7 @@ def main():
         build(root).run(transport="stdio")
         return
     if args.action == "self-test":
-        result = asyncio.run(self_test(args.native, tools(root)))
+        result = asyncio.run(self_test(args.native, tools(root), head_nod=args.head_nod))
     elif args.action == "register-trellis":
         result = manage(
             root,

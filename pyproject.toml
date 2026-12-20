@@ -18,5 +18,5 @@ include-package-data = false
 packages = ["stack3d", "stack3d.adapters", "stack3d.platform", "baseline"]
 
 [tool.setuptools.package-data]
-baseline = ["tests/make_coherent_fixture.py", "*.ps1", "*.sh", "*.json", "*.md", "examples/*.json", "runtime/*.py", "runtime/*.sh", "runtime/*.txt", "runtime/godot/*", "partcrafter/*.py", "partcrafter/*.ps1", "partcrafter/*.sh", "partcrafter/*.txt", "partcrafter/*.md"]
+baseline = ["tests/make_coherent_fixture.py", "tests/make_nod_fixture.py", "*.ps1", "*.sh", "*.json", "*.md", "examples/*.json", "runtime/*.py", "runtime/*.sh", "runtime/*.txt", "runtime/godot/*", "partcrafter/*.py", "partcrafter/*.ps1", "partcrafter/*.sh", "partcrafter/*.txt", "partcrafter/*.md"]
 "stack3d.platform" = ["skills/*/SKILL.md", "*.json"]

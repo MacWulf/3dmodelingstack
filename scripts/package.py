@@ -48,6 +48,7 @@ with tempfile.TemporaryDirectory() as tmp:
             "baseline/partcrafter/bootstrap-windows.ps1",
             "baseline/partcrafter/run-windows.ps1",
             "baseline/runtime/godot/project.godot",
+            "baseline/tests/make_nod_fixture.py",
             "stack3d/platform/skills/3d-modeling/SKILL.md",
         ):
             if required not in files.namelist():
