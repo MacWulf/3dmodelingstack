@@ -144,3 +144,44 @@ The walk regression assumes a full mapping of at least 15 joints. Review the act
 - [VAST AI Research UniRig (pinned)](https://github.com/VAST-AI-Research/UniRig/tree/6793c6640ff01c8fb389f3993434124bb43d2933) and [official checkpoint repo](https://huggingface.co/VAST-AI/UniRig): independent skeleton, skin and merge. Repo code and checkpoint terms are distinct.
 - [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0 Walk Loop, fitted in [ActionForge](https://actionforge.app/) for the comparison baseline. Motion JSON includes only sampled rotations and displacement, not the ActionForge rig, source mesh, source code, or service. ActionForge is not needed to rerun the included clip. Our Blender retargeting is not a UniRig feature.
 - No upstream code archives, installers, private experiment logs, machine paths, credentials, or model weights are vendored here. Each dependency keeps its own license. PixelArtistry MIT covers its authored materials, not all node/model dependencies. The exact [FLUX.2 Klein Base 9B model](https://huggingface.co/black-forest-labs/FLUX.2-klein-base-9B) has a **non-commercial** model license; this baseline is not cleared for commercial work.
+
+### Optional joint deformation check
+Run after the mesh has been split and the animation exported (or directly on a
+rigged, animated one-piece GLB). Use a short isolated bend clip with its first
+frame neutral. Copy `examples/joint.template.json` and name the actual mesh,
+bone and clip, and set a reviewed local radius in Blender world units. The
+stage does not infer anatomy, adjust the skeleton, or regenerate materials.
+
+```powershell
+& $runner @runArgs -Stage joint-check -Source "$run\bend.glb" -JointSpec C:\inputs\joint.json -ReviewEvidence "$run\joint-before.json"
+& $runner @runArgs -Stage joint-check -Source "$run\bend.glb" -JointSpec C:\inputs\joint.json -ReviewEvidence "$run\joint-ab.json" -Candidate "$run\bend-psk.glb" -CorrectionOutput "$run\bend-corrected.glb" -Godot C:\tools\Godot_console.exe
+```
+
+By default the stage reports only. A supplied candidate should be a local baked
+pose correction, e.g. [Blender Studio Pose Shape Keys](https://studio.blender.org/tools/addons/pose_shape_keys).
+The stage does not sculpt new corrections. Without `-Candidate`, it can try one
+narrow automatic fix: set the designated existing corrective morph’s animation
+weights to zero, if `attenuate_morph` names it in the reviewed spec and the
+severe-intersection gate already passed. This writes a separate trial first.
+With explicit `-CorrectionOutput`, the stage
+automatically selects the candidate only for sustained, severe intersections:
+at least 20 non-neighbor triangle pairs and at least 5% of local faces involved
+across three consecutive samples, with a clean neutral pose. These initial
+thresholds are conservative heuristics, not anatomical scores. The candidate
+must clear all measured local intersections without materially increasing the
+local edge-strain proxy, changing unchanged areas or creating intersections
+with adjacent faces of the same mesh. Initial support is one reviewed clip and
+one skinned mesh region; topology, UVs, weights, shading and rig must stay
+matched. The existing native Godot check must then preserve the clip and bone
+poses. The source and independently authored candidate remain untouched.
+Missing evidence, isolated or ambiguous issues, or failed verification leave
+the original in place. Visual quality, cross-object collisions and unsampled
+frames still need review; existing Blender Studio/manual workflows remain valid.
+
+Reproduce the native gate (Blender 4.3.2 and Godot 4 headless):
+
+```bash
+blender -b --python-exit-code 2 --python baseline/tests/make_joint_fixture.py -- /tmp/joint-proof
+blender -b --python-exit-code 2 --python baseline/runtime/joint-check.py -- /tmp/joint-proof/bad.glb /tmp/joint-proof/spec.json /tmp/joint-proof/report.json --auto-candidate /tmp/joint-proof/trial.glb
+python baseline/runtime/promote-joint.py /tmp/joint-proof/bad.glb /tmp/joint-proof/trial.glb /tmp/joint-proof/report.json /tmp/joint-proof/promoted.glb --godot godot
+```
