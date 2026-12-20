@@ -1,0 +1,6 @@
+; Headless validation only.
+config_version=5
+[application]
+config/name="Character export verification"
+[rendering]
+renderer/rendering_method="gl_compatibility"

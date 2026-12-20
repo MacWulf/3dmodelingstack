@@ -19,7 +19,16 @@ scale=max(coords)-min(coords)
 qT=target.matrix_world.to_quaternion()
 sc.render.fps=clip['fps']
 tad=target.animation_data_create()
-tad.action=bpy.data.actions.new('Quaternius_Walk_In_Place')
+# The deliverable is this one requested motion. Imported clips must not silently win
+# channel conflicts on export. Do this only in the newly loaded isolated test scene.
+tad.action=None
+for old_track in list(tad.nla_tracks):
+    tad.nla_tracks.remove(old_track)
+for action in list(bpy.data.actions):
+    bpy.data.actions.remove(action, do_unlink=True)
+clip_name='Quaternius_Walk_In_Place'
+walk=bpy.data.actions.new(clip_name)
+tad.action=walk
 bones=sorted((target.pose.bones[n] for n in mapping),key=lambda b:len(b.parent_recursive))
 previous = {}
 for entry in clip['frames']:
@@ -55,4 +64,11 @@ bpy.ops.object.select_all(action='DESELECT')
 for ob in mesh+[target]:ob.select_set(True)
 bpy.context.view_layer.objects.active=target
 bpy.ops.wm.save_as_mainfile(filepath=str(out.with_suffix('.blend')))
-bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',use_selection=True,export_animations=True,export_animation_mode='ACTIVE_ACTIONS')
+# Save the requested editable action active above; put the export on one named
+# track explicitly, avoiding exporter merging of any prior actions.
+tad.action=None
+track=tad.nla_tracks.new()
+track.name=clip_name
+track.strips.new(clip_name,sc.frame_start,walk)
+bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',use_selection=True,
+    export_animations=True,export_animation_mode='NLA_TRACKS',export_force_sampling=True)

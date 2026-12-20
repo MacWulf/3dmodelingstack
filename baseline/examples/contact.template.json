@@ -1,0 +1,13 @@
+{
+  "clip": "ReplaceWithImportedActiveClip",
+  "space": "actual_world_travel",
+  "floor_z": 0.0,
+  "sample_fps": 30,
+  "limits": {"slide_speed": 0.02, "hover": 0.005, "penetration": 0.005},
+  "windows": [{
+    "contact": "replace_with_reviewed_contact_point",
+    "bone": "replace_with_imported_joint",
+    "offset": [0.0, 0.0, 0.0],
+    "seconds": [0.0, 0.25]
+  }]
+}

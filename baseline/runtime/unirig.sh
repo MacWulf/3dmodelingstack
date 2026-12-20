@@ -16,6 +16,10 @@ safe="$(realpath "$(dirname "$0")/safe-run.py")"
 edit="$dest/01-predicted-skeleton.fbx"
 [[ $# -lt 4 ]] || edit="$(realpath "$4")"
 [[ ! -d "$root/osdeps/usr/lib/x86_64-linux-gnu" ]] || export LD_LIBRARY_PATH="$root/osdeps/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+if [[ -n "${UNIRIG_SYSTEM_LIB_DIR:-}" ]]; then
+ [[ -d "$UNIRIG_SYSTEM_LIB_DIR" ]] || { echo "UniRig library directory does not exist" >&2; exit 2; }
+ export LD_LIBRARY_PATH="$UNIRIG_SYSTEM_LIB_DIR:${LD_LIBRARY_PATH:-}"
+fi
 cd "$root/code"
 export PATH="$root/.venv/bin:$PATH"
 mkdir -p "$dest/npz"
@@ -38,6 +42,10 @@ if [[ "${UNIRIG_PAUSE_FOR_SKELETON_REVIEW:-0}" == 1 ]]; then
  exit 0
 fi
 test -s "$edit"
+if ! python -c 'import open3d'; then
+ echo "UniRig merge needs Open3D system libraries. Install the Ubuntu prerequisites in baseline/README.md or set UNIRIG_SYSTEM_LIB_DIR to a reviewed local library directory." >&2
+ exit 2
+fi
 skin_input="$stage/skeleton.fbx"
 cp -- "$edit" "$skin_input"
 extract "$skin_input"

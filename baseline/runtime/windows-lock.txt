@@ -85,6 +85,7 @@ torchsde==0.2.6
 tqdm==4.70.2
 trampoline==0.1.2
 transformers==5.27.1
+trimesh==5.2.5
 triton-windows==3.4.0.post21
 truststore==0.10.5
 typer==0.29.5

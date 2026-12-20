@@ -6,7 +6,7 @@ The frozen baseline is **PixelArtistry Split Character 07b + 08 → Blender asse
 
 ## Workflow decisions (2026-12-20)
 
-These decisions specify the quality workflow, not additional implemented runtime features. The pinned Windows/WSL setup below is unchanged. Choose checks by asset and motion requirements, not by character name; do not commit generated characters, references, or renders.
+These decisions specify the quality workflow. The unified entry point wires the pinned generator, rig and animation stages, coherent seam separation, and export quality checks. Optional routes and remaining manual reviews are listed below. The pinned Windows/WSL setup below is unchanged. Choose checks by asset and motion requirements, not by character name; do not commit generated characters, references, or renders.
 
 | Decision | Workflow rule |
 | --- | --- |
@@ -19,6 +19,39 @@ These decisions specify the quality workflow, not additional implemented runtime
 | CPU drafts | Offer an explicitly selected CPU draft path. Choose a model that fits available resources and draft requirements. Do not silently substitute a draft for final TRELLIS.2 output. |
 | Surface-detail transfer | Keep UltraTex. If a suitable dense source exists, optionally bake its fine relief into the lighter mesh's normal map. Retain the bake only if matched lighting and multiple views show improvement. This does not fix bad geometry, silhouettes or base color. |
 | Mesh reduction (decision deferred) | Do not adopt QSlim or meshoptimizer as a baseline change yet. Compare at the same triangle count on diverse assets, assessing silhouette, important details and new self-intersections, as well as deformed poses where applicable. |
+
+## Unified entry point
+
+Use [run-character.ps1](run-character.ps1) to run the pinned baseline and export checks from one entry point. Install the Windows and WSL runtimes below first. Store inputs, checkpoints and outputs in a per-character run folder outside Git.
+
+~~~powershell
+$runner = '.\baseline\run-character.ps1'
+$runArgs = @{ Install = $install; RunDirectory = $run; Blender = $blender; Label = 'my-character' }
+& $runner @runArgs -Stage generate -Image C:\inputs\front.png -SplitSpec C:\inputs\split.json
+# After inspecting the split output, explicitly continue.
+& $runner @runArgs -Stage generate -Image C:\inputs\front.png -SplitSpec C:\inputs\split.json -ApprovedSplit
+~~~
+
+The coherent default generates the whole character and keeps silhouette and fit together; a head asset is split from the same weighted surface after rigging. For independently reconstructed parts, opt into **-Assembly separate** for generation and assembly and pass the reviewed **-FitSpec**. Use a fresh run when changing reference, split prompt, assembly mode or reconstruction settings: successful artifacts are not overwritten on resume.
+
+~~~powershell
+$source = "$run\my-character-08\output\3d\my-character_body_final_00001.glb"
+& $runner @runArgs -Stage rig -Source $source -UniRigHome '/home/me/unirig-baseline' -ReviewSkeleton
+# Inspect skeleton, optionally supply -EditedSkeleton, then resume:
+& $runner @runArgs -Stage rig -Source $source -UniRigHome '/home/me/unirig-baseline'
+$motion = '.\baseline\examples\quaternius-walk-in-place.json'
+& $runner @runArgs -Stage animate -Source "$run\unirig\03-unirig-native.glb" -Motion $motion -BoneMap C:\inputs\bone-map.json -Candidate "$run\animated.glb"
+# Plane is measured on this asset in Blender world coordinates; the normal points towards the head.
+& $runner @runArgs -Stage coherent-split -Source "$run\animated.glb" -PlaneSpec C:\inputs\neck-plane.json
+& $runner @runArgs -Stage verify -Candidate "$run\coherent\character.glb" -PreserveFrom "$run\animated.glb" -Godot C:\tools\Godot_console.exe
+~~~
+
+The neck-plane JSON contains **point** and **normal** arrays of three numbers, plus optional **tolerance** in mesh units. Copy [the template](examples/plane.template.json) and replace the point and normal after inspecting the character. The coherent step requires one source mesh, rejects unsupported shape keys, preserves seam IDs and weights, and writes **character.glb**, a separate skinned **head.glb**, and **seam.json**. Its gap test distinguishes rest-only from sampled motion. Still check color, shading and silhouette at the seam in the target engine before approval. The stage gate does not auto-approve anatomy or appearance.
+
+- **SkinTokens:** an explicit same-skeleton A/B branch, not the default. Run **-Stage skin-alternative -Source <rigged-glb> -Candidate <new-glb> -SkinTokensHome <absolute WSL install>**. Supply a separately installed and reviewed upstream SkinTokens demo with its local weights and Python environment. Integration target: [SkinTokens source revision](https://github.com/VAST-AI-Research/SkinTokens/tree/273b691d35989d71cd17ff2895fdc735097b92d1). The wrapper runs offline and does not install it or replace approved skin weights. Apply the same clip and review deformations on both.
+- **CPU sketch:** run **-Stage cpu-draft -Image <foreground-image> -DraftPython <TripoSR-compatible-python.exe> -DraftRepo <upstream-checkout> -DraftWeights <local-weights>**. This wraps the existing local adapter, tags output by filename as a draft and never runs as an automatic fallback for final assets.
+- **Rigid multipart objects:** use the explicitly selected [PartCrafter route](partcrafter/README.md), not the deforming-character pipeline. Carry each independently editable part through asset handoff.
+- For optional dense-to-light relief transfer, use **-Stage normal-detail -Source <UV-mapped-low-glb> -DenseSource <aligned-high-glb> -Candidate <new-glb> -RayDistance <measured-distance>**. It CPU-bakes a tangent-space map onto an unrigged, single-material target and exports explicit tangents. Keep it as a separate candidate and inspect it under matched lighting; do not overwrite UltraTex output or silently change the simplifier. Contact fixes remain opt-in. The **contacts** stage can sample a reviewed active clip with real world travel and explicitly annotated bone-local contact offsets and windows (see [template](examples/contact.template.json)). It does not infer plants or run a correction. For plausibility, supply measured values and evidence; unknown references are not passes.
 
 ## 1. Prepare an empty Windows machine
 
@@ -35,7 +68,7 @@ $blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 .\baseline\run-windows.ps1 -Install $install -RunDirectory $preflight -Blender $blender -Stage preflight
 ```
 
-Sources, node versions, and 15 model digests are recorded in [sources.json](sources.json), [models.json](models.json) and [windows-lock.txt](runtime/windows-lock.txt). Runtime dependencies are fetched with pinned revisions and official wheels/model publishers; no paid services or API keys. For ModelScope use the listed asset paths if the direct endpoint is unavailable, rename to the manifest names, and run `python baseline/runtime/models.py C:/char-stack/ComfyUI/models` before proceeding. Never suppress a checksum mismatch. Bootstrap assumes upstream Git/registries remain reachable. If Git fetch fails on an upstream, recover that same commit, not a moving branch. For WTiVo on RTX 20/30/40 the script extracts the pinned multi-GPU archive. The default RTX 50 package is upstream's alternative, not tested here.
+Sources, node versions, and 15 model digests are recorded in [sources.json](sources.json), [models.json](models.json) and [windows-lock.txt](runtime/windows-lock.txt). Runtime dependencies are fetched with pinned revisions and official wheels/model publishers; no paid services or API keys. For ModelScope use the listed asset paths if the direct endpoint is unavailable, rename to the manifest names, and run `python baseline/runtime/models.py C:/char-stack/ComfyUI/models` before proceeding. Never suppress a checksum mismatch. Bootstrap installs the pinned WTiVo subprocess dependency; if upgrading an earlier baseline install, rerun bootstrap or reinstall the current Windows lock in that baseline venv before generation. Bootstrap assumes upstream Git/registries remain reachable. If Git fetch fails on an upstream, recover that same commit, not a moving branch. For WTiVo on RTX 20/30/40 the script extracts the pinned multi-GPU archive. The default RTX 50 package is upstream's alternative, not tested here.
 
 ## 2. Prepare UniRig separately in WSL
 
@@ -48,7 +81,7 @@ cd /mnt/c/PATH/TO/3dmodelingstack
 bash baseline/bootstrap-unirig.sh "$HOME/unirig-baseline"
 ```
 
-This uses a separate Python 3.11.18 env, CUDA Torch **2.7.1**, bpy **4.2.23**, pinned dependencies and two UniRig checkpoints verified against their recorded SHA-256 digests. It never uses the Windows Comfy env. Checkpoint loading uses weights-only and allows only the `Box` class needed by the original checkpoint, not arbitrary checkpoint code. The OPT configuration cache is architecture-only, not an extra model invocation.
+Skin/merge preflight imports Open3D and exits early if Ubuntu system libraries are missing. If using a reviewed private Linux library directory, pass **-UniRigLibraryDir <path>** (or set **UNIRIG_SYSTEM_LIB_DIR** when invoking the Bash runner directly). This uses a separate Python 3.11.18 env, CUDA Torch **2.7.1**, bpy **4.2.23**, pinned dependencies and two UniRig checkpoints verified against their recorded SHA-256 digests. It never uses the Windows Comfy env. Checkpoint loading uses weights-only and allows only the `Box` class needed by the original checkpoint, not arbitrary checkpoint code. The OPT configuration cache is architecture-only, not an extra model invocation.
 
 ## 3. Generate a character from your own reference
 
@@ -88,9 +121,20 @@ Map the exact joints on this rig to the clip's anatomical joint names. [The bone
 
 ```powershell
 & $blender --background --threads 4 --python-exit-code 2 --python .\baseline\runtime\retarget.py -- "$run\rig\03-unirig-native.glb" .\baseline\examples\quaternius-walk-in-place.json C:\inputs\bone-map.json "$run\animated.glb"
-& "$install\venv\Scripts\python.exe" .\baseline\runtime\verify-glb.py "$run\animated.glb" --animated
+& "$install\venv\Scripts\python.exe" .\baseline\runtime\verify-glb.py "$run\animated.glb" --animated --new-clip
 & $blender --background "$run\animated.blend" --python-exit-code 2 --python .\baseline\tests\check_walk.py
 ```
+
+For a roundtrip that must preserve approved animation, keep the approved pre-export GLB and verify the candidate in Godot 4:
+
+```powershell
+& "$install\venv\Scripts\python.exe" .\baseline\runtime\verify-glb.py "$run\animated-candidate.glb" --animated --preserve-from "$run\animated-approved.glb" --godot "C:\tools\Godot.exe" --report "$run\export-quality.json"
+if ($LASTEXITCODE) { throw "Animation-preservation check failed. Keep the approved GLB." }
+```
+
+The check requires matching clip names, one matching named skeleton and bind pose, and native playback within position, rotation, scale and duration tolerances. It samples joint poses, not mesh appearance, physics, or animation of non-joint scene nodes. It is not a cross-rig or retargeting quality metric. Only use `--new-clip` when no approved clip exists yet. The normal-map advisory flags missing explicit tangents, without blocking; a clean structural result still needs a fixed-light visual check.
+
+Supply `--review-evidence <file.json>` for non-blocking checks of externally measured data. `plausibility` takes a `source` and `observations` with `name`, `units`, `actual` and `range: [minimum, maximum]`. `contacts` takes `surface: "flat"`, `limits` (`slide_speed`, `hover`, `penetration`), and `windows` with `contact`, `floor_y`, and time-ordered `samples: [[seconds, x, y, z], ...]` in a common Y-up world frame. This computes contact errors from annotated samples; it does not infer plants, collect world poses, select biological references, or alter the motion. Missing inputs remain `not_assessed`.
 
 The walk regression assumes a full mapping of at least 15 joints. Review the actual movement from front and side after reimport; a file with valid skin, animation and embedded material maps can still have visible stretch or gaps. Keep logs, exact node versions and parameters with the run outside version control. The baseline was exercised on two distinct shapes through assembly and one shape through native rigging and animation export. The animated GLB had 13,490 triangles, two textured and skinned primitives and one animation. Those are verification results, not required counts or quality promises for every character.
 ## Provenance and redistribution
