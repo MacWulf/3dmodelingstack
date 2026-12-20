@@ -4,7 +4,7 @@ param(
  [Parameter(Mandatory)][string]$RunDirectory,
  [Parameter(Mandatory)][string]$Blender,
  [Parameter(Mandatory)][string]$Label,
- [ValidateSet('generate','assemble','rig','skin-alternative','cpu-draft','normal-detail','contacts','animate','coherent-split','joint-check','verify')][string]$Stage='generate',
+ [ValidateSet('generate','assemble','rig','skin-alternative','cpu-draft','normal-detail','contacts','animate','coherent-split','joint-check','secondary-physics','verify')][string]$Stage='generate',
  [ValidateSet('coherent','separate')][string]$Assembly='coherent',
  [ValidateSet('author','body-1536-6m','body-1024-6m')][string]$Profile='body-1024-6m',
  [string]$Image, [string]$SplitSpec, [string]$FitSpec,
@@ -13,7 +13,8 @@ param(
  [string]$Source, [string]$Motion, [string]$BoneMap, [string]$PlaneSpec,
  [string]$WslDistro="Ubuntu-24.04", [string]$UniRigHome, [string]$UniRigLibraryDir, [string]$EditedSkeleton, [switch]$ReviewSkeleton, [string]$OutputDirectory,
  [string]$SkinTokensHome, [string]$DraftPython, [string]$DraftRepo, [string]$DraftWeights, [string]$DenseSource, [double]$RayDistance, [string]$ContactSpec,
- [string]$JointSpec, [string]$CorrectionOutput
+ [string]$JointSpec, [string]$CorrectionOutput,
+ [string]$PhysicsProject, [string]$PhysicsScene, [ValidateSet(60,120)][int]$PhysicsHz=60
 )
 $ErrorActionPreference='Stop'
 $runner=Join-Path $PSScriptRoot 'run-windows.ps1'
@@ -133,6 +134,17 @@ if($Stage -eq 'generate'){
   & $py (Join-Path $PSScriptRoot 'runtime\promote-joint.py') $Source $Candidate $ReviewEvidence $CorrectionOutput --godot $Godot
   if($LASTEXITCODE){throw "Joint candidate verification failed: $LASTEXITCODE"}
  }
+} elseif($Stage -eq 'secondary-physics'){
+ if(!$PhysicsProject -or !$PhysicsScene -or !$ReviewEvidence){throw 'Secondary physics requires -PhysicsProject, -PhysicsScene and a new -ReviewEvidence.'}
+ if(!(Test-Path -LiteralPath (Join-Path $PhysicsProject 'project.godot') -PathType Leaf)){throw 'PhysicsProject must contain project.godot.'}
+ if(Test-Path -LiteralPath $ReviewEvidence){throw 'Existing physics evidence retained; choose a new report path.'}
+ $projectPath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PhysicsProject)
+ $evidencePath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReviewEvidence)
+ $physicsRate=[string]$PhysicsHz
+ $checkScript=Join-Path $PSScriptRoot 'runtime/godot/check_secondary_motion.gd'
+ & $Godot --headless --fixed-fps $physicsRate --path $projectPath --script $checkScript -- $PhysicsScene $evidencePath $physicsRate
+ if($LASTEXITCODE -or !(Test-Path -LiteralPath $evidencePath -PathType Leaf)){throw "Secondary physics check failed: $LASTEXITCODE"}
+ Write-Output 'REVIEW ONLY: inspect synchronized off/on playback; the GLB and main pipeline are unchanged.'
 } elseif($Stage -eq 'animate'){
  if(!$Source -or !$Motion -or !$BoneMap -or !$Candidate){throw 'Animate requires -Source, -Motion, -BoneMap and -Candidate.'}
  if(Test-Path -LiteralPath $Candidate){throw 'Animation candidate already exists. Choose a new path.'}
