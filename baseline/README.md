@@ -178,6 +178,20 @@ Missing evidence, isolated or ambiguous issues, or failed verification leave
 the original in place. Visual quality, cross-object collisions and unsampled
 frames still need review; existing Blender Studio/manual workflows remain valid.
 
+### Which tool to use for a joint correction
+
+| What you see | Start with | What to keep |
+| --- | --- | --- |
+| The bend pivots in the wrong place, or you need better controls to inspect it | In Blender, check the existing bone head and axis first. Use [CloudRig](https://studio.blender.org/tools/addons/cloudrig/introduction) when an artist needs a control rig for a supported template. | Fix the joint before shaping the mesh. Keep the existing UniRig/SkinTokens path by default; CloudRig is optional, not an automatic re-rig. |
+| The bend pulls unrelated faces, or there are stray weight islands | Blender Weight Paint + [Easy Weight](https://studio.blender.org/tools/addons/easy_weight). Use its island audit, then inspect the local weight transition. | Refine the smallest affected region and retest before sculpting. |
+| A correctly weighted organic joint loses volume at a specific angle | [Pose Shape Keys](https://studio.blender.org/tools/addons/pose_shape_keys) for a localized posed correction. Blender [Preserve Volume](https://docs.blender.org/manual/en/latest/modeling/modifiers/deform/armature.html) can provide an initial shape, not a mandatory global setting. | Bake the accepted local shape and its animation; don't depend on a Blender-only driver in the game. |
+| Cloth pinches or passes through itself while bending | Blender [Cloth with self-collision](https://docs.blender.org/manual/en/latest/physics/cloth/settings/collisions.html) can provide a candidate fold. Compare it to the original and retain only the useful portion as a Pose Shape Keys correction. | Export the baked correction, not the live simulation. A visible fold alone is not a defect if it fits the material. |
+| A rigid part should not deform at the hinge | Use separate rigid pieces with bone parenting or rigid weights; keep the flex or joint gap where the design expects it. | Do not use an organic-volume preset across the rigid parts. |
+| The candidate looks better in Blender | Use the `joint-check` report, a synchronized side-view comparison of the same motion (including intermediate poses), and [Godot native GLB reimport](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/available_formats.html). | Visually inspect the imported bend; the automated checks do not prove that the result looks natural. |
+
+Authoring reference: [Blender Studio rigging pipeline](https://studio.blender.org/tools/pipeline-overview/rigging).
+The authoring add-ons are optional and are not installed by the automated gate.
+
 Reproduce the native gate (Blender 4.3.2 and Godot 4 headless):
 
 ```bash
