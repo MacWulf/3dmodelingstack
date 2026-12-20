@@ -2,6 +2,12 @@
 
 [Back to the project overview](../README.md). Start with the [installation guide](installation.md) for a new setup.
 
+## Developer packaging
+
+The installer creates a versioned runtime with bundled skills, a standalone stdio MCP server and a machine-local plugin ZIP. Normal operation does not require the repository checkout. GPU models are set up separately.
+
+To build a portable installer ZIP and checksum, install Python 3.11+ and the Python `build` package, then run `python scripts/package.py` from the checkout. The installer commands also work from an extracted source archive. The packaged launcher can run from a dedicated user-writable installation directory.
+
 ## Independent parts
 
 Give a local agent the image and a request like “Keep the same camera. Rebuild my character with the glasses separate, preserve both sleeves and replace the hands inside the cuffs. Check the fit and the walk.” The agent can read [the packaged procedure](../stack3d/platform/skills/part-assembly/SKILL.md) with get_guidance("part-assembly"). The method follows [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and extends its crop and reconstruction workflow with separate hand and glasses recipes, measured placement and selective retries.
