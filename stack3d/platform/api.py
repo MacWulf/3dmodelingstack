@@ -119,7 +119,7 @@ def register(mcp, root):
 
     @mcp.tool()
     def run_next_step(job: str, inputs: dict | None = None) -> dict:
-        """Start one worker. Supply named JSON objects from get_status. Optional edited FBX, ready part and dense GLB are imports filenames. Use variation 1-9999 for a fresh PixelArtistry candidate."""
+        """Start one worker. Supply named JSON objects from get_status. Optional edited FBX, ready part and dense GLB are imports filenames. High-confidence bundled anatomy suggestions can supply the default walk bone_map and split plane. Manual input overrides the suggestion; custom clips need a bone_map. Use variation 1-9999 for a fresh PixelArtistry candidate."""
         return flow.start(root, job, inputs)
 
     @mcp.tool()

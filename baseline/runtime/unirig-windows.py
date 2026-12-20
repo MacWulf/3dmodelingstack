@@ -56,6 +56,11 @@ def configure():
                       TORCH_FORCE_WEIGHTS_ONLY_LOAD="1", OMP_NUM_THREADS="4",
                       OPENBLAS_NUM_THREADS="4", NUMEXPR_MAX_THREADS="4")
     os.environ.pop("PYOPENGL_PLATFORM", None)
+    # Cold installs put the pinned OPT config beside this runtime. Older
+    # already-provisioned 0.6.1 installs may still use the user's HF cache.
+    cache = Path.cwd().parent / "hf-cache"
+    if cache.is_dir():
+        os.environ["HF_HOME"] = str(cache)
     packages = Path(sys.prefix) / "Lib/site-packages"
     dirs = [packages / "torch/lib"]
     for folder in (packages / "nvidia").glob("*"):

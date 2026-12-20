@@ -469,6 +469,26 @@ def execute(root, path, s):
         files["blend"] = files["asset"].with_suffix(".blend")
     if stage == "split":
         files["before_split"] = Path(current_asset(s))
+    if stage in ("rig", "animate") and "asset" in files and shutil.which(cfg["blender"]):
+        future = s["plan"][s["index"] + 1:]
+        if any(step["stage"] in ("animate", "split") for step in future):
+            advice = path / "anatomy.json"
+            try:
+                run([
+                    cfg["blender"], "-b", "--factory-startup", "--disable-autoexec",
+                    "--python-exit-code", "1", "--python",
+                    BASE / "runtime/anatomy_suggestions.py", "--", files["asset"], advice,
+                ])
+                report = read(advice)
+                if report.get("schema_version") != 1 or not {"bone_map", "plane"} <= report.keys():
+                    raise ValueError("Unrecognized anatomy report")
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                # The rig or animation itself remains usable with explicit inputs.
+                atomic(advice, {"schema_version": 1, **{
+                    key: {"status": "review", "reason": str(exc)[:240], "value": None}
+                    for key in ("bone_map", "plane")
+                }})
+            files["anatomy"] = advice
     subject = files.get("piece", files.get("asset"))
     if (
         subject is not None

@@ -46,6 +46,8 @@ for o in scene.objects:
     a, b, rest = a[keep], b[keep], rest[keep]
     peaks = np.zeros(len(a))
     first = None
+    max_motion = 0.0
+    height = max(float(np.ptp(p[:, 2])), 1e-8)
     for t in times:
         scene.frame_set(int(t), subframe=float(t % 1))
         v = world(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
@@ -53,12 +55,14 @@ for o in scene.objects:
             raise ValueError("Invalid evaluated geometry")
         if first is None:
             first = v
+        max_motion = max(max_motion, float(np.linalg.norm(v - first, axis=1).max()))
         peaks = np.maximum(peaks, np.linalg.norm(v[a] - v[b], axis=1) / rest)
     stretched = int((peaks > 2).sum())
     report["meshes"][o.name] = {
         "unweighted": missing,
         "edges_above_2x": stretched,
         "max_stretch": float(peaks.max(initial=0)),
+        "peak_motion_by_height": max_motion / height,
         "endpoint_distance": float(np.linalg.norm(v - first, axis=1).max()),
     }
     if missing or stretched:

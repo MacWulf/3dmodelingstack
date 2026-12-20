@@ -25,7 +25,7 @@ if (!(Test-Path -LiteralPath (Join-Path $repo '.git'))) {
     Invoke-Checked git @('-C',$repo,'init')
     Invoke-Checked git @('-C',$repo,'remote','add','origin','https://github.com/VAST-AI-Research/UniRig.git')
 }
-$head = & git -C $repo rev-parse --verify HEAD 2>$null
+$head = & git -C $repo rev-parse --verify --quiet HEAD
 if ($LASTEXITCODE -ne 0) {
     Invoke-Checked git @('-C',$repo,'fetch','--depth','1','origin',$pin)
     Invoke-Checked git @('-C',$repo,'checkout','--detach','FETCH_HEAD')
@@ -43,7 +43,11 @@ Push-Location -LiteralPath $repo
 try {
     Invoke-Checked $py @($runner,'preflight')
     Invoke-Checked $py @($runner,'models',$repo)
-    Invoke-Checked $py @('-c','from transformers import AutoConfig; AutoConfig.from_pretrained(''facebook/opt-350m'',revision=''08ab08cc4b72ff5593870b5d527cf4230323703c'')')
+    $savedHub = [Environment]::GetEnvironmentVariable('HF_HOME')
+    try {
+        $env:HF_HOME = Join-Path $rootPath 'hf-cache'
+        Invoke-Checked $py @('-c','from transformers import AutoConfig; AutoConfig.from_pretrained(''facebook/opt-350m'',revision=''08ab08cc4b72ff5593870b5d527cf4230323703c'')')
+    } finally { [Environment]::SetEnvironmentVariable('HF_HOME',$savedHub) }
 } finally { Pop-Location }
 [IO.File]::WriteAllText($stamp,$pin)
 Write-Output 'Native Windows UniRig is ready for skeleton and skin tests.'

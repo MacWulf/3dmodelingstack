@@ -1,5 +1,6 @@
 """Persistent, review-gated projects. All mutation happens under a per-project OS lock."""
 
+import math
 import os
 import shutil
 import subprocess
@@ -87,6 +88,7 @@ TEMPLATES = {
 ROUTES = {"image": 0, "mesh": 1, "rigged": 2, "animated": 3}
 TARGETS = {"mesh": 1, "rigged": 2, "animated": 3}
 EXTRAS = {"cloth", "finish", "detail", "split", "contacts", "joint", "physics"}
+AUTO_INPUT = {("animate", "retarget"): "bone_map", ("split", "coherent"): "plane"}
 
 
 def plan(
@@ -228,6 +230,9 @@ def plan(
             and name == "retarget"
         ):
             required = []
+        automatic_key = AUTO_INPUT.get((stage, name))
+        if automatic_key and automatic_key in required:
+            options["automatic_inputs"] = [automatic_key]
         steps.append(
             {
                 "stage": stage,
@@ -324,6 +329,68 @@ def current_asset(s):
     return latest(s, "asset") or (s["file"] if s["source"] != "image" else None)
 
 
+def anatomy_input(s, step):
+    """Use only hash-checked advice generated for the latest approved asset."""
+    key = AUTO_INPUT.get((step["stage"], step["component"]))
+    if not key or key not in step["required"]:
+        return None, None
+    if any(a.get("index") == s["index"] and key in a.get("automatic_inputs_used", [])
+           and a.get("decision") in {"failed", "revise"} for a in s["history"]):
+        return key, {"status": "review", "reason": "A prior automatic attempt failed or was rejected; supply a reviewed input."}
+    asset = current_asset(s)
+    for a in reversed(s["history"]):
+        if a["decision"] != "approve" or a["files"].get("asset") != asset:
+            continue
+        path = a["files"].get("anatomy")
+        if not path:
+            break
+        check_files(a)
+        report = read(Path(path))
+        row = report.get(key, {}) if report.get("schema_version") == 1 else {}
+        if not isinstance(row, dict):
+            row = {}
+        value = row.get("value")
+        confidence = row.get("confidence")
+        if (row.get("status") == "candidate" and type(confidence) in (float, int)
+                and 0.8 <= confidence <= 1 and isinstance(value, dict)):
+            if key == "bone_map":
+                mapping = value.get("map")
+                valid = (isinstance(mapping, dict) and len(mapping) >= 15
+                         and all(isinstance(v, str) and v for v in mapping.values())
+                         and len(set(mapping.values())) == len(mapping)
+                         and "pelvis" in mapping.values())
+            else:
+                def vector(v):
+                    return isinstance(v, list) and len(v) == 3 and all(
+                        type(x) in (int, float) and math.isfinite(x) for x in v
+                    )
+                normal = value.get("normal")
+                tol = value.get("tolerance")
+                valid = (vector(value.get("point")) and vector(normal) and any(normal)
+                         and type(tol) in (int, float) and math.isfinite(tol) and 0 < tol <= 0.002)
+            if valid:
+                return key, row
+        return key, {"status": "review", "reason": row.get("reason") or "No validated automatic candidate."}
+    return key, {"status": "review", "reason": "No anatomical analysis for the approved source; supply a reviewed input."}
+
+
+def automatic_review_block(attempt):
+    if (attempt.get("stage") != "animate"
+            or "bone_map" not in attempt.get("automatic_inputs_used", [])):
+        return None
+    path = attempt["files"].get("deformation")
+    if not path:
+        return "Automatic retargeting has no pose measurements."
+    report = read(Path(path))
+    meshes = list(report.get("meshes", {}).values())
+    if not meshes or not any(m.get("peak_motion_by_height", 0) >= 0.01 for m in meshes):
+        return "Automatic retargeting did not produce enough measured motion."
+    if report.get("warnings") or any(
+            m.get("unweighted") or m.get("edges_above_2x") for m in meshes):
+        return "Automatic retargeting visibly risks deformation. Revise with a reviewed bone_map or stop."
+    return None
+
+
 def prompts(part):
     details = {
         "glasses": (
@@ -391,7 +458,17 @@ def status(root, job):
         attempts=len(s["history"]),
         remaining=len(s["plan"]) - s["index"],
     )
+    if s["status"] == "review" and last and last.get("automatic_inputs_used"):
+        check_files(last)
+        block = automatic_review_block(last)
+        if block:
+            result["approval_blocked"] = block
+            result["next_action"] = "Review the evidence, then revise with a manual input or stop"
     if current:
+        if s["status"] in {"ready", "revise", "failed"}:
+            key, proposal = anatomy_input(s, current)
+            if key:
+                result["input_suggestions"] = {key: proposal}
         result["templates"] = {
             k: read(BASE / "examples" / (TEMPLATES[k] + ".template.json"))
             for k in current["required"]
@@ -550,6 +627,9 @@ def review(
                     findings = winner["findings"]
         if decision == "approve":
             check_files(a)
+            block = automatic_review_block(a)
+            if block:
+                raise ValueError(block)
             if a["stage"] == "part" and "resume_assembly" in s:
                 s["index"] = s.pop("resume_assembly")
             else:
@@ -576,7 +656,7 @@ def fail(s, error):
 
 def start(root, job, inputs=None, repair=None, *, sync=False):
     work = folder(root, job)
-    inputs = inputs or {}
+    inputs = dict(inputs or {})
     with lock(work):
         s = load(root, job)
         if s["status"] not in ("ready", "revise", "failed"):
@@ -602,8 +682,15 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
             and not inputs.get("bone_map")
         ):
             raise ValueError("Supply the custom clip bone_map")
+        automatic = []
+        if repair is None:
+            auto_key, proposal = anatomy_input(s, step)
+            if auto_key and auto_key not in inputs and proposal["status"] == "candidate":
+                inputs[auto_key] = proposal["value"]
+                automatic.append(auto_key)
         if set(step["required"]) - inputs.keys():
-            raise ValueError("Supply inputs: " + str(step["required"]))
+            extra = " " + proposal["reason"] if repair is None and proposal else ""
+            raise ValueError("Supply inputs: " + str(step["required"]) + "." + extra)
         if s["stack"] != VERSION or s["settings"] != fingerprint(tools(root)):
             raise ValueError(
                 "Runtime changed. Restore the pinned version/settings or start a new project"
@@ -642,6 +729,8 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
                 if p["decision"] == "approve" and p["index"] < s["index"]
             ],
         }
+        if automatic:
+            a["automatic_inputs_used"] = automatic
         atomic(path / "inputs.json", {"inputs": inputs, "repair": repair})
         s["history"].append(a)
         s["status"] = "running"
