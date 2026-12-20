@@ -11,7 +11,7 @@ param(
  [string]$Candidate, [string]$PreserveFrom, [string]$Godot='godot',
  [string]$ReviewEvidence, [switch]$NewClip, [switch]$ApprovedSplit,
  [string]$Source, [string]$Motion, [string]$BoneMap, [string]$PlaneSpec,
- [string]$WslDistro="Ubuntu-24.04", [string]$UniRigHome, [string]$EditedSkeleton, [switch]$ReviewSkeleton, [string]$OutputDirectory,
+ [string]$WslDistro="Ubuntu-24.04", [string]$UniRigHome, [string]$UniRigLibraryDir, [string]$EditedSkeleton, [switch]$ReviewSkeleton, [string]$OutputDirectory,
  [string]$SkinTokensHome, [string]$DraftPython, [string]$DraftRepo, [string]$DraftWeights, [string]$DenseSource, [double]$RayDistance, [string]$ContactSpec
 )
 $ErrorActionPreference='Stop'
@@ -85,6 +85,7 @@ if($Stage -eq 'generate'){
  $outputPath=To-Wsl (Join-Path $RunDirectory 'unirig')
  $wslArgs=@('-d',$WslDistro,'--','env')
  if($ReviewSkeleton){$wslArgs+=@('UNIRIG_PAUSE_FOR_SKELETON_REVIEW=1')}
+ if($UniRigLibraryDir){$wslArgs+=@("UNIRIG_SYSTEM_LIB_DIR=$UniRigLibraryDir")}
  $wslArgs+=@('bash',$wslScript,$UniRigHome,$sourcePath,$outputPath)
  if($EditedSkeleton){$wslArgs+=@(To-Wsl $EditedSkeleton)}
  & wsl.exe @wslArgs

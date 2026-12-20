@@ -81,7 +81,7 @@ cd /mnt/c/PATH/TO/3dmodelingstack
 bash baseline/bootstrap-unirig.sh "$HOME/unirig-baseline"
 ```
 
-This uses a separate Python 3.11.18 env, CUDA Torch **2.7.1**, bpy **4.2.23**, pinned dependencies and two UniRig checkpoints verified against their recorded SHA-256 digests. It never uses the Windows Comfy env. Checkpoint loading uses weights-only and allows only the `Box` class needed by the original checkpoint, not arbitrary checkpoint code. The OPT configuration cache is architecture-only, not an extra model invocation.
+Skin/merge preflight imports Open3D and exits early if Ubuntu system libraries are missing. If using a reviewed private Linux library directory, pass **-UniRigLibraryDir <path>** (or set **UNIRIG_SYSTEM_LIB_DIR** when invoking the Bash runner directly). This uses a separate Python 3.11.18 env, CUDA Torch **2.7.1**, bpy **4.2.23**, pinned dependencies and two UniRig checkpoints verified against their recorded SHA-256 digests. It never uses the Windows Comfy env. Checkpoint loading uses weights-only and allows only the `Box` class needed by the original checkpoint, not arbitrary checkpoint code. The OPT configuration cache is architecture-only, not an extra model invocation.
 
 ## 3. Generate a character from your own reference
 
