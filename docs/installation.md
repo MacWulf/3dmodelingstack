@@ -53,6 +53,10 @@ A különálló ruhához a garment elemet és a cloth lépést kérd. A Blender 
 
 Az auto beállítás a tervezéskor szabad videomemória alapján választ. A preview gyors próba, a high 25 lépéses, 2048 pixeles textúrázást kér, a production 4096 pixeleset. A telepítés külön ellenőrzése és a modell tényleges futtatása eltérő erőforrásokat igényel. Ha a natív UniRig nem érhető el, a tervező felajánlja a Blender emberalakhoz készült vázát. Az ügynöknek a modellhez kell igazítania az ízületeket. Kifejezett modellválasztás esetén a rendszer jelzi a hiányzó előfeltételeket.
 
+## Automatikus csontpárosítás és fejleválasztás
+
+A beépített járáshoz a Stack3D az ismert, szimmetrikus kétlábú rigeknél az adott csontvázból javasol párosítást; az egybefüggő hálón a nyak körüli vágást is megméri. A get_status visszaadja a jelöltet vagy az okot, amiért kézi ellenőrzés kell. A run_next_step a kellően biztos jelöltet használja, ha nincs explicit bemenet. Egyedi animációhoz külön párosítás kell. Az erősen torzuló vagy mozdulatlan automatikus járást nem lehet elfogadni; ellenőrzött párosítással lehet újrapróbálni. A fej leválasztása után a varratot és az animációt továbbra is ellenőrizzük.
+
 ## Modellcsere és karbantartás
 
 A régi helyi TRELLIS.2 telepítés a register-trellis paranccsal vehető át. A helyi komponensleíró formátumát a docs/components.md mutatja. A modell külön környezetében fusson. A regisztráció önmagában nem tölt le súlyokat. A list_components és a plan_workflow után az ügynök az overrides mezőben választhat másik modellt az összehasonlításhoz. A sikeresen értékelt próba után használható a set_default_component. A rollback_component a korábbi választást állítja vissza. A futó projekt rögzített verziót és konfigurációt használ.

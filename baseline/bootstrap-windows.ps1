@@ -39,7 +39,7 @@ $wheel=Split-Path -Leaf $manifest.CuMeshWheel[2]
 $wheelUrl=('https://raw.githubusercontent.com/'+$manifest.CuMeshWheel[0]+'/'+$manifest.CuMeshWheel[1]+'/'+$manifest.CuMeshWheel[2])
 if (!(Test-Path "$Root\$wheel")) { Run curl.exe @('--fail','--location','--retry','3','--output',"$Root\$wheel",$wheelUrl) }
 Run $py @('-m','pip','install','--no-deps',"$Root\$wheel")
-$cc=(& $py -c 'import torch; assert torch.cuda.is_available(), "CUDA unavailable"; print(torch.cuda.get_device_capability()[0])').Trim()
+$cc=(& $py -c 'import torch; assert torch.cuda.is_available(), ''CUDA unavailable''; print(torch.cuda.get_device_capability()[0])').Trim()
 if ($LASTEXITCODE -ne 0) { throw 'NVIDIA CUDA is required' }
 if ([int]$cc -lt 12) {
  $node="$Root\ComfyUI\custom_nodes\WTiVo-WatertightVoxel-ComfyuiNode"

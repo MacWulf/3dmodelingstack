@@ -33,6 +33,7 @@ with tempfile.TemporaryDirectory() as tmp:
         for required in (
             "baseline/run-character.ps1",
             "baseline/runtime/refine.py",
+            "baseline/runtime/anatomy_suggestions.py",
             "baseline/runtime/cloth.py",
             "baseline/runtime/check_motion.py",
             "baseline/runtime/recipes.py",
