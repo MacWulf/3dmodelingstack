@@ -11,7 +11,7 @@ param(
  [string]$Candidate, [string]$PreserveFrom, [string]$Godot='godot',
  [string]$ReviewEvidence, [switch]$NewClip, [switch]$ApprovedSplit,
  [string]$Source, [string]$Motion, [string]$BoneMap, [string]$PlaneSpec,
- [string]$WslDistro="Ubuntu-24.04", [string]$UniRigHome, [string]$EditedSkeleton, [switch]$ReviewSkeleton,
+ [string]$WslDistro="Ubuntu-24.04", [string]$UniRigHome, [string]$EditedSkeleton, [switch]$ReviewSkeleton, [string]$OutputDirectory,
  [string]$SkinTokensHome, [string]$DraftPython, [string]$DraftRepo, [string]$DraftWeights, [string]$DenseSource, [double]$RayDistance, [string]$ContactSpec
 )
 $ErrorActionPreference='Stop'
@@ -69,6 +69,17 @@ if($Stage -eq 'generate'){
  & $runner @common -Stage assemble -FitSpec $FitSpec
 } elseif($Stage -eq 'rig'){
  if(!$Source -or !$UniRigHome){throw 'Rig requires -Source and -UniRigHome (absolute WSL path).'}
+ $rigDir=Join-Path $RunDirectory 'unirig'
+ $signature=Join-Path $rigDir 'source.sha256'
+ $digest=(Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
+ if(Test-Path -LiteralPath $signature){
+  if([IO.File]::ReadAllText($signature).Trim() -cne $digest){throw 'Rig directory belongs to another source GLB. Start a fresh run.'}
+ } else {
+  if(Test-Path -LiteralPath (Join-Path $rigDir '01-predicted-skeleton.fbx')){throw 'Untracked existing rig checkpoint. Use a fresh run.'}
+  New-Item -ItemType Directory -Force -Path $rigDir | Out-Null
+  [IO.File]::WriteAllText($signature,$digest)
+ }
+ if(Test-Path -LiteralPath (Join-Path $rigDir '03-unirig-native.glb')){throw 'A finished rig is already available. Use a separate run for rerigging.'}
  $wslScript=To-Wsl (Join-Path $PSScriptRoot 'runtime\unirig.sh')
  $sourcePath=To-Wsl $Source
  $outputPath=To-Wsl (Join-Path $RunDirectory 'unirig')
@@ -106,11 +117,14 @@ if($Stage -eq 'generate'){
  if($LASTEXITCODE){throw "Contact capture failed: $LASTEXITCODE"}
 } elseif($Stage -eq 'animate'){
  if(!$Source -or !$Motion -or !$BoneMap -or !$Candidate){throw 'Animate requires -Source, -Motion, -BoneMap and -Candidate.'}
+ if(Test-Path -LiteralPath $Candidate){throw 'Animation candidate already exists. Choose a new path.'}
  & $Blender --background --threads 4 --python-exit-code 2 --python (Join-Path $PSScriptRoot 'runtime\retarget.py') -- $Source $Motion $BoneMap $Candidate
  if($LASTEXITCODE){throw "Animation export failed: $LASTEXITCODE"}
 } elseif($Stage -eq 'coherent-split'){
  if(!$Source -or !$PlaneSpec){throw 'Coherent split requires -Source and a reviewed -PlaneSpec.'}
- & $Blender --background --threads 4 --python-exit-code 2 --python (Join-Path $PSScriptRoot 'runtime\split_coherent.py') -- $Source $PlaneSpec (Join-Path $RunDirectory 'coherent')
+ $coherent=if($OutputDirectory){$OutputDirectory}else{Join-Path $RunDirectory 'coherent'}
+ if((Test-Path -LiteralPath (Join-Path $coherent 'character.glb')) -or (Test-Path -LiteralPath (Join-Path $coherent 'head.glb'))){throw 'Split outputs already exist. Choose a new -OutputDirectory.'}
+ & $Blender --background --threads 4 --python-exit-code 2 --python (Join-Path $PSScriptRoot 'runtime\split_coherent.py') -- $Source $PlaneSpec $coherent
  if($LASTEXITCODE){throw "Coherent split failed: $LASTEXITCODE"}
 } else {
  if(!$Candidate -or (([bool]$PreserveFrom) -eq ([bool]$NewClip))){throw 'Provide -Candidate and exactly one of -PreserveFrom or -NewClip.'}
