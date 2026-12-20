@@ -4,7 +4,7 @@ param(
  [Parameter(Mandatory)][string]$RunDirectory,
  [Parameter(Mandatory)][string]$Blender,
  [Parameter(Mandatory)][string]$Label,
- [ValidateSet('generate','assemble','rig','skin-alternative','cpu-draft','normal-detail','animate','coherent-split','verify')][string]$Stage='generate',
+ [ValidateSet('generate','assemble','rig','skin-alternative','cpu-draft','normal-detail','contacts','animate','coherent-split','verify')][string]$Stage='generate',
  [ValidateSet('coherent','separate')][string]$Assembly='coherent',
  [ValidateSet('author','body-1536-6m','body-1024-6m')][string]$Profile='body-1024-6m',
  [string]$Image, [string]$SplitSpec, [string]$FitSpec,
@@ -12,7 +12,7 @@ param(
  [string]$ReviewEvidence, [switch]$NewClip, [switch]$ApprovedSplit,
  [string]$Source, [string]$Motion, [string]$BoneMap, [string]$PlaneSpec,
  [string]$WslDistro="Ubuntu-24.04", [string]$UniRigHome, [string]$EditedSkeleton, [switch]$ReviewSkeleton,
- [string]$SkinTokensHome, [string]$DraftPython, [string]$DraftRepo, [string]$DraftWeights, [string]$DenseSource, [double]$RayDistance
+ [string]$SkinTokensHome, [string]$DraftPython, [string]$DraftRepo, [string]$DraftWeights, [string]$DenseSource, [double]$RayDistance, [string]$ContactSpec
 )
 $ErrorActionPreference='Stop'
 $runner=Join-Path $PSScriptRoot 'run-windows.ps1'
@@ -100,6 +100,10 @@ if($Stage -eq 'generate'){
  & $Blender --background --threads 4 --python-exit-code 2 --python (Join-Path $PSScriptRoot 'runtime\bake-normal-detail.py') -- $DenseSource $Source $Candidate --ray-distance $ray
  if($LASTEXITCODE){throw "Normal detail bake failed: $LASTEXITCODE"}
  Write-Output 'REVIEW: compare the candidate under identical illumination before keeping it.'
+} elseif($Stage -eq 'contacts'){
+ if(!$Source -or !$ContactSpec -or !$ReviewEvidence){throw 'Contacts requires -Source, -ContactSpec and output -ReviewEvidence.'}
+ & $Blender --background --threads 4 --python-exit-code 2 --python (Join-Path $PSScriptRoot 'runtime\capture-contacts.py') -- $Source $ContactSpec $ReviewEvidence
+ if($LASTEXITCODE){throw "Contact capture failed: $LASTEXITCODE"}
 } elseif($Stage -eq 'animate'){
  if(!$Source -or !$Motion -or !$BoneMap -or !$Candidate){throw 'Animate requires -Source, -Motion, -BoneMap and -Candidate.'}
  & $Blender --background --threads 4 --python-exit-code 2 --python (Join-Path $PSScriptRoot 'runtime\retarget.py') -- $Source $Motion $BoneMap $Candidate
