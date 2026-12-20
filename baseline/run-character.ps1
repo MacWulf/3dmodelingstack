@@ -4,7 +4,7 @@ param(
  [Parameter(Mandatory)][string]$RunDirectory,
  [Parameter(Mandatory)][string]$Blender,
  [Parameter(Mandatory)][string]$Label,
- [ValidateSet('generate','assemble','rig','skin-alternative','cpu-draft','normal-detail','contacts','animate','coherent-split','verify')][string]$Stage='generate',
+ [ValidateSet('generate','assemble','rig','skin-alternative','cpu-draft','normal-detail','contacts','animate','coherent-split','joint-check','verify')][string]$Stage='generate',
  [ValidateSet('coherent','separate')][string]$Assembly='coherent',
  [ValidateSet('author','body-1536-6m','body-1024-6m')][string]$Profile='body-1024-6m',
  [string]$Image, [string]$SplitSpec, [string]$FitSpec,
@@ -12,7 +12,8 @@ param(
  [string]$ReviewEvidence, [switch]$NewClip, [switch]$ApprovedSplit,
  [string]$Source, [string]$Motion, [string]$BoneMap, [string]$PlaneSpec,
  [string]$WslDistro="Ubuntu-24.04", [string]$UniRigHome, [string]$UniRigLibraryDir, [string]$EditedSkeleton, [switch]$ReviewSkeleton, [string]$OutputDirectory,
- [string]$SkinTokensHome, [string]$DraftPython, [string]$DraftRepo, [string]$DraftWeights, [string]$DenseSource, [double]$RayDistance, [string]$ContactSpec
+ [string]$SkinTokensHome, [string]$DraftPython, [string]$DraftRepo, [string]$DraftWeights, [string]$DenseSource, [double]$RayDistance, [string]$ContactSpec,
+ [string]$JointSpec, [string]$CorrectionOutput
 )
 $ErrorActionPreference='Stop'
 $runner=Join-Path $PSScriptRoot 'run-windows.ps1'
@@ -116,6 +117,22 @@ if($Stage -eq 'generate'){
  if(!$Source -or !$ContactSpec -or !$ReviewEvidence){throw 'Contacts requires -Source, -ContactSpec and output -ReviewEvidence.'}
  & $Blender --background --threads 4 --python-exit-code 2 --python (Join-Path $PSScriptRoot 'runtime\capture-contacts.py') -- $Source $ContactSpec $ReviewEvidence
  if($LASTEXITCODE){throw "Contact capture failed: $LASTEXITCODE"}
+} elseif($Stage -eq 'joint-check'){
+ if(!$Source -or !$JointSpec -or !$ReviewEvidence){throw 'Joint-check requires -Source, -JointSpec and new -ReviewEvidence.'}
+ if($CorrectionOutput -and (Test-Path -LiteralPath $CorrectionOutput)){throw 'Auto-correction requires a new output path.'}
+ $jointArgs=@($Source,$JointSpec,$ReviewEvidence)
+ if($Candidate){$jointArgs+=@('--candidate',$Candidate)}
+ elseif($CorrectionOutput){
+  $Candidate=$CorrectionOutput+'.trial.glb'
+  $jointArgs+=@('--auto-candidate',$Candidate)
+ }
+ & $Blender --background --threads 4 --python-exit-code 2 --python (Join-Path $PSScriptRoot 'runtime\joint-check.py') -- @jointArgs
+ if($LASTEXITCODE){throw "Joint check failed: $LASTEXITCODE"}
+ if($CorrectionOutput){
+  $py=Join-Path $Install 'venv\Scripts\python.exe'
+  & $py (Join-Path $PSScriptRoot 'runtime\promote-joint.py') $Source $Candidate $ReviewEvidence $CorrectionOutput --godot $Godot
+  if($LASTEXITCODE){throw "Joint candidate verification failed: $LASTEXITCODE"}
+ }
 } elseif($Stage -eq 'animate'){
  if(!$Source -or !$Motion -or !$BoneMap -or !$Candidate){throw 'Animate requires -Source, -Motion, -BoneMap and -Candidate.'}
  if(Test-Path -LiteralPath $Candidate){throw 'Animation candidate already exists. Choose a new path.'}

@@ -144,3 +144,58 @@ The walk regression assumes a full mapping of at least 15 joints. Review the act
 - [VAST AI Research UniRig (pinned)](https://github.com/VAST-AI-Research/UniRig/tree/6793c6640ff01c8fb389f3993434124bb43d2933) and [official checkpoint repo](https://huggingface.co/VAST-AI/UniRig): independent skeleton, skin and merge. Repo code and checkpoint terms are distinct.
 - [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0 Walk Loop, fitted in [ActionForge](https://actionforge.app/) for the comparison baseline. Motion JSON includes only sampled rotations and displacement, not the ActionForge rig, source mesh, source code, or service. ActionForge is not needed to rerun the included clip. Our Blender retargeting is not a UniRig feature.
 - No upstream code archives, installers, private experiment logs, machine paths, credentials, or model weights are vendored here. Each dependency keeps its own license. PixelArtistry MIT covers its authored materials, not all node/model dependencies. The exact [FLUX.2 Klein Base 9B model](https://huggingface.co/black-forest-labs/FLUX.2-klein-base-9B) has a **non-commercial** model license; this baseline is not cleared for commercial work.
+
+### Optional joint deformation check
+Run after the mesh has been split and the animation exported (or directly on a
+rigged, animated one-piece GLB). Use a short isolated bend clip with its first
+frame neutral. Copy `examples/joint.template.json` and name the actual mesh,
+bone and clip, and set a reviewed local radius in Blender world units. The
+stage does not infer anatomy, adjust the skeleton, or regenerate materials.
+
+```powershell
+& $runner @runArgs -Stage joint-check -Source "$run\bend.glb" -JointSpec C:\inputs\joint.json -ReviewEvidence "$run\joint-before.json"
+& $runner @runArgs -Stage joint-check -Source "$run\bend.glb" -JointSpec C:\inputs\joint.json -ReviewEvidence "$run\joint-ab.json" -Candidate "$run\bend-psk.glb" -CorrectionOutput "$run\bend-corrected.glb" -Godot C:\tools\Godot_console.exe
+```
+
+By default the stage reports only. A supplied candidate should be a local baked
+pose correction, e.g. [Blender Studio Pose Shape Keys](https://studio.blender.org/tools/addons/pose_shape_keys).
+The stage does not sculpt new corrections. Without `-Candidate`, it can try one
+narrow automatic fix: set the designated existing corrective morph’s animation
+weights to zero, if `attenuate_morph` names it in the reviewed spec and the
+severe-intersection gate already passed. This writes a separate trial first.
+With explicit `-CorrectionOutput`, the stage
+automatically selects the candidate only for sustained, severe intersections:
+at least 20 non-neighbor triangle pairs and at least 5% of local faces involved
+across three consecutive samples, with a clean neutral pose. These initial
+thresholds are conservative heuristics, not anatomical scores. The candidate
+must clear all measured local intersections without materially increasing the
+local edge-strain proxy, changing unchanged areas or creating intersections
+with adjacent faces of the same mesh. Initial support is one reviewed clip and
+one skinned mesh region; topology, UVs, weights, shading and rig must stay
+matched. The existing native Godot check must then preserve the clip and bone
+poses. The source and independently authored candidate remain untouched.
+Missing evidence, isolated or ambiguous issues, or failed verification leave
+the original in place. Visual quality, cross-object collisions and unsampled
+frames still need review; existing Blender Studio/manual workflows remain valid.
+
+### Which tool to use for a joint correction
+
+| What you see | Start with | What to keep |
+| --- | --- | --- |
+| The bend pivots in the wrong place, or you need better controls to inspect it | In Blender, check the existing bone head and axis first. Use [CloudRig](https://studio.blender.org/tools/addons/cloudrig/introduction) when an artist needs a control rig for a supported template. | Fix the joint before shaping the mesh. Keep the existing UniRig/SkinTokens path by default; CloudRig is optional, not an automatic re-rig. |
+| The bend pulls unrelated faces, or there are stray weight islands | Blender Weight Paint + [Easy Weight](https://studio.blender.org/tools/addons/easy_weight). Use its island audit, then inspect the local weight transition. | Refine the smallest affected region and retest before sculpting. |
+| A correctly weighted organic joint loses volume at a specific angle | [Pose Shape Keys](https://studio.blender.org/tools/addons/pose_shape_keys) for a localized posed correction. Blender [Preserve Volume](https://docs.blender.org/manual/en/latest/modeling/modifiers/deform/armature.html) can provide an initial shape, not a mandatory global setting. | Bake the accepted local shape and its animation; don't depend on a Blender-only driver in the game. |
+| Cloth pinches or passes through itself while bending | Blender [Cloth with self-collision](https://docs.blender.org/manual/en/latest/physics/cloth/settings/collisions.html) can provide a candidate fold. Compare it to the original and retain only the useful portion as a Pose Shape Keys correction. | Export the baked correction, not the live simulation. A visible fold alone is not a defect if it fits the material. |
+| A rigid part should not deform at the hinge | Use separate rigid pieces with bone parenting or rigid weights; keep the flex or joint gap where the design expects it. | Do not use an organic-volume preset across the rigid parts. |
+| The candidate looks better in Blender | Use the `joint-check` report, a synchronized side-view comparison of the same motion (including intermediate poses), and [Godot native GLB reimport](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/available_formats.html). | Visually inspect the imported bend; the automated checks do not prove that the result looks natural. |
+
+Authoring reference: [Blender Studio rigging pipeline](https://studio.blender.org/tools/pipeline-overview/rigging).
+The authoring add-ons are optional and are not installed by the automated gate.
+
+Reproduce the native gate (Blender 4.3.2 and Godot 4 headless):
+
+```bash
+blender -b --python-exit-code 2 --python baseline/tests/make_joint_fixture.py -- /tmp/joint-proof
+blender -b --python-exit-code 2 --python baseline/runtime/joint-check.py -- /tmp/joint-proof/bad.glb /tmp/joint-proof/spec.json /tmp/joint-proof/report.json --auto-candidate /tmp/joint-proof/trial.glb
+python baseline/runtime/promote-joint.py /tmp/joint-proof/bad.glb /tmp/joint-proof/trial.glb /tmp/joint-proof/report.json /tmp/joint-proof/promoted.glb --godot godot
+```
