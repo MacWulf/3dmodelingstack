@@ -22,7 +22,7 @@ These decisions specify the quality workflow. The unified entry point wires the 
 
 ## Unified entry point
 
-Use [run-character.ps1](run-character.ps1) to run the pinned baseline and export checks from one entry point. Install the Windows and WSL runtimes below first. Store inputs, checkpoints and outputs in a per-character run folder outside Git.
+Use [run-character.ps1](run-character.ps1) to run the pinned baseline and export checks from one entry point. After the base animation is approved, [optional secondary motion](SECONDARY-PHYSICS.md) adds explicit Godot spring and cloth setup and a report-only A/B; it does not rewrite the GLB. Install the Windows and WSL runtimes below first. Store inputs, checkpoints and outputs in a per-character run folder outside Git.
 
 ~~~powershell
 $runner = '.\baseline\run-character.ps1'

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "skeleton": "../Skeleton3D",
+  "springs": [
+    {"root": "accessory_base", "tip": "accessory_tip", "stiffness": 0.65, "drag": 0.50, "gravity": 0.0}
+  ],
+  "cloth": {
+    "node": "../Garment",
+    "pins": [{"anchor": "../Skeleton3D/WaistAttachment", "vertices": [0, 1, 2]}],
+    "collision_shapes": ["../ThighCollider/Sphere"],
+    "hem": [24, 25, 26]
+  },
+  "review": {
+    "player": "../AnimationPlayer",
+    "clip": "secondary_motion_stress",
+    "stop_seconds": 2.0,
+    "pre_roll_seconds": 0.5,
+    "contact_threshold_m": 0.005,
+    "hem_speed_warning_m_s": 0.12
+  }
+}
