@@ -10,7 +10,7 @@ Windows alatt a kicsomagolt mappából használható az alábbi parancs. A péld
 python install.py --home "$HOME/.stack3d" --codex --native
 ~~~
 
-Python 3.11 vagy újabb kell. A telepítő a gépen elérhető uv-t használja, egyébként a venv és pip eszközöket. Windows alatt az install.ps1 -Codex -Native, Linuxon a sh install.sh is használható. A GPU-s karakterkészítés Windows és WSL2 környezetre készült. A Linuxos indító az alaprendszert telepíti. A csomag függőségeinek első telepítéséhez internet kell.
+Python 3.11 vagy újabb kell. A telepítő a gépen elérhető uv-t használja, egyébként a venv és pip eszközöket. Windows alatt az install.ps1 -Codex -Native, Linuxon a sh install.sh is használható. A GPU-s karakterkészítés natív Windowson fut. A Linuxos indító az alaprendszert telepíti. A csomag függőségeinek első telepítéséhez internet kell.
 
 A --codex kapcsoló helyi MCP-bejegyzést hoz létre. Más kliensnél hagyd el. Az ügynök az elkészült plugin/mcp.json fájlból olvassa ki a pontos STDIO parancsot és argumentumokat, vagy telepítse a stack3d-plugin.zip fájlt helyi plugint támogató kliensbe. Egyetlen módot használj. A ZIP az adott gép útvonalait tartalmazza. A kliens újraindítása vagy felhasználói engedélyezés szükséges lehet. A tíz útmutató MCP-n át is elérhető. A böngésző önmagában nem ad helyi futtatási jogosultságot.
 
@@ -23,14 +23,14 @@ python -I $launcher self-test --native
 python -I $launcher paths
 ~~~
 
-A doctor megmutatja a szabad tárhelyet, az NVIDIA GPU-t, az elérhető végrehajtókat és a hiányzó részeket. A workspace/settings.json tartalmazza a blender, godot, install, distro és unirig útvonalakat. A meglévő telepítésekhez ezeket állítsd be még a projekt létrehozása előtt. A workspace/imports fogadja a képeket és GLB-ket. A workspace/projects őrzi a verziókat. Hosszú útvonal, szóköz és vessző gondot okozhat a UniRig külső programjainak.
+A doctor megmutatja a szabad tárhelyet, az NVIDIA GPU-t, az elérhető végrehajtókat és a hiányzó részeket. A workspace/settings.json tartalmazza a blender, godot, install és unirig útvonalakat. A meglévő telepítésekhez ezeket állítsd be még a projekt létrehozása előtt. A workspace/imports fogadja a képeket és GLB-ket. A workspace/projects őrzi a verziókat. Az UniRig telepítési útvonalában ne legyen vessző.
 
 ## Karaktergenerálás
 
 Csak a kiválasztott feladathoz szükséges részeket telepítsd. A teljes összeállításra tervezz legalább 100 GiB szabad helyet. A pontos hálózati igény a gyorsítótár tartalmától függ. A paths parancs runtime könyvtárában a README.md tartalmazza a verziókat és a rendszerkövetelményeket. A modellfájlok külön tárolódnak, frissítéskor megmaradnak.
 
 1. Ellenőrizd a GPU illesztőprogramját, a CUDA 12.8 támogatást, a Git, curl, tar, VS 2022 C++ Build Tools, Python 3.12 és Blender elérhetőségét. A kipróbált Blender verzió 5.2.3. A meglévő, megfelelő PixelArtistry telepítés elérési útja a settings.json install mezője. Új telepítéshez vagy a rögzített verziók ellenőrzéséhez futtasd a provision character parancsot. Ez a Windows bootstrap után előellenőrzést végez.
-2. UniRig esetén az Ubuntu 24.04 WSL2 disztribúcióban kell a GPU-elérés, uv és a runtime README-ben felsorolt rendszerkönyvtárak. A provision unirig ezután telepíti a saját Python-környezetet és súlyokat. Meglévő telepítésnél az unirig mező abszolút Linux-útvonal.
+2. UniRighez natív Windows x64, NVIDIA driver, Git és uv kell. A provision unirig külön Python 3.11/CUDA környezetet és ellenőrzött súlyokat telepít. Az unirig mező abszolút Windows-útvonal. Régi WSL-útvonal esetén futtasd újra a provision unirig parancsot; a régi telepítés érintetlen marad.
 3. A külön fej animációjának ellenőrzéséhez a godot mezőben add meg a Godot konzolos programot. A másodlagos fizikához előkészített, megbízható Godot 4.8 tesztjelenet szükséges. A physics_projects kulcs alatt minden jelenetazonosítóhoz project (projektmappa), scene (res:// útvonal) és asset (a jelenetben használt GLB abszolút útvonala) tartozik. Az utóbbi fájlnak egyeznie kell az elfogadott modellel.
 
 ~~~powershell
@@ -39,7 +39,7 @@ python -I $launcher provision unirig
 python -I $launcher doctor
 ~~~
 
-Ha a rendszer egy előfeltételt hiányol, javítsd azt a célgépen és ismételd meg a parancsot. A telepítő nem módosít illesztőprogramot, WSL-beállítást vagy rendszerszintű jogosultságot. A teljes üres gépes telepítés külön ellenőrzést igényel.
+Ha a rendszer egy előfeltételt hiányol, javítsd azt a célgépen és ismételd meg a parancsot. A telepítő nem módosít illesztőprogramot vagy rendszerszintű jogosultságot. A teljes üres gépes telepítés külön ellenőrzést igényel.
 
 ## Részletek külön elkészítése
 
@@ -51,7 +51,7 @@ Az ügynök a get_guidance("part-assembly") útmutatóból dolgozhat. Az eredeti
 
 A különálló ruhához a garment elemet és a cloth lépést kérd. A Blender szerkeszthető jelenetet készít, és megméri a rögzített pontok meg a szegély mozgását. A szimuláció a Blender-jelenetben játszható vissza. Godotban külön jelenet kezeli a fizikát.
 
-Az auto beállítás a tervezéskor szabad videomemória alapján választ. A preview gyors próba, a high 25 lépéses, 2048 pixeles textúrázást kér, a production 4096 pixeleset. A telepítés külön ellenőrzése és a modell tényleges futtatása eltérő erőforrásokat igényel. Ha a WSL vagy az UniRig nem érhető el, a tervező felajánlja a Blender emberalakhoz készült vázát. Az ügynöknek a modellhez kell igazítania az ízületeket. Kifejezett modellválasztás esetén a rendszer jelzi a hiányzó előfeltételeket.
+Az auto beállítás a tervezéskor szabad videomemória alapján választ. A preview gyors próba, a high 25 lépéses, 2048 pixeles textúrázást kér, a production 4096 pixeleset. A telepítés külön ellenőrzése és a modell tényleges futtatása eltérő erőforrásokat igényel. Ha a natív UniRig nem érhető el, a tervező felajánlja a Blender emberalakhoz készült vázát. Az ügynöknek a modellhez kell igazítania az ízületeket. Kifejezett modellválasztás esetén a rendszer jelzi a hiányzó előfeltételeket.
 
 ## Modellcsere és karbantartás
 

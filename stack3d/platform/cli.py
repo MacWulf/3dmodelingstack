@@ -77,19 +77,26 @@ def manage(root, action, value):
 def provision(root, name, python, install):
     cfg = read(root / "settings.json")
     if name == "unirig":
-        wsl = ["wsl.exe", "-d", cfg["distro"], "--"]
-
-        def output(*args):
-            return subprocess.check_output([*wsl, *args], text=True).strip()
-
-        home = (
-            install or cfg["unirig"] or output("printenv", "HOME") + "/unirig-baseline"
+        if os.name != "nt":
+            raise ValueError("This UniRig provisioner requires native Windows x64")
+        home = install or cfg.get("unirig")
+        # A previous WSL setting is not a Windows installation path.
+        if install is None and (not home or not Path(home).is_absolute()):
+            home = root.parent / "models" / "unirig-windows"
+        if not Path(home).is_absolute():
+            raise ValueError("Specify a dedicated, absolute Windows UniRig directory")
+        directory = Path(home).resolve()
+        subprocess.run(
+            [
+                "powershell.exe", "-NoProfile", "-NonInteractive",
+                "-ExecutionPolicy", "RemoteSigned", "-File",
+                BASE / "bootstrap-unirig-windows.ps1", "-Root", directory,
+            ],
+            check=True,
+            env=windows_env(),
         )
-        if not home.startswith("/") or home == "/":
-            raise ValueError("Specify a dedicated WSL directory")
-        script = output("wslpath", "-a", str(BASE / "bootstrap-unirig.sh"))
-        subprocess.run([*wsl, "bash", script, home], check=True)
-        cfg["unirig"] = home
+        cfg["unirig"] = str(directory)
+        cfg.pop("distro", None)
     else:
         directory = Path(install or cfg["install"]).resolve()
         cmd = [

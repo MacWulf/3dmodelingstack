@@ -2,11 +2,11 @@
 
 The frozen baseline is **PixelArtistry Split Character 07b + 08 → Blender assembly → UniRig's own skeleton and skin weights → Blender retarget**. This is separate from the previous experimental orchestrator paths; it does not change their defaults. UniRig does **not** make a walk: the checked-in sample contains motion-only data from Quaternius' CC0 Walk Loop, exported in-place through ActionForge, and the final clip is applied by our Blender adapter.
 
-**Evidence status:** The original path completed on PowerWolf with RTX 4080 Laptop 12 GiB VRAM, 64 GB RAM. A fresh Windows Python environment and pinned dependencies passed preflight using verified cached model files. The rigging and animation fixture was verified using an already installed WSL runtime. **A fully empty Windows + WSL install with fresh downloads has not been run.** Do not advertise one-click clean-room or universal animation until those gates pass. From a new character image, an agent must supply cropping instructions, inspect the fit, and review the skeleton/animation mapping. This repository ships the workflow, not individual characters, their references, generated meshes or renders.
+**Evidence status:** The original path completed on PowerWolf with RTX 4080 Laptop 12 GiB VRAM, 64 GB RAM. A fresh Windows Python environment and pinned dependencies passed preflight using verified cached model files. The rigging and animation fixture was verified using an already installed WSL runtime. **A fully empty Windows install of the entire stack has not been run.** Do not advertise one-click clean-room or universal animation until those gates pass. From a new character image, an agent must supply cropping instructions, inspect the fit, and review the skeleton/animation mapping. This repository ships the workflow, not individual characters, their references, generated meshes or renders.
 
 ## Workflow decisions (2026-12-20)
 
-These decisions specify the quality workflow. The unified entry point wires the pinned generator, rig and animation stages, coherent seam separation, and export quality checks. Optional routes and remaining manual reviews are listed below. The pinned Windows/WSL setup below is unchanged. Choose checks by asset and motion requirements, not by character name; do not commit generated characters, references, or renders.
+These decisions specify the quality workflow. The unified entry point wires the pinned generator, rig and animation stages, coherent seam separation, and export quality checks. Optional routes and remaining manual reviews are listed below. The primary Windows route uses native runtimes. Choose checks by asset and motion requirements, not by character name; do not commit generated characters, references, or renders.
 
 | Decision | Workflow rule |
 | --- | --- |
@@ -15,14 +15,14 @@ These decisions specify the quality workflow. The unified entry point wires the 
 | Real-world plausibility (report only) | When the brief calls for realism and a credible reference exists, compare relevant joint placement, axes, ranges and movement against the corresponding human, species, or mechanism. Use the brief to distinguish deliberate stylization from defects. Report missing references as not assessed; do not fail or auto-pass the asset. Reference examples: [OpenSim human gait](https://pmc.ncbi.nlm.nih.gov/articles/PMC5507211/), [XROMM animal kinematics](https://xromm.org/), [URDF mechanical joints](https://ros-industrial.github.io/ros2_i_training/_source/urdf/introduction.html). |
 | Normal-map export (report only) | For tangent-space normal maps, check that the exported tangents match the bake and inspect the imported asset under fixed directional lighting, including mirrored UVs where relevant. Report mismatches; do not flip existing maps or block delivery automatically. Skip for assets without tangent-space normal maps. |
 | Support contacts (report only) | For motions with intended support contacts, measure sliding, hovering and penetration in corresponding contact windows, on equivalent surfaces and at like-for-like travel speeds. Contacts are selected by asset and motion, not fixed bone names. Correction is optional: keep it only if it improves the intended contact without unacceptable regressions elsewhere. The current proof covers a flat floor, not general terrain. |
-| Rig and skinning alternatives | UniRig stays the default. SkinTokens is an optional branch, assessed on the same asset, motions and representative deformations. It is not a silent fallback and is not provisioned by this bootstrap. |
+| Rig and skinning alternatives | UniRig stays the default. SkinTokens is an optional branch, assessed on the same asset, motions and representative deformations. It is not a silent fallback and is not provisioned by this bootstrap. The native SkinTokens adapter requires an existing compatible Windows installation and has not been GPU-validated. |
 | CPU drafts | Offer an explicitly selected CPU draft path. Choose a model that fits available resources and draft requirements. Do not silently substitute a draft for final TRELLIS.2 output. |
 | Surface-detail transfer | Keep UltraTex. If a suitable dense source exists, optionally bake its fine relief into the lighter mesh's normal map. Retain the bake only if matched lighting and multiple views show improvement. This does not fix bad geometry, silhouettes or base color. |
 | Mesh reduction (decision deferred) | Do not adopt QSlim or meshoptimizer as a baseline change yet. Compare at the same triangle count on diverse assets, assessing silhouette, important details and new self-intersections, as well as deformed poses where applicable. |
 
 ## Unified entry point
 
-Use [run-character.ps1](run-character.ps1) to run the pinned baseline and export checks from one entry point. After the base animation is approved, [optional secondary motion](SECONDARY-PHYSICS.md) adds explicit Godot spring and cloth setup and a report-only A/B; it does not rewrite the GLB. Install the Windows and WSL runtimes below first. Store inputs, checkpoints and outputs in a per-character run folder outside Git.
+Use [run-character.ps1](run-character.ps1) to run the pinned baseline and export checks from one entry point. After the base animation is approved, [optional secondary motion](SECONDARY-PHYSICS.md) adds explicit Godot spring and cloth setup and a report-only A/B; it does not rewrite the GLB. Install the separate native Windows runtimes below first. Store inputs, checkpoints and outputs in a per-character run folder outside Git.
 
 ~~~powershell
 $runner = '.\baseline\run-character.ps1'
@@ -36,9 +36,9 @@ The coherent default generates the whole character and keeps silhouette and fit 
 
 ~~~powershell
 $source = "$run\my-character-08\output\3d\my-character_body_final_00001.glb"
-& $runner @runArgs -Stage rig -Source $source -UniRigHome '/home/me/unirig-baseline' -ReviewSkeleton
+& $runner @runArgs -Stage rig -Source $source -UniRigHome 'C:\char-unirig' -ReviewSkeleton
 # Inspect skeleton, optionally supply -EditedSkeleton, then resume:
-& $runner @runArgs -Stage rig -Source $source -UniRigHome '/home/me/unirig-baseline'
+& $runner @runArgs -Stage rig -Source $source -UniRigHome 'C:\char-unirig'
 $motion = '.\baseline\examples\quaternius-walk-in-place.json'
 & $runner @runArgs -Stage animate -Source "$run\unirig\03-unirig-native.glb" -Motion $motion -BoneMap C:\inputs\bone-map.json -Candidate "$run\animated.glb"
 # Plane is measured on this asset in Blender world coordinates; the normal points towards the head.
@@ -48,14 +48,14 @@ $motion = '.\baseline\examples\quaternius-walk-in-place.json'
 
 The neck-plane JSON contains **point** and **normal** arrays of three numbers, plus optional **tolerance** in mesh units. Copy [the template](examples/plane.template.json) and replace the point and normal after inspecting the character. The coherent step requires one source mesh, rejects unsupported shape keys, preserves seam IDs and weights, and writes **character.glb**, a separate skinned **head.glb**, and **seam.json**. Its gap test distinguishes rest-only from sampled motion. Still check color, shading and silhouette at the seam in the target engine before approval. The stage gate does not auto-approve anatomy or appearance.
 
-- **SkinTokens:** an explicit same-skeleton A/B branch, not the default. Run **-Stage skin-alternative -Source <rigged-glb> -Candidate <new-glb> -SkinTokensHome <absolute WSL install>**. Supply a separately installed and reviewed upstream SkinTokens demo with its local weights and Python environment. Integration target: [SkinTokens source revision](https://github.com/VAST-AI-Research/SkinTokens/tree/273b691d35989d71cd17ff2895fdc735097b92d1). The wrapper runs offline and does not install it or replace approved skin weights. Apply the same clip and review deformations on both.
+- **SkinTokens:** an explicit same-skeleton A/B branch, not the default. Run **-Stage skin-alternative -Source <rigged-glb> -Candidate <new-glb> -SkinTokensHome <absolute Windows install>**. Supply a separately installed and reviewed upstream SkinTokens demo with its local weights and Python environment. Integration target: [SkinTokens source revision](https://github.com/VAST-AI-Research/SkinTokens/tree/273b691d35989d71cd17ff2895fdc735097b92d1). The wrapper runs offline and does not install it or replace approved skin weights. Apply the same clip and review deformations on both.
 - **CPU sketch:** run **-Stage cpu-draft -Image <foreground-image> -DraftPython <TripoSR-compatible-python.exe> -DraftRepo <upstream-checkout> -DraftWeights <local-weights>**. This wraps the existing local adapter, tags output by filename as a draft and never runs as an automatic fallback for final assets.
 - **Rigid multipart objects:** use the explicitly selected [PartCrafter route](partcrafter/README.md), not the deforming-character pipeline. Carry each independently editable part through asset handoff.
 - For optional dense-to-light relief transfer, use **-Stage normal-detail -Source <UV-mapped-low-glb> -DenseSource <aligned-high-glb> -Candidate <new-glb> -RayDistance <measured-distance>**. It CPU-bakes a tangent-space map onto an unrigged, single-material target and exports explicit tangents. Keep it as a separate candidate and inspect it under matched lighting; do not overwrite UltraTex output or silently change the simplifier. Contact fixes remain opt-in. The **contacts** stage can sample a reviewed active clip with real world travel and explicitly annotated bone-local contact offsets and windows (see [template](examples/contact.template.json)). It does not infer plants or run a correction. For plausibility, supply measured values and evidence; unknown references are not passes.
 
 ## 1. Prepare an empty Windows machine
 
-- Windows x64, recent NVIDIA driver with CUDA 12.8 support and WSL GPU support; 12 GiB RTX 40-series + 64 GB host RAM was tested, not a minimum spec. Use system-managed pagefile and plan for **100 GB or more** free for Windows models, WSL, and temporary generated files.
+- Windows x64, recent NVIDIA driver with CUDA 12.8 support; 12 GiB RTX 40-series + 64 GB host RAM was tested, not a minimum spec. Use system-managed pagefile and plan for **100 GB or more** free for both model runtimes and temporary generated files.
 - Install Git, curl/tar, Python **3.12.10 x64**, Blender **5.2.3**, and VS 2022 Build Tools **Desktop development with C++** (MSVC and Windows SDK). Run `nvidia-smi` and check Python/Blender versions. The env uses PyTorch 2.8.0+cu128 and TorchVision 0.23.0+cu128 and checks native CUDA.
 - From the repo root in PowerShell, using short paths without spaces for runtime/output:
 
@@ -70,18 +70,15 @@ $blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 
 Sources, node versions, and 15 model digests are recorded in [sources.json](sources.json), [models.json](models.json) and [windows-lock.txt](runtime/windows-lock.txt). Runtime dependencies are fetched with pinned revisions and official wheels/model publishers; no paid services or API keys. For ModelScope use the listed asset paths if the direct endpoint is unavailable, rename to the manifest names, and run `python baseline/runtime/models.py C:/char-stack/ComfyUI/models` before proceeding. Never suppress a checksum mismatch. Bootstrap installs the pinned WTiVo subprocess dependency; if upgrading an earlier baseline install, rerun bootstrap or reinstall the current Windows lock in that baseline venv before generation. Bootstrap assumes upstream Git/registries remain reachable. If Git fetch fails on an upstream, recover that same commit, not a moving branch. For WTiVo on RTX 20/30/40 the script extracts the pinned multi-GPU archive. The default RTX 50 package is upstream's alternative, not tested here.
 
-## 2. Prepare UniRig separately in WSL
+## 2. Prepare native UniRig on Windows
 
-Install Ubuntu 24.04 WSL2 and verify `nvidia-smi` in it. Install `uv` from [Astral](https://docs.astral.sh/uv/getting-started/installation/), then run:
+Install Git, [Astral uv](https://docs.astral.sh/uv/getting-started/installation/) and the NVIDIA driver. Use a dedicated short directory for the separate Python 3.11/CUDA 12.8 runtime. No WSL or shared ComfyUI environment is required.
 
-```bash
-sudo apt-get update
-sudo apt-get install -y git curl libgl1 libegl1 libglib2.0-0t64 libusb-1.0-0 libgomp1
-cd /mnt/c/PATH/TO/3dmodelingstack
-bash baseline/bootstrap-unirig.sh "$HOME/unirig-baseline"
-```
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\baseline\bootstrap-unirig-windows.ps1 -Root C:\char-unirig
+~~~
 
-Skin/merge preflight imports Open3D and exits early if Ubuntu system libraries are missing. If using a reviewed private Linux library directory, pass **-UniRigLibraryDir <path>** (or set **UNIRIG_SYSTEM_LIB_DIR** when invoking the Bash runner directly). This uses a separate Python 3.11.18 env, CUDA Torch **2.7.1**, bpy **4.2.23**, pinned dependencies and two UniRig checkpoints verified against their recorded SHA-256 digests. It never uses the Windows Comfy env. Checkpoint loading uses weights-only and allows only the `Box` class needed by the original checkpoint, not arbitrary checkpoint code. The OPT configuration cache is architecture-only, not an extra model invocation.
+The bootstrap verifies both checkpoint digests, tests the CUDA extensions, caches the OPT architecture and registers readiness only on success. See [native UniRig notes](NATIVE-UNIRIG.md) for implementation choices and evidence. The Bash files are retained for existing Linux deployments and are not called from the Windows workflow.
 
 ## 3. Generate a character from your own reference
 
@@ -105,22 +102,12 @@ Inspect the GLBs in Blender before assembly. Copy [the placement template](examp
 
 ## 4. Rig, retarget and verify
 
-From the repository root in WSL, with the run directory above on drive C:
-
-```bash
-asset=/mnt/c/char-run/assembly/my-character-fitted.glb
-rig=/mnt/c/char-run/rig
-UNIRIG_PAUSE_FOR_SKELETON_REVIEW=1 bash baseline/runtime/unirig.sh "$HOME/unirig-baseline" "$asset" "$rig"
-# Inspect the predicted FBX. Supply your edited skeleton as a fourth argument if needed.
-bash baseline/runtime/unirig.sh "$HOME/unirig-baseline" "$asset" "$rig"
-```
-
-Use a rig output path without whitespace, commas, or glob characters. The working copies and intermediate data all stay under the output directory. Use a fresh rig directory for an unrelated asset. The outputs are `01-predicted-skeleton.fbx`, `02-predicted-skin.fbx` and `03-unirig-native.glb`. Upstream merge retains the original mesh and materials; do not treat the weight-prediction FBX as the deliverable.
+Use the native entry point shown above. Stop at skeleton review, inspect the predicted FBX in Blender, and resume with the approved skeleton or supply -EditedSkeleton. Use a fresh run directory for a different source. Outputs are 01-predicted-skeleton.fbx, 02-predicted-skin.fbx and 03-unirig-native.glb in the run's unirig directory. The merge transfers the predicted rig to the source mesh; use the merged GLB, not the weight-prediction FBX.
 
 Map the exact joints on this rig to the clip's anatomical joint names. [The bone-map template](examples/bone-map.template.json) shows its format, not a universal mapping; replace all placeholders and map and review each relevant limb. The allowed target names are the keys in the motion JSON's first frame. If geometry needs a custom skeleton, review it before skinning. Apply the walk:
 
 ```powershell
-& $blender --background --threads 4 --python-exit-code 2 --python .\baseline\runtime\retarget.py -- "$run\rig\03-unirig-native.glb" .\baseline\examples\quaternius-walk-in-place.json C:\inputs\bone-map.json "$run\animated.glb"
+& $blender --background --threads 4 --python-exit-code 2 --python .\baseline\runtime\retarget.py -- "$run\unirig\03-unirig-native.glb" .\baseline\examples\quaternius-walk-in-place.json C:\inputs\bone-map.json "$run\animated.glb"
 & "$install\venv\Scripts\python.exe" .\baseline\runtime\verify-glb.py "$run\animated.glb" --animated --new-clip
 & $blender --background "$run\animated.blend" --python-exit-code 2 --python .\baseline\tests\check_walk.py
 ```

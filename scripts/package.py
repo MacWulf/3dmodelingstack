@@ -38,7 +38,12 @@ with tempfile.TemporaryDirectory() as tmp:
             "baseline/runtime/recipes.py",
             "baseline/examples/fit.template.json",
             "stack3d/platform/skills/part-assembly/SKILL.md",
-            "baseline/runtime/unirig.sh",
+            "baseline/bootstrap-unirig-windows.ps1",
+            "baseline/runtime/unirig-windows.py",
+            "baseline/runtime/windows-unirig-attention.py",
+            "baseline/runtime/unirig-windows-lock.txt",
+            "baseline/partcrafter/bootstrap-windows.ps1",
+            "baseline/partcrafter/run-windows.ps1",
             "baseline/runtime/godot/project.godot",
             "stack3d/platform/skills/3d-modeling/SKILL.md",
         ):

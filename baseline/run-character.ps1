@@ -14,7 +14,7 @@ param(
  [string]$Candidate, [string]$PreserveFrom, [string]$Godot='godot',
  [string]$ReviewEvidence, [switch]$NewClip, [switch]$ApprovedSplit,
  [string]$Source, [string]$Motion, [string]$BoneMap, [string]$PlaneSpec,
- [string]$WslDistro="Ubuntu-24.04", [string]$UniRigHome, [string]$UniRigLibraryDir, [string]$EditedSkeleton, [switch]$ReviewSkeleton, [string]$OutputDirectory,
+ [string]$UniRigHome, [string]$EditedSkeleton, [switch]$ReviewSkeleton, [string]$OutputDirectory,
  [string]$SkinTokensHome, [string]$DraftPython, [string]$DraftRepo, [string]$DraftWeights, [string]$DenseSource, [double]$RayDistance, [string]$ContactSpec,
  [string]$JointSpec, [string]$CorrectionOutput,
  [string]$PhysicsProject, [string]$PhysicsScene, [ValidateSet(60,120)][int]$PhysicsHz=60
@@ -24,12 +24,6 @@ $runner=Join-Path $PSScriptRoot 'run-windows.ps1'
 if ($Label -notmatch '^[A-Za-z0-9_-]+$') { throw 'Invalid character label' }
 $common=@{Install=$Install;RunDirectory=$RunDirectory;Blender=$Blender;Label=$Label;Profile=$Profile}
 if ($Quality) { $common.Quality=$Quality; $common.Variation=$Variation }
- function To-Wsl([string]$WinPath){
-  $absolute=[IO.Path]::GetFullPath($WinPath).Replace('\','/')
-  $mapped=(& wsl.exe -d $WslDistro -- wslpath -a $absolute | Out-String).Trim().Replace([string][char]0,'')
-  if($LASTEXITCODE -ne 0 -or !$mapped.StartsWith('/')){throw "Cannot translate $WinPath to WSL"}
-  return $mapped
- }
 if($Stage -eq 'generate'){
  if (!$Image -or !$SplitSpec) { throw 'Generate requires -Image and -SplitSpec.' }
  New-Item -ItemType Directory -Force -Path $RunDirectory | Out-Null
@@ -81,7 +75,9 @@ if($Stage -eq 'generate'){
  if(!$FitSpec){throw 'Separate assembly requires approved -FitSpec.'}
  & $runner @common -Stage assemble -FitSpec $FitSpec
 } elseif($Stage -eq 'rig'){
- if(!$Source -or !$UniRigHome){throw 'Rig requires -Source and -UniRigHome (absolute WSL path).'}
+ if(!$Source -or !$UniRigHome){throw 'Rig requires -Source and -UniRigHome (native Windows directory).'}
+ $rigPython=Join-Path $UniRigHome '.venv\Scripts\python.exe'
+ if(!(Test-Path -LiteralPath $rigPython -PathType Leaf)){throw 'Native UniRig is not provisioned. Run provision unirig.'}
  $rigDir=Join-Path $RunDirectory 'unirig'
  $signature=Join-Path $rigDir 'source.sha256'
  $digest=(Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
@@ -93,21 +89,36 @@ if($Stage -eq 'generate'){
   [IO.File]::WriteAllText($signature,$digest)
  }
  if(Test-Path -LiteralPath (Join-Path $rigDir '03-unirig-native.glb')){throw 'A finished rig is already available. Use a separate run for rerigging.'}
- $wslScript=To-Wsl (Join-Path $PSScriptRoot 'runtime\unirig.sh')
- $sourcePath=To-Wsl $Source
- $outputPath=To-Wsl (Join-Path $RunDirectory 'unirig')
- $wslArgs=@('-d',$WslDistro,'--','env')
- if($ReviewSkeleton){$wslArgs+=@('UNIRIG_PAUSE_FOR_SKELETON_REVIEW=1')}
- if($UniRigLibraryDir){$wslArgs+=@("UNIRIG_SYSTEM_LIB_DIR=$UniRigLibraryDir")}
- $wslArgs+=@('bash',$wslScript,$UniRigHome,$sourcePath,$outputPath)
- if($EditedSkeleton){$wslArgs+=@(To-Wsl $EditedSkeleton)}
- & wsl.exe @wslArgs
- if($LASTEXITCODE){throw "UniRig failed: $LASTEXITCODE"}
+ $rigArgs=@((Join-Path $PSScriptRoot 'runtime\unirig-windows.py'),'rig',$UniRigHome,$Source,$rigDir)
+ if($ReviewSkeleton){$rigArgs+='--review'}
+ if($EditedSkeleton){$rigArgs+=@('--edit',$EditedSkeleton)}
+ & $rigPython @rigArgs
+ if($LASTEXITCODE){throw "Native UniRig failed: $LASTEXITCODE"}
 } elseif($Stage -eq 'skin-alternative'){
  if(!$Source -or !$Candidate -or !$SkinTokensHome){throw 'SkinTokens requires an already skeletonized -Source, -Candidate and installed -SkinTokensHome.'}
  if(Test-Path -LiteralPath $Candidate){throw 'SkinTokens candidate already exists. Keep the prior result for A/B review.'}
- & wsl.exe -d $WslDistro -- bash (To-Wsl (Join-Path $PSScriptRoot 'runtime\skin-tokens.sh')) $SkinTokensHome (To-Wsl $Source) (To-Wsl $Candidate)
- if($LASTEXITCODE -or !(Test-Path -LiteralPath $Candidate -PathType Leaf)){throw "SkinTokens failed: $LASTEXITCODE"}
+ $skinRoot=(Resolve-Path -LiteralPath $SkinTokensHome).ProviderPath
+ $skinInput=(Resolve-Path -LiteralPath $Source).ProviderPath
+ $skinOutput=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Candidate)
+ $skinPython=Join-Path $skinRoot '.venv\Scripts\python.exe'
+ $skinDemo=Join-Path $skinRoot 'demo.py'
+ if(!(Test-Path -LiteralPath $skinPython -PathType Leaf) -or !(Test-Path -LiteralPath $skinDemo -PathType Leaf)){throw 'Configure a separately installed native Windows SkinTokens environment first.'}
+ $rev=(& git -C $skinRoot rev-parse HEAD)
+ if($LASTEXITCODE -or $rev -ne '273b691d35989d71cd17ff2895fdc735097b92d1'){throw 'Unexpected SkinTokens revision.'}
+ $prior=@{}
+ foreach($key in @('HF_HUB_OFFLINE','TRANSFORMERS_OFFLINE','HF_HUB_DISABLE_TELEMETRY','PYTHONUNBUFFERED')){
+  $prior[$key]=[Environment]::GetEnvironmentVariable($key)
+  [Environment]::SetEnvironmentVariable($key,'1')
+ }
+ New-Item -ItemType Directory -Force -Path (Split-Path -Parent $skinOutput) | Out-Null
+ Push-Location -LiteralPath $skinRoot
+ try {
+  & $skinPython $skinDemo --input $skinInput --output $skinOutput --use_skeleton --use_transfer
+  if($LASTEXITCODE -or !(Test-Path -LiteralPath $skinOutput -PathType Leaf) -or (Get-Item -LiteralPath $skinOutput).Length -le 0){throw "SkinTokens failed: $LASTEXITCODE"}
+ } finally {
+  Pop-Location
+  foreach($key in $prior.Keys){[Environment]::SetEnvironmentVariable($key,$prior[$key])}
+ }
  Write-Output 'REVIEW: compare matching motion on UniRig and SkinTokens before choosing a skin.'
 } elseif($Stage -eq 'cpu-draft'){
  if(!$Image -or !$DraftPython -or !$DraftRepo -or !$DraftWeights){throw 'CPU draft requires -Image, -DraftPython, -DraftRepo and -DraftWeights.'}

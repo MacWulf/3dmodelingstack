@@ -156,8 +156,6 @@ def plan(
         and "rig" not in defaults(root)["active"]
     ):
         fallback = missing(cat["unirig"], cfg, gpus)
-        if any(c in str(root) for c in " ,*?[]"):
-            fallback.append("UniRig workspace path incompatible")
         if parts or "finish" in extras:
             fallback.append("Retain named meshes and shape keys")
         if fallback and not missing(cat["blender-humanoid"], cfg, gpus):
@@ -213,10 +211,6 @@ def plan(
         issues = missing(spec, cfg, gpus)
         if stage == "verify" and "split" in extras and not shutil.which(cfg["godot"]):
             issues.append("Godot for animation comparison")
-        if stage == "skeleton" and any(x in str(root) for x in " ,*?[]"):
-            issues.append(
-                "UniRig requires a short workspace path without spaces, commas or glob characters"
-            )
         options = {}
         required = REQUIRED.get(stage, []) if spec.get("builtin") else []
         if part:

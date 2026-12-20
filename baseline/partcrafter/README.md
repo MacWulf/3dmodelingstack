@@ -3,6 +3,16 @@
 Use this route only when a **simple, rigid object needs separate, editable pieces**: for example, a chair with a detachable seat, a container with a lid, or a casing with a removable panel. It generates parts jointly in one coordinate system from a single image. The operator supplies a part count (start with 2–5); the model chooses the split. A particular part name or boundary is not guaranteed. This route does not change the default PixelArtistry + TRELLIS.2 character workflow or rigging, and is not registered as an automatic MCP provider.
 
 ## Install and run
+### Native Windows
+
+Use the Windows PowerShell entry points on Windows x64 with Git, uv and a working NVIDIA driver. Run each in a dedicated install or output directory. The Linux commands below are retained for Linux; the Windows script does not invoke them.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\baseline\partcrafter\bootstrap-windows.ps1 -Root C:\partcrafter-props
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\baseline\partcrafter\run-windows.ps1 -Install C:\partcrafter-props -Image C:\inputs\prop.png -Output C:\part-result -Parts 3
+~~~
+
+### Linux
 
 On Linux x86-64 or Ubuntu 24.04 under WSL2, install Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), and the GPU driver. Verify CUDA from within Linux/WSL. If the image or OpenGL imports fail on a minimal Ubuntu install, install the system libraries `libgl1 libegl1 libglib2.0-0t64 libgomp1 libusb-1.0-0`. Keep the runtime and outputs outside the repository. Allow at least 15 GB free for the isolated packages, checkpoints and outputs. The upstream minimum is 8 GB VRAM; results depend on part count and settings.
 

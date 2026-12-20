@@ -78,7 +78,6 @@ def tools(root):
         "blender": blender or "blender",
         "godot": shutil.which("godot") or "godot",
         "install": str(root.parent / "models" / "character"),
-        "distro": "Ubuntu-24.04",
         "unirig": "",
         "physics_projects": {},
         "previews": True,
@@ -233,28 +232,16 @@ def missing(spec, cfg, gpus):
         )
         if absent:
             errors.append(f"{absent} model files (run provision character)")
-    if stage == "rig" and (
-        not shutil.which("wsl.exe") or not cfg["unirig"].startswith("/")
-    ):
-        errors.append("WSL UniRig installation (run provision unirig)")
-    elif stage == "rig":
-        try:
-            subprocess.run(
-                [
-                    "wsl.exe",
-                    "-d",
-                    cfg["distro"],
-                    "--",
-                    "test",
-                    "-x",
-                    cfg["unirig"].rstrip("/") + "/.venv/bin/python",
-                ],
-                capture_output=True,
-                check=True,
-                timeout=8,
-            )
-        except (OSError, subprocess.SubprocessError):
-            errors.append("WSL distribution or UniRig Python unavailable")
+    if stage == "rig":
+        home = Path(cfg["unirig"])
+        if os.name != "nt":
+            errors.append("Native Windows x64 for built-in UniRig")
+        if not gpus:
+            errors.append("NVIDIA GPU")
+        if (not home.is_absolute() or
+                not (home / ".venv/Scripts/python.exe").is_file() or
+                not (home / "native-ready").is_file()):
+            errors.append("Native Windows UniRig installation (run provision unirig)")
     if stage == "physics":
         if not shutil.which(cfg["godot"]):
             errors.append("Godot")
@@ -344,7 +331,7 @@ def doctor(root):
             "existing_trellis": "register-trellis --install <runtime>",
             "external": "install-component <manifest.json>",
         },
-        "wsl_distro": cfg["distro"],
+        "unirig_install": cfg["unirig"],
         "components": components,
         "note": "Presence checks only. Run self-test and a sample before switching. Full character setup may need 100+ GiB.",
     }

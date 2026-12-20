@@ -291,8 +291,6 @@ def native(root, path, s, stage, inputs, cfg):
             source,
             "-UniRigHome",
             cfg["unirig"],
-            "-WslDistro",
-            cfg["distro"],
             *extra,
         )
         return (
