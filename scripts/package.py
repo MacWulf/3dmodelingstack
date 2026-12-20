@@ -37,6 +37,8 @@ with tempfile.TemporaryDirectory() as tmp:
             "baseline/runtime/cloth.py",
             "baseline/runtime/check_motion.py",
             "baseline/runtime/recipes.py",
+            "baseline/runtime/comfy_wtivo.py",
+            "baseline/runtime/wtivo_retry.py",
             "baseline/examples/fit.template.json",
             "stack3d/platform/skills/part-assembly/SKILL.md",
             "baseline/bootstrap-unirig-windows.ps1",
