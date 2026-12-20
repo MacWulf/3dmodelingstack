@@ -6,7 +6,7 @@ The frozen baseline is **PixelArtistry Split Character 07b + 08 → Blender asse
 
 ## Workflow decisions (2026-12-20)
 
-These decisions specify the quality workflow, not additional implemented runtime features. The pinned Windows/WSL setup below is unchanged. Choose checks by asset and motion requirements, not by character name; do not commit generated characters, references, or renders.
+These decisions specify the quality workflow. The runtime currently implements the native animation-preservation gate and the report-only normal-map, plausibility and contact checks described in section 4. The other decisions are workflow instructions, not new runtime features. The pinned Windows/WSL setup below is unchanged. Choose checks by asset and motion requirements, not by character name; do not commit generated characters, references, or renders.
 
 | Decision | Workflow rule |
 | --- | --- |
@@ -88,9 +88,20 @@ Map the exact joints on this rig to the clip's anatomical joint names. [The bone
 
 ```powershell
 & $blender --background --threads 4 --python-exit-code 2 --python .\baseline\runtime\retarget.py -- "$run\rig\03-unirig-native.glb" .\baseline\examples\quaternius-walk-in-place.json C:\inputs\bone-map.json "$run\animated.glb"
-& "$install\venv\Scripts\python.exe" .\baseline\runtime\verify-glb.py "$run\animated.glb" --animated
+& "$install\venv\Scripts\python.exe" .\baseline\runtime\verify-glb.py "$run\animated.glb" --animated --new-clip
 & $blender --background "$run\animated.blend" --python-exit-code 2 --python .\baseline\tests\check_walk.py
 ```
+
+For a roundtrip that must preserve approved animation, keep the approved pre-export GLB and verify the candidate in Godot 4:
+
+```powershell
+& "$install\venv\Scripts\python.exe" .\baseline\runtime\verify-glb.py "$run\animated-candidate.glb" --animated --preserve-from "$run\animated-approved.glb" --godot "C:\tools\Godot.exe" --report "$run\export-quality.json"
+if ($LASTEXITCODE) { throw "Animation-preservation check failed. Keep the approved GLB." }
+```
+
+The check requires matching clip names, one matching named skeleton and bind pose, and native playback within position, rotation, scale and duration tolerances. It samples joint poses, not mesh appearance, physics, or animation of non-joint scene nodes. It is not a cross-rig or retargeting quality metric. Only use `--new-clip` when no approved clip exists yet. The normal-map advisory flags missing explicit tangents, without blocking; a clean structural result still needs a fixed-light visual check.
+
+Supply `--review-evidence <file.json>` for non-blocking checks of externally measured data. `plausibility` takes a `source` and `observations` with `name`, `units`, `actual` and `range: [minimum, maximum]`. `contacts` takes `surface: "flat"`, `limits` (`slide_speed`, `hover`, `penetration`), and `windows` with `contact`, `floor_y`, and time-ordered `samples: [[seconds, x, y, z], ...]` in a common Y-up world frame. This computes contact errors from annotated samples; it does not infer plants, collect world poses, select biological references, or alter the motion. Missing inputs remain `not_assessed`.
 
 The walk regression assumes a full mapping of at least 15 joints. Review the actual movement from front and side after reimport; a file with valid skin, animation and embedded material maps can still have visible stretch or gaps. Keep logs, exact node versions and parameters with the run outside version control. The baseline was exercised on two distinct shapes through assembly and one shape through native rigging and animation export. The animated GLB had 13,490 triangles, two textured and skinned primitives and one animation. Those are verification results, not required counts or quality promises for every character.
 ## Provenance and redistribution
