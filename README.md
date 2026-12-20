@@ -1,6 +1,6 @@
 # 3D Asset Orchestrator MCP
 
-**Reproducible character baseline:** [PixelArtistry assembly + UniRig setup and verification](baseline/README.md).
+**Unified character workflow:** [PixelArtistry + TRELLIS.2, UniRig, coherent split and export verification](baseline/README.md#unified-entry-point). For separate rigid pieces, see the [optional PartCrafter route](baseline/partcrafter/README.md).
 
 A local, single-operator, zero-paid-API foundation for AI-assisted game asset production. ChatGPT/Codex owns creative decisions; the MCP server checkpoints the workflow and runs tools. This is v0.4, not a fully autonomous AAA character generator.
 

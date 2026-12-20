@@ -6,7 +6,7 @@ The frozen baseline is **PixelArtistry Split Character 07b + 08 → Blender asse
 
 ## Workflow decisions (2026-12-20)
 
-These decisions specify the quality workflow. The runtime currently implements the native animation-preservation gate and the report-only normal-map, plausibility and contact checks described in section 4. The other decisions are workflow instructions, not new runtime features. The pinned Windows/WSL setup below is unchanged. Choose checks by asset and motion requirements, not by character name; do not commit generated characters, references, or renders.
+These decisions specify the quality workflow. The unified entry point wires the pinned generator, rig and animation stages, coherent seam separation, and export quality checks. Optional routes and remaining manual reviews are listed below. The pinned Windows/WSL setup below is unchanged. Choose checks by asset and motion requirements, not by character name; do not commit generated characters, references, or renders.
 
 | Decision | Workflow rule |
 | --- | --- |
@@ -19,6 +19,39 @@ These decisions specify the quality workflow. The runtime currently implements t
 | CPU drafts | Offer an explicitly selected CPU draft path. Choose a model that fits available resources and draft requirements. Do not silently substitute a draft for final TRELLIS.2 output. |
 | Surface-detail transfer | Keep UltraTex. If a suitable dense source exists, optionally bake its fine relief into the lighter mesh's normal map. Retain the bake only if matched lighting and multiple views show improvement. This does not fix bad geometry, silhouettes or base color. |
 | Mesh reduction (decision deferred) | Do not adopt QSlim or meshoptimizer as a baseline change yet. Compare at the same triangle count on diverse assets, assessing silhouette, important details and new self-intersections, as well as deformed poses where applicable. |
+
+## Unified entry point
+
+Use [run-character.ps1](run-character.ps1) to run the pinned baseline and export checks from one entry point. Install the Windows and WSL runtimes below first. Store inputs, checkpoints and outputs in a per-character run folder outside Git.
+
+~~~powershell
+$runner = '.\baseline\run-character.ps1'
+$runArgs = @{ Install = $install; RunDirectory = $run; Blender = $blender; Label = 'my-character' }
+& $runner @runArgs -Stage generate -Image C:\inputs\front.png -SplitSpec C:\inputs\split.json
+# After inspecting the split output, explicitly continue.
+& $runner @runArgs -Stage generate -Image C:\inputs\front.png -SplitSpec C:\inputs\split.json -ApprovedSplit
+~~~
+
+The coherent default generates the whole character and keeps silhouette and fit together; a head asset is split from the same weighted surface after rigging. For independently reconstructed parts, opt into **-Assembly separate** for generation and assembly and pass the reviewed **-FitSpec**. Use a fresh run when changing reference, split prompt, assembly mode or reconstruction settings: successful artifacts are not overwritten on resume.
+
+~~~powershell
+$source = "$run\my-character-08\output\3d\my-character_body_final_00001.glb"
+& $runner @runArgs -Stage rig -Source $source -UniRigHome '/home/me/unirig-baseline' -ReviewSkeleton
+# Inspect skeleton, optionally supply -EditedSkeleton, then resume:
+& $runner @runArgs -Stage rig -Source $source -UniRigHome '/home/me/unirig-baseline'
+$motion = '.\baseline\examples\quaternius-walk-in-place.json'
+& $runner @runArgs -Stage animate -Source "$run\unirig\03-unirig-native.glb" -Motion $motion -BoneMap C:\inputs\bone-map.json -Candidate "$run\animated.glb"
+# Plane is measured on this asset in Blender world coordinates; the normal points towards the head.
+& $runner @runArgs -Stage coherent-split -Source "$run\animated.glb" -PlaneSpec C:\inputs\neck-plane.json
+& $runner @runArgs -Stage verify -Candidate "$run\coherent\character.glb" -PreserveFrom "$run\animated.glb" -Godot C:\tools\Godot_console.exe
+~~~
+
+The neck-plane JSON contains **point** and **normal** arrays of three numbers, plus optional **tolerance** in mesh units. Copy [the template](examples/plane.template.json) and replace the point and normal after inspecting the character. The coherent step requires one source mesh, rejects unsupported shape keys, preserves seam IDs and weights, and writes **character.glb**, a separate skinned **head.glb**, and **seam.json**. Its gap test distinguishes rest-only from sampled motion. Still check color, shading and silhouette at the seam in the target engine before approval. The stage gate does not auto-approve anatomy or appearance.
+
+- **SkinTokens:** an explicit same-skeleton A/B branch, not the default. Run **-Stage skin-alternative -Source <rigged-glb> -Candidate <new-glb> -SkinTokensHome <absolute WSL install>**. Supply a separately installed and reviewed upstream SkinTokens demo with its local weights and Python environment. Integration target: [SkinTokens source revision](https://github.com/VAST-AI-Research/SkinTokens/tree/273b691d35989d71cd17ff2895fdc735097b92d1). The wrapper runs offline and does not install it or replace approved skin weights. Apply the same clip and review deformations on both.
+- **CPU sketch:** run **-Stage cpu-draft -Image <foreground-image> -DraftPython <TripoSR-compatible-python.exe> -DraftRepo <upstream-checkout> -DraftWeights <local-weights>**. This wraps the existing local adapter, tags output by filename as a draft and never runs as an automatic fallback for final assets.
+- **Rigid multipart objects:** use the explicitly selected [PartCrafter route](partcrafter/README.md), not the deforming-character pipeline. Carry each independently editable part through asset handoff.
+- For optional dense-to-light relief transfer, use **-Stage normal-detail -Source <UV-mapped-low-glb> -DenseSource <aligned-high-glb> -Candidate <new-glb> -RayDistance <measured-distance>**. It CPU-bakes a tangent-space map onto an unrigged, single-material target and exports explicit tangents. Keep it as a separate candidate and inspect it under matched lighting; do not overwrite UltraTex output or silently change the simplifier. Contact fixes remain opt-in; plausibility/contact review currently consumes operator-supplied measurements, and unknown references are not passes.
 
 ## 1. Prepare an empty Windows machine
 
