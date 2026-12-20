@@ -25,6 +25,10 @@ python -I $launcher paths
 
 A doctor megmutatja a szabad tárhelyet, az NVIDIA GPU-t, az elérhető végrehajtókat és a hiányzó részeket. A workspace/settings.json tartalmazza a blender, godot, install és unirig útvonalakat. A meglévő telepítésekhez ezeket állítsd be még a projekt létrehozása előtt. A workspace/imports fogadja a képeket és GLB-ket. A workspace/projects őrzi a verziókat. Az UniRig telepítési útvonalában ne legyen vessző.
 
+## Háttérmunka Windowson
+
+Az MCP-kliens bontása nem állítja le a futó munkát. A Windowsos indító a bejelentkezett felhasználó nevében, időzítés nélküli, igény szerinti Feladatütemező-feladatot használ. Nem kér jelszót vagy rendszergazdai jogosultságot; az ideiglenes bejegyzést a munkafolyamat eltávolítja. Ha a gép házirendje nem engedi az indítást, a próba hibaként jelenik meg, nem marad futó állapotban. Újracsatlakozáskor kérd le a get_status állapotot. Ha a munkafolyamat állt le, az eredmények és a napló megmaradnak, de újraindítani csak külön kérésre lehet.
+
 ## Karaktergenerálás
 
 Csak a kiválasztott feladathoz szükséges részeket telepítsd. A teljes összeállításra tervezz legalább 100 GiB szabad helyet. A pontos hálózati igény a gyorsítótár tartalmától függ. A paths parancs runtime könyvtárában a README.md tartalmazza a verziókat és a rendszerkövetelményeket. A modellfájlok külön tárolódnak, frissítéskor megmaradnak.

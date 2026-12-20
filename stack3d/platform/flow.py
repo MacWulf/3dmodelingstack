@@ -3,8 +3,6 @@
 import math
 import os
 import shutil
-import subprocess
-import sys
 import time
 import uuid
 from pathlib import Path
@@ -16,6 +14,7 @@ from baseline.runtime.recipes import BUDGETS
 from baseline.runtime.recipes import quality as resolve_quality
 
 from ..orchestrator import atomic
+from . import dispatch
 from .catalog import (
     BASE,
     BUILTIN,
@@ -423,7 +422,7 @@ def prompts(part):
 
 
 def status(root, job):
-    s = load(root, job)
+    s = reconcile(root, job)
     current = s["plan"][s["index"]] if s["index"] < len(s["plan"]) else None
     last = s["history"][-1] if s["history"] else None
     action = {
@@ -657,6 +656,7 @@ def fail(s, error):
 def start(root, job, inputs=None, repair=None, *, sync=False):
     work = folder(root, job)
     inputs = dict(inputs or {})
+    reconcile(root, job)
     with lock(work):
         s = load(root, job)
         if s["status"] not in ("ready", "revise", "failed"):
@@ -732,29 +732,18 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
         if automatic:
             a["automatic_inputs_used"] = automatic
         atomic(path / "inputs.json", {"inputs": inputs, "repair": repair})
+        Path(a["log"]).touch()
+        if not sync and os.name == "nt":
+            a["scheduler_id"] = uuid.uuid4().hex
         s["history"].append(a)
         s["status"] = "running"
         atomic(work / "project.json", s)
         if not sync:
             try:
-                with open(a["log"], "wb") as stream:
-                    proc = subprocess.Popen(
-                        [
-                            sys.executable,
-                            "-I",
-                            "-m",
-                            "stack3d.platform.worker",
-                            str(root),
-                            s["id"],
-                            str(n),
-                        ],
-                        stdin=subprocess.DEVNULL,
-                        stdout=stream,
-                        stderr=subprocess.STDOUT,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        start_new_session=os.name != "nt",
-                    )
-                a["pid"] = proc.pid
+                pid = dispatch.launch(root, s["id"], n, a["log"], a.get("scheduler_id"))
+                a["dispatched"] = time.time()
+                if pid is not None:
+                    a["pid"] = pid
                 atomic(work / "project.json", s)
             except OSError as exc:
                 fail(s, exc)
@@ -766,25 +755,55 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
     return status(root, job)
 
 
-def recover(root, job):
+def reconcile(root, job, *, manual=False):
+    """The OS-held lock is a liveness lease, not an on-disk PID."""
+    s = load(root, job)
     work = folder(root, job)
-    try:
-        with FileLock(str(work / "worker.lock"), timeout=0), lock(work):
-            s = load(root, job)
-            if (
-                s["status"] != "running"
-                or time.time() - s["history"][-1]["started"] < 30
-            ):
-                raise ValueError(
-                    "Only abandoned workers after the 30 second launch grace can be recovered"
-                )
-            fail(
-                s,
-                "Worker interrupted. Inspect retained outputs before explicitly retrying.",
-            )
-            atomic(work / "project.json", s)
-    except Timeout:
-        raise ValueError("Worker is still active") from None
+    if s["status"] == "running":
+        try:
+            # Same lock order as work_once: worker lock, then project lock.
+            with FileLock(str(work / "worker.lock"), timeout=0), lock(work):
+                s = load(root, job)
+                if s["status"] == "running":
+                    a = s["history"][-1]
+                    if (
+                        "worker_entered" in a
+                        or time.time() - a.get("dispatched", a["started"]) >= 30
+                    ):
+                        a["interrupted"] = True
+                        fail(
+                            s,
+                            "Worker interrupted. Inspect retained outputs before explicitly retrying.",
+                        )
+                        atomic(work / "project.json", s)
+        except Timeout:
+            if manual:
+                raise ValueError("Worker is still active") from None
+            return load(root, job)
+    cleanup = [
+        a
+        for a in s["history"]
+        if a.get("scheduler_id")
+        and not a.get("scheduler_cleaned")
+        and not (s["status"] == "running" and a["attempt"] == len(s["history"]))
+    ]
+    for a in cleanup:
+        token = a["scheduler_id"]
+        if dispatch.discard(token, stop=a.get("interrupted", False)):
+            with lock(work):
+                current = load(root, job)
+                current["history"][a["attempt"] - 1]["scheduler_cleaned"] = True
+                atomic(work / "project.json", current)
+                s = current
+    if manual and not (s["history"] and s["history"][-1].get("interrupted")):
+        raise ValueError(
+            "Only abandoned workers can be recovered; allow 30 seconds for launch"
+        )
+    return s
+
+
+def recover(root, job):
+    reconcile(root, job, manual=True)
     return status(root, job)
 
 

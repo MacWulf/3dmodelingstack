@@ -193,20 +193,46 @@ class Platform(unittest.TestCase):
         job = self.create()
         flow.approve(self.root, job)
         work = flow.folder(self.root, job)
-        with patch.object(flow.subprocess, "Popen") as proc:
-            proc.return_value.pid = 42
+        with patch.object(flow.dispatch, "launch", return_value=42):
             flow.start(self.root, job)
         with self.assertRaises(ValueError):
             flow.recover(self.root, job)
         with self.assertRaises(ValueError):
             self.step(job)
         s = flow.load(self.root, job)
-        s["history"][0]["started"] = time.time() - 60
+        s["history"][0]["dispatched"] = time.time() - 60
         atomic(work / "project.json", s)
         with FileLock(str(work / "worker.lock")), self.assertRaises(ValueError):
             flow.recover(self.root, job)
         self.assertEqual(flow.recover(self.root, job)["status"], "failed")
         self.assertEqual(self.step(job)["attempts"], 2)
+
+    def test_entered_worker_recovers_immediately_and_does_not_replay(self):
+        job = self.create()
+        flow.approve(self.root, job)
+        with patch.object(flow.dispatch, "launch", return_value=42):
+            flow.start(self.root, job)
+        work = flow.folder(self.root, job)
+        s = flow.load(self.root, job)
+        s["history"][0]["worker_entered"] = time.time()
+        atomic(work / "project.json", s)
+        with FileLock(str(work / "worker.lock")):
+            self.assertEqual(flow.status(self.root, job)["status"], "running")
+        recovered = flow.status(self.root, job)
+        self.assertEqual(recovered["status"], "failed")
+        self.assertTrue(recovered["last_attempt"]["interrupted"])
+        self.assertEqual(flow.recover(self.root, job)["attempts"], 1)
+
+    def test_dispatch_error_is_a_finished_attempt(self):
+        job = self.create()
+        flow.approve(self.root, job)
+        with patch.object(
+            flow.dispatch, "launch", side_effect=OSError("test dispatch error")
+        ):
+            s = flow.start(self.root, job)
+        self.assertEqual(s["status"], "failed")
+        self.assertEqual(s["attempts"], 1)
+        self.assertIn("test dispatch error", s["last_attempt"]["error"])
 
     def test_missing_dependency_no_charge(self):
         job = self.create()

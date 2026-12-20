@@ -7,7 +7,7 @@ name = "3d-asset-orchestrator"
 version = "0.6.2"
 description = "Zero-cost, resumable MCP orchestration for game assets"
 requires-python = ">=3.11"
-dependencies = ["filelock>=3.16,<5", "mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5"]
+dependencies = ["filelock>=3.16,<5", "mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5", "pywin32>=310; sys_platform == 'win32'"]
 
 [project.scripts]
 stack3d = "stack3d.platform.cli:main"

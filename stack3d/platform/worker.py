@@ -1,5 +1,7 @@
 """One short-lived process per attempt. No shell, no MCP-supplied command lines."""
 
+import contextlib
+import os
 import shutil
 import subprocess
 import sys
@@ -11,6 +13,7 @@ from filelock import FileLock
 
 from ..blender import Blender
 from ..orchestrator import atomic
+from . import dispatch
 from .catalog import (
     BASE,
     OUTPUT,
@@ -35,14 +38,24 @@ from .flow import (
     validate_glb,
 )
 
+_scheduled_log = None
+
 
 def run(argv):
+    # Scheduled pythonw starts with no standard streams; forward backend logs explicitly.
+    output = (
+        {"stdout": _scheduled_log, "stderr": subprocess.STDOUT}
+        if _scheduled_log
+        else {}
+    )
     subprocess.run(
         [str(x) for x in argv],
         check=True,
         env=windows_env() if str(argv[0]).lower() == "powershell.exe" else None,
         timeout=14400,
         stdin=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        **output,
     )
 
 
@@ -139,7 +152,10 @@ def native(root, path, s, stage, inputs, cfg):
 
     if stage == "cloth":
         blender("cloth.py", source, spec("cloth"), path)
-        return {"cloth_scene": path / "cloth.blend", "simulation": path / "simulation.json"}
+        return {
+            "cloth_scene": path / "cloth.blend",
+            "simulation": path / "simulation.json",
+        }
     if stage == "isolate":
         row = inputs["isolation"]
         if not row.get("prompt", "").strip() or not row.get("join", "").strip():
@@ -520,14 +536,20 @@ def execute(root, path, s):
     return {k: str(p) for k, p in files.items()}
 
 
-def work_once(root, job, n):
+def work_once(root, job, n, token=None):
     work = folder(root, job)
     with FileLock(str(work / "worker.lock"), timeout=5):
         with lock(work):
             s = load(root, job)
-            if s["status"] != "running" or len(s["history"]) != n:
+            if (
+                s["status"] != "running"
+                or len(s["history"]) != n
+                or s["history"][-1].get("scheduler_id") != token
+            ):
                 return
-        a = s["history"][-1]
+            a = s["history"][-1]
+            a.update(worker_entered=time.time(), pid=os.getpid())
+            atomic(work / "project.json", s)
         try:
             with FileLock(str(root / "compute.lock"), timeout=14400):
                 started = time.monotonic()
@@ -545,5 +567,33 @@ def work_once(root, job, n):
             atomic(work / "project.json", s)
 
 
+def main(root, job, n, token=None):
+    global _scheduled_log
+    if token is None:
+        work_once(root, job, n)
+        return
+    # The task may start just after reconnect has recovered it; never run it again.
+    s = load(root, job)
+    if (
+        not 1 <= n <= len(s["history"])
+        or s["history"][n - 1].get("scheduler_id") != token
+    ):
+        return
+    try:
+        with (folder(root, job) / f"v{n:03}" / "worker.log").open(
+            "a", encoding="utf-8", buffering=1
+        ) as stream:
+            _scheduled_log = stream
+            with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+                try:
+                    work_once(root, job, n, token)
+                except Exception:
+                    traceback.print_exc()
+                    raise
+    finally:
+        _scheduled_log = None
+        dispatch.discard(token)
+
+
 if __name__ == "__main__":
-    work_once(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]))
+    main(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), *sys.argv[4:])

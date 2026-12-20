@@ -104,7 +104,10 @@ def register(mcp, root):
         """Rediscover saved projects after reconnecting, without running anything."""
         return [
             {k: s[k] for k in ("id", "brief", "status", "index")}
-            for s in (read(p) for p in (root / "projects").glob("*/project.json"))
+            for s in (
+                flow.reconcile(root, p.parent.name)
+                for p in (root / "projects").glob("*/project.json")
+            )
         ]
 
     @mcp.tool()
@@ -219,7 +222,7 @@ def register(mcp, root):
 
     @mcp.tool()
     def recover_project(job: str) -> dict:
-        """Mark an abandoned worker failed after 30 seconds. Never replays generation."""
+        """Reconcile an abandoned worker; allow 30 seconds if it has not started. Never replays generation."""
         return flow.recover(root, job)
 
     @mcp.tool()
