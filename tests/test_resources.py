@@ -167,3 +167,20 @@ class StandaloneScripts(unittest.TestCase):
                 json.dumps({"blender": "local-blender"}), encoding="utf-8-sig"
             )
             self.assertEqual(find_blender(work), "local-blender")
+
+    def test_workspace_created_before_blender_install_can_rediscover_it(self):
+        from unittest.mock import patch
+        from stack3d.blender import find_blender
+        from stack3d.platform.catalog import tools
+
+        with (
+            tempfile.TemporaryDirectory() as work,
+            patch("shutil.which", return_value=None),
+            patch("stack3d.blender._windows_blender", return_value="new-install"),
+        ):
+            root = Path(work)
+            (root / "settings.json").write_text('{"blender":"blender"}')
+            self.assertEqual(find_blender(root), "new-install")
+            self.assertEqual(tools(root)["blender"], "new-install")
+            (root / "settings.json").write_text('{"blender":"operator-selected"}')
+            self.assertEqual(tools(root)["blender"], "operator-selected")

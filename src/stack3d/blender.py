@@ -9,28 +9,32 @@ SCRIPT = Path(__file__).parent / "engines/blender/blender_worker.py"
 
 
 def find_blender(workspace=None):
-    """Discover Blender without importing the platform or installed package metadata."""
+    """Honor explicit workspace executables and recheck the auto-detection default."""
     if workspace is not None:
         settings = Path(workspace) / "settings.json"
         if settings.is_file():
             configured = json.loads(settings.read_text(encoding="utf-8-sig")).get(
                 "blender"
             )
-            if configured:
+            if configured and configured != "blender":
                 return configured
-    blender = shutil.which("blender")
-    if os.name == "nt" and not blender:
-        folder = (
-            Path(os.getenv("ProgramFiles", "C:/Program Files")) / "Blender Foundation"
-        )
-        blender = next(
-            (
-                str(p)
-                for p in sorted(folder.glob("Blender */blender.exe"), reverse=True)
-            ),
-            None,
-        )
-    return blender or "blender"
+    return shutil.which("blender") or _windows_blender() or "blender"
+
+
+def _windows_blender():
+    if os.name != "nt":
+        return None
+    for key in ("ProgramFiles", "ProgramFiles(x86)"):
+        root = os.getenv(key, "C:/Program Files" if key == "ProgramFiles" else "")
+        if root:
+            directory = Path(root) / "Blender Foundation"
+            candidates = (
+                p for p in directory.glob("Blender */blender.exe") if p.is_file()
+            )
+            latest = max(candidates, default=None)
+            if latest:
+                return str(latest)
+    return None
 
 
 class Blender:

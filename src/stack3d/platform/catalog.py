@@ -48,13 +48,13 @@ def tools(root):
     path = root / "settings.json"
     cfg = read(path) if path.exists() else {}
     return {
-        "blender": find_blender(),
         "godot": shutil.which("godot") or "godot",
         "install": str(root.parent / "models" / "character"),
         "unirig": "",
         "physics_projects": {},
         "previews": True,
         **cfg,
+        "blender": find_blender(root),
     }
 
 
