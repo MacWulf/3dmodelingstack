@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 import uuid
@@ -24,17 +25,22 @@ def main():
     p.add_argument("--depth", type=int, default=8)
     p.add_argument("--texture-size", type=int, default=1024)
     p.add_argument("--output", type=Path)
-    p.add_argument("--blender")
+    p.add_argument(
+        "--workspace",
+        type=Path,
+        default=Path(os.environ.get("ASSET_WORKSPACE", ROOT / "workspace")),
+    )
+    p.add_argument("--blender", help="Override the workspace Blender executable")
     a = p.parse_args()
     source = a.source.resolve(strict=True)
     geometry = a.geometry.resolve(strict=True) if a.geometry else None
-    out = (a.output or ROOT / "workspace" / "repairs" / str(uuid.uuid4())).resolve()
+    out = (a.output or a.workspace / "repairs" / str(uuid.uuid4())).resolve()
     if out.exists():
         raise FileExistsError(
             "Choose a new output directory to retain earlier candidates"
         )
     print(f"OUTPUT: {out}", flush=True)
-    result = Blender(executable=a.blender or find_blender()).repair(
+    result = Blender(executable=a.blender or find_blender(a.workspace)).repair(
         source,
         out,
         {

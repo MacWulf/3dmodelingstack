@@ -8,8 +8,16 @@ import shutil
 SCRIPT = Path(__file__).parent / "engines/blender/blender_worker.py"
 
 
-def find_blender():
+def find_blender(workspace=None):
     """Discover Blender without importing the platform or installed package metadata."""
+    if workspace is not None:
+        settings = Path(workspace) / "settings.json"
+        if settings.is_file():
+            configured = json.loads(settings.read_text(encoding="utf-8-sig")).get(
+                "blender"
+            )
+            if configured:
+                return configured
     blender = shutil.which("blender")
     if os.name == "nt" and not blender:
         folder = (

@@ -25,7 +25,7 @@ CRITERIA = [
 def run(reference, workspace, blender=None, no_decimation=False):
     if not reference.is_file():
         raise FileNotFoundError(reference)
-    orch = Orchestrator(workspace, Blender(executable=blender or find_blender()))
+    orch = Orchestrator(workspace, Blender(executable=blender or find_blender(workspace)))
     # Unique import avoids overwriting existing user assets.
     filename = f"character-{uuid.uuid4().hex[:8]}{reference.suffix.lower()}"
     shutil.copyfile(reference, orch.root / "imports" / filename)

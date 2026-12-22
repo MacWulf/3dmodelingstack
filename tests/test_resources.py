@@ -153,3 +153,17 @@ class StandaloneScripts(unittest.TestCase):
                 check=True,
             )
         self.assertIn("--blender", result.stdout)
+
+    def test_blender_discovery_respects_workspace_without_installed_metadata(self):
+        from stack3d.blender import find_blender
+        from unittest.mock import patch
+
+        with (
+            tempfile.TemporaryDirectory() as work,
+            patch("shutil.which", return_value="system-blender"),
+        ):
+            self.assertEqual(find_blender(work), "system-blender")
+            (Path(work) / "settings.json").write_text(
+                json.dumps({"blender": "local-blender"}), encoding="utf-8-sig"
+            )
+            self.assertEqual(find_blender(work), "local-blender")
