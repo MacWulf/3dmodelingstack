@@ -74,6 +74,17 @@ For static mesh repair and reduction without a new generation, see the [repair a
 - **Other local AI or Blender generators**: configure a trusted command with `{brief}` and `{output}` placeholders. It must read the supplied brief and produce GLB at the output path. The configuration is operator-controlled; commands are not sandboxed and must not invoke paid or network services.
 - **Meshy / Tripo Studio remote MCP**: OAuth integration, live tool discovery, allowlisted read tools, staged one-time free-credit approval, remote task evidence and GLB download/import. No paid developer API calls. Free remote access is subject to live account eligibility; see [remote MCP setup and credit/privacy rules](remote-mcp.md).
 
+## MCP tool safety annotations
+
+All published tools declare the four MCP tool annotations explicitly. They describe the effects of the actual handler, not just its name. In particular:
+
+- Pure inspections of local state and evidence are read-only; a provider's read operation can still refresh cached OAuth credentials, so authenticated provider discovery/read are not declared read-only and are open-world.
+- `get_status` and `list_projects` can reconcile an abandoned worker and remove its associated scheduler task. They are state-changing, potentially destructive, and idempotent reconciliation operations; they never replay generation.
+- Creating drafts, new repair/generation candidates and staged operation records is additive; approval, review, rollback and changing existing selections are state changes that can replace decisions. Non-idempotent tools should not be automatically repeated.
+- Remote provider submissions and downloads are open-world. Local component execution is treated as local under the operator-owned no-network adapter contract; the annotations do not sandbox configured external executables or replace approval and credit checks.
+
+The offline MCP contract test enumerates the real advertised tools, verifies all four boolean hints, and sends a valid or intentionally rejected request to every tool over an in-memory MCP client/server transport. Its controlled provider, renderer and Godot fixtures are not a live service or GPU test. The existing native and workflow tests remain necessary.
+
 ## Test
 
 For the installed local TRELLIS.2 model, run the original low-poly character smoke test: `python scripts/test_librarian.py`. See [local setup](local-model.md).
