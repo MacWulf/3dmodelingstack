@@ -92,7 +92,17 @@ def render_preview(out):
         obj.location = center + d * Vector((2.8 * math.sin(theta), -2.8 * math.cos(theta), 0.03 if angle == 35 else 0))
         look(obj)
         sc.render.filepath = str(out / (label + ".png"))
-        bpy.ops.render.render(write_still=True)
+        try:
+            bpy.ops.render.render(write_still=True)
+        except RuntimeError as exc:
+            # Some CPU-only Blender builds lack the optional OIDN library.
+            # Preserve the default quality on capable builds; retry once for this
+            # specific unsupported feature, not for unrelated render failures.
+            if not sc.cycles.use_denoising or "OpenImageDenoise support" not in str(exc):
+                raise
+            sc.cycles.use_denoising = False
+            print("OpenImageDenoise unavailable; using CPU render without denoising", flush=True)
+            bpy.ops.render.render(write_still=True)
     print("OUTPUT", len(framing["objects"]), lo, hi, out)
 
 

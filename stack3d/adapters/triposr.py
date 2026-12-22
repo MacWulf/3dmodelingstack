@@ -3,9 +3,46 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shutil
+import struct
 import subprocess
 import tempfile
+
+def normalize_glb(source, output):
+    """Convert TripoSR's Z-up/+X-front coordinates into glTF Y-up/+Z-front.
+
+    Vertex colors are retained and assigned an explicit neutral material so
+    importers can display and rebake them. No texture map is manufactured here.
+    """
+    data = Path(source).read_bytes()
+    if len(data) < 20 or struct.unpack_from("<4sII", data) != (b"glTF", 2, len(data)):
+        raise ValueError("Invalid upstream GLB")
+    length, kind = struct.unpack_from("<I4s", data, 12)
+    if kind != b"JSON" or length > len(data) - 20:
+        raise ValueError("Invalid upstream GLB JSON")
+    doc = json.loads(data[20:20 + length])
+    nodes = doc["nodes"]
+    # Column-major rotation: (x, y, z) -> (y, z, x), determinant +1.
+    for scene in doc["scenes"]:
+        index = len(nodes)
+        nodes.append({"name": "TripoSR coordinate conversion", "children": scene["nodes"],
+                      "matrix": [0,0,1,0, 1,0,0,0, 0,1,0,0, 0,0,0,1]})
+        scene["nodes"] = [index]
+    material = None
+    for mesh in doc["meshes"]:
+        for primitive in mesh["primitives"]:
+            if "COLOR_0" not in primitive.get("attributes", {}) or "material" in primitive:
+                continue
+            if material is None:
+                material = len(doc.setdefault("materials", []))
+                doc["materials"].append({"name": "TripoSR vertex colour", "pbrMetallicRoughness": {
+                    "baseColorFactor": [1,1,1,1], "metallicFactor": 0, "roughnessFactor": 1}})
+            primitive["material"] = material
+    encoded = json.dumps(doc, separators=(",", ":")).encode("utf-8")
+    encoded += b" " * (-len(encoded) % 4)
+    binary = data[20 + length:]
+    Path(output).write_bytes(struct.pack("<4sIII4s", b"glTF", 2, 20 + len(encoded) + len(binary),
+                                        len(encoded), b"JSON") + encoded + binary)
+
 
 def run(repo, weights, brief, output, device):
     repo,weights=Path(repo).resolve(),Path(weights).resolve()
@@ -16,13 +53,16 @@ def run(repo, weights, brief, output, device):
     if len(refs)!=1:
         raise ValueError("TripoSR adapter needs one foreground reference image")
     with tempfile.TemporaryDirectory() as tmp:
+        # Upstream creates the per-image directory only during background removal.
+        # Our offline path disables it, so create the directory before export.
+        (Path(tmp) / "0").mkdir()
         env={**os.environ,"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1"}
         # Upstream bake-texture path may output non-GLB data; use vertex colors.
         subprocess.run([os.sys.executable,str(repo/"run.py"),str(Path(refs[0]).resolve()),
             "--pretrained-model-name-or-path",str(weights),"--device",device,
             "--output-dir",tmp,"--model-save-format","glb","--no-remove-bg"],
             cwd=repo,env=env,check=True)
-        shutil.copyfile(Path(tmp)/"0"/"mesh.glb",output)
+        normalize_glb(Path(tmp)/"0"/"mesh.glb", output)
 
 def main():
     p=argparse.ArgumentParser()
