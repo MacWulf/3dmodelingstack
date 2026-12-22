@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 def normalize_glb(source, output):
-    """Convert TripoSR's Z-up/+X-front coordinates into glTF Y-up/+Z-front.
+    """Convert TripoSR's Z-up/-X-front coordinates into glTF Y-up/+Z-front.
 
     Vertex colors are retained and assigned an explicit neutral material so
     importers can display and rebake them. No texture map is manufactured here.
@@ -21,11 +21,11 @@ def normalize_glb(source, output):
         raise ValueError("Invalid upstream GLB JSON")
     doc = json.loads(data[20:20 + length])
     nodes = doc["nodes"]
-    # Column-major rotation: (x, y, z) -> (y, z, x), determinant +1.
+    # Column-major rotation: (x, y, z) -> (-y, z, -x), determinant +1.
     for scene in doc["scenes"]:
         index = len(nodes)
         nodes.append({"name": "TripoSR coordinate conversion", "children": scene["nodes"],
-                      "matrix": [0,0,1,0, 1,0,0,0, 0,1,0,0, 0,0,0,1]})
+                      "matrix": [0,0,-1,0, -1,0,0,0, 0,1,0,0, 0,0,0,1]})
         scene["nodes"] = [index]
     material = None
     for mesh in doc["meshes"]:

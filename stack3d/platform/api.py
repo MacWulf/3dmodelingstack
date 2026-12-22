@@ -149,7 +149,7 @@ def register(mcp, root):
         return flow.status(root, job)
 
     @mcp.tool(annotations=ToolAnnotations(
-        readOnlyHint=False, destructiveHint=False,
+        readOnlyHint=False, destructiveHint=True,
         idempotentHint=False, openWorldHint=False,
     ))
     def run_next_step(job: str, inputs: dict | None = None) -> dict:
@@ -157,7 +157,7 @@ def register(mcp, root):
         return flow.start(root, job, inputs)
 
     @mcp.tool(annotations=ToolAnnotations(
-        readOnlyHint=False, destructiveHint=False,
+        readOnlyHint=False, destructiveHint=True,
         idempotentHint=False, openWorldHint=False,
     ))
     def repair_asset(job: str, options: dict) -> dict:

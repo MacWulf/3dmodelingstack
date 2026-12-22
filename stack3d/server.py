@@ -71,14 +71,14 @@ def build(root):
         """Create a separate static repair candidate from existing source; inspect previews before review."""
         return orch.repair_version(job,source_version,notes,options)
     @mcp.tool(annotations=ToolAnnotations(
-        readOnlyHint=False, destructiveHint=False,
+        readOnlyHint=False, destructiveHint=True,
         idempotentHint=True, openWorldHint=True,
     ))
     async def remote_provider_tools(provider:str)->list[dict]:
         """Discover authenticated Meshy/Tripo Studio MCP tools and live input schemas. No generation; OAuth refresh may update local credentials."""
         return await remote().list(provider)
     @mcp.tool(annotations=ToolAnnotations(
-        readOnlyHint=False, destructiveHint=False,
+        readOnlyHint=False, destructiveHint=True,
         idempotentHint=True, openWorldHint=True,
     ))
     async def remote_provider_read(provider:str, tool:str, arguments:dict)->dict:
@@ -118,7 +118,7 @@ def build(root):
         """Retrieve actual remote tool response for polling/export. Keep any signed links local."""
         return remote().result(operation)
     @mcp.tool(annotations=ToolAnnotations(
-        readOnlyHint=False, destructiveHint=False,
+        readOnlyHint=False, destructiveHint=True,
         idempotentHint=False, openWorldHint=True,
     ))
     async def remote_asset_read(job:str, provider:str, tool:str, arguments:dict)->dict:

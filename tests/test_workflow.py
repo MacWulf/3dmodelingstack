@@ -170,7 +170,12 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(unpack_from("<4sII",data),(b"glTF",2,len(data)))
         length=unpack_from("<I",data,12)[0]
         d=json.loads(data[20:20+length])
-        self.assertEqual(d["nodes"][1]["matrix"], [0,0,1,0,1,0,0,0,0,1,0,0,0,0,0,1])
+        matrix = d["nodes"][1]["matrix"]
+        def transform(v):
+            return tuple(sum(matrix[4*j+i]*v[j] for j in range(3)) for i in range(3))
+        self.assertEqual(transform((-1,0,0)), (0,0,1))  # front
+        self.assertEqual(transform((0,0,1)), (0,1,0))   # up
+        self.assertEqual(transform((0,1,0)), (-1,0,0))  # handedness
         self.assertEqual(d["nodes"][1]["children"],[0])
         primitive=d["meshes"][0]["primitives"][0]
         self.assertEqual(primitive["attributes"]["COLOR_0"],1)
