@@ -24,7 +24,8 @@ from .catalog import (
     gpu,
     missing,
     read,
-    tools,
+    settings,
+    resolve_tools,
     windows_env,
 )
 from .flow import (
@@ -99,9 +100,10 @@ def adapter(spec, path, s, inputs):
 def execute(root, path, s):
     a = s["history"][-1]
     stage = a["stage"]
-    cfg = tools(root)
+    configured = settings(root)
+    cfg = resolve_tools(configured)
     params = read(path / "inputs.json")
-    if digest(Path(s["file"])) != s["sha256"] or fingerprint(cfg) != s["settings"]:
+    if digest(Path(s["file"])) != s["sha256"] or fingerprint(configured) != s["settings"]:
         raise ValueError("Source or runtime settings changed")
     for previous in s["history"][:-1]:
         if previous["decision"] == "approve":

@@ -44,18 +44,32 @@ OUTPUT = {
 }
 
 
-def tools(root):
+def settings(root):
+    """Fingerprint operator choices independently of executable discovery."""
     path = root / "settings.json"
     cfg = read(path) if path.exists() else {}
     return {
-        "godot": shutil.which("godot") or "godot",
+        "godot": "godot",
+        "blender": "blender",
         "install": str(root.parent / "models" / "character"),
         "unirig": "",
         "physics_projects": {},
         "previews": True,
         **cfg,
-        "blender": find_blender(root),
     }
+
+
+def resolve_tools(cfg):
+    resolved = dict(cfg)
+    if cfg["blender"] == "blender":
+        resolved["blender"] = find_blender()
+    if cfg["godot"] == "godot":
+        resolved["godot"] = shutil.which("godot") or "godot"
+    return resolved
+
+
+def tools(root):
+    return resolve_tools(settings(root))
 
 
 def windows_env():
@@ -334,7 +348,7 @@ def select(root, component=None, trial=None):
             if (
                 not trial
                 or trial["status"] != "complete"
-                or trial["settings"] != fingerprint(tools(root))
+                or trial["settings"] != fingerprint(settings(root))
                 or not any(
                     a["component"] == component
                     and a["decision"] == "approve"

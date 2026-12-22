@@ -30,6 +30,7 @@ from .catalog import (
     missing,
     read,
     tools,
+    settings,
 )
 
 
@@ -102,7 +103,7 @@ def create(
         "status": "draft",
         "max_attempts": max_attempts,
         "history": [],
-        "settings": fingerprint(tools(root)),
+        "settings": fingerprint(settings(root)),
     }
     atomic(work / "project.json", state)
     return status(root, job)
@@ -378,7 +379,7 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
         if set(step["required"]) - inputs.keys():
             extra = " " + proposal["reason"] if repair is None and proposal else ""
             raise ValueError("Supply inputs: " + str(step["required"]) + "." + extra)
-        if s["stack"] != VERSION or s["settings"] != fingerprint(tools(root)):
+        if s["stack"] != VERSION or s["settings"] != fingerprint(settings(root)):
             raise ValueError(
                 "Runtime changed. Restore the pinned version/settings or start a new project"
             )

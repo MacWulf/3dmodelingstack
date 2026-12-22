@@ -70,6 +70,20 @@ class Platform(unittest.TestCase):
         atomic(self.manifest, self.spec)
         cli.manage(self.root, "install-component", self.manifest)
 
+    def test_auto_discovery_does_not_invalidate_saved_projects(self):
+        path = self.root / "settings.json"
+        atomic(path, {"blender": "blender", "previews": False})
+        with patch.object(catalog, "find_blender", return_value="blender"):
+            job = flow.create(self.root, "verify", "source.glb", "mesh", "mesh")["id"]
+            flow.approve(self.root, job)
+        with patch.object(catalog, "find_blender", return_value="new-install"):
+            self.assertEqual(self.step(job)["status"], "review")
+        other = self.create()
+        flow.approve(self.root, other)
+        atomic(path, {"blender": "explicit-path", "previews": False})
+        with self.assertRaisesRegex(ValueError, "Runtime changed"):
+            self.step(other)
+
     def create(self, **kwargs):
         return flow.create(
             self.root,
