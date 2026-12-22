@@ -2,8 +2,28 @@ from pathlib import Path
 import json
 import subprocess
 import math
+import os
+import shutil
 
 SCRIPT = Path(__file__).parent / "engines/blender/blender_worker.py"
+
+
+def find_blender():
+    """Discover Blender without importing the platform or installed package metadata."""
+    blender = shutil.which("blender")
+    if os.name == "nt" and not blender:
+        folder = (
+            Path(os.getenv("ProgramFiles", "C:/Program Files")) / "Blender Foundation"
+        )
+        blender = next(
+            (
+                str(p)
+                for p in sorted(folder.glob("Blender */blender.exe"), reverse=True)
+            ),
+            None,
+        )
+    return blender or "blender"
+
 
 class Blender:
     def __init__(self, executable="blender", timeout=600):
@@ -12,43 +32,111 @@ class Blender:
     def process(self, source, output_dir, options):
         output_dir.mkdir(parents=True, exist_ok=True)
         request = output_dir / "blender-request.json"
-        request.write_text(json.dumps({"input":str(source), "output":str(output_dir), **options}), encoding="utf-8")
-        proc = subprocess.run([self.executable, "-b", "--factory-startup", "--disable-autoexec",
-            "--python-exit-code", "1", "--python", str(SCRIPT), "--", str(request)],
-            capture_output=True, text=True, timeout=self.timeout, stdin=subprocess.DEVNULL)
-        (output_dir / "blender.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
+        request.write_text(
+            json.dumps({"input": str(source), "output": str(output_dir), **options}),
+            encoding="utf-8",
+        )
+        proc = subprocess.run(
+            [
+                self.executable,
+                "-b",
+                "--factory-startup",
+                "--disable-autoexec",
+                "--python-exit-code",
+                "1",
+                "--python",
+                str(SCRIPT),
+                "--",
+                str(request),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=self.timeout,
+            stdin=subprocess.DEVNULL,
+        )
+        (output_dir / "blender.log").write_text(
+            proc.stdout + proc.stderr, encoding="utf-8"
+        )
         if proc.returncode:
-            raise RuntimeError(f"Blender failed ({proc.returncode}); see {output_dir / 'blender.log'}")
+            raise RuntimeError(
+                f"Blender failed ({proc.returncode}); see {output_dir / 'blender.log'}"
+            )
         return json.loads((output_dir / "technical.json").read_text(encoding="utf-8"))
-
 
     def repair(self, source, output_dir, options, geometry=None):
         """Generate a separate static repair candidate. No automatic acceptance."""
-        settings={"method":"solid_remesh","target_triangles":15000,"depth":8,
-                  "voxel_fraction":0.0035,"texture_size":1024,
-                  "cage_fraction":0.025,"ray_fraction":0.07}
-        if set(options)-set(settings):
+        settings = {
+            "method": "solid_remesh",
+            "target_triangles": 15000,
+            "depth": 8,
+            "voxel_fraction": 0.0035,
+            "texture_size": 1024,
+            "cage_fraction": 0.025,
+            "ray_fraction": 0.07,
+        }
+        if set(options) - set(settings):
             raise ValueError("Unknown repair option")
         settings.update(options)
-        if settings["method"] not in {"solid_remesh","voxel_remesh","decimate"}:
+        if settings["method"] not in {"solid_remesh", "voxel_remesh", "decimate"}:
             raise ValueError("Unknown repair strategy")
-        for key,lo,hi in (("target_triangles",100,200000),("depth",6,9),("texture_size",256,2048)):
-            if type(settings[key]) is not int or not lo<=settings[key]<=hi:
+        for key, lo, hi in (
+            ("target_triangles", 100, 200000),
+            ("depth", 6, 9),
+            ("texture_size", 256, 2048),
+        ):
+            if type(settings[key]) is not int or not lo <= settings[key] <= hi:
                 raise ValueError(f"Invalid {key}")
-        for key,lo,hi in (("voxel_fraction",0.001,0.03),("cage_fraction",0.001,0.1),("ray_fraction",0.005,0.2)):
-            if type(settings[key]) not in (int,float) or not math.isfinite(settings[key]) or not lo<=settings[key]<=hi:
+        for key, lo, hi in (
+            ("voxel_fraction", 0.001, 0.03),
+            ("cage_fraction", 0.001, 0.1),
+            ("ray_fraction", 0.005, 0.2),
+        ):
+            if (
+                type(settings[key]) not in (int, float)
+                or not math.isfinite(settings[key])
+                or not lo <= settings[key] <= hi
+            ):
                 raise ValueError(f"Invalid {key}")
-        if settings["ray_fraction"]<settings["cage_fraction"]:
+        if settings["ray_fraction"] < settings["cage_fraction"]:
             raise ValueError("Ray distance must be at least cage extrusion")
-        output_dir=Path(output_dir)
-        output_dir.mkdir(parents=True,exist_ok=True)
-        request=output_dir/"repair-request.json"
-        request.write_text(json.dumps({"input":str(source),"geometry":str(geometry) if geometry else None,
-                    "output":str(output_dir),**settings},indent=2),encoding="utf-8")
-        proc=subprocess.run([self.executable,"-b","--factory-startup","--disable-autoexec",
-            "--python-exit-code","1","--python",str(SCRIPT.with_name("repair_worker.py")),"--",str(request)],
-            capture_output=True,text=True,timeout=max(self.timeout,1200),stdin=subprocess.DEVNULL)
-        (output_dir/"repair.log").write_text(proc.stdout+proc.stderr,encoding="utf-8")
+        output_dir = Path(output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        request = output_dir / "repair-request.json"
+        request.write_text(
+            json.dumps(
+                {
+                    "input": str(source),
+                    "geometry": str(geometry) if geometry else None,
+                    "output": str(output_dir),
+                    **settings,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        proc = subprocess.run(
+            [
+                self.executable,
+                "-b",
+                "--factory-startup",
+                "--disable-autoexec",
+                "--python-exit-code",
+                "1",
+                "--python",
+                str(SCRIPT.with_name("repair_worker.py")),
+                "--",
+                str(request),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=max(self.timeout, 1200),
+            stdin=subprocess.DEVNULL,
+        )
+        (output_dir / "repair.log").write_text(
+            proc.stdout + proc.stderr, encoding="utf-8"
+        )
         if proc.returncode:
-            raise RuntimeError(f"Blender repair failed ({proc.returncode}); see {output_dir/'repair.log'}")
-        return json.loads((output_dir/"technical.json").read_text(encoding="utf-8"))
+            raise RuntimeError(
+                f"Blender repair failed ({proc.returncode}); see {output_dir / 'repair.log'}"
+            )
+        return json.loads((output_dir / "technical.json").read_text(encoding="utf-8"))

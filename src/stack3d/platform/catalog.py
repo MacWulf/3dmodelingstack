@@ -14,6 +14,7 @@ from filelock import FileLock
 
 from ..storage import atomic, read as read, digest as digest, fingerprint as fingerprint
 from ..providers import configured
+from ..blender import find_blender
 
 BASE = Path(__file__).resolve().parents[1]
 VERSION = version("3d-asset-orchestrator")
@@ -46,20 +47,8 @@ OUTPUT = {
 def tools(root):
     path = root / "settings.json"
     cfg = read(path) if path.exists() else {}
-    blender = shutil.which("blender")
-    if os.name == "nt" and not blender:
-        folder = (
-            Path(os.getenv("ProgramFiles", "C:/Program Files")) / "Blender Foundation"
-        )
-        blender = next(
-            (
-                str(p)
-                for p in sorted(folder.glob("Blender */blender.exe"), reverse=True)
-            ),
-            None,
-        )
     return {
-        "blender": blender or "blender",
+        "blender": find_blender(),
         "godot": shutil.which("godot") or "godot",
         "install": str(root.parent / "models" / "character"),
         "unirig": "",

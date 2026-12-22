@@ -10,10 +10,9 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from stack3d.blender import Blender
+from stack3d.blender import Blender, find_blender
 from stack3d.orchestrator import Orchestrator
 
-from stack3d.platform.catalog import tools
 
 DESCRIPTION = "Reconstruct the full character from the supplied image. Target about 3500 triangles before UV and PBR texture baking."
 CRITERIA = [
@@ -26,9 +25,7 @@ CRITERIA = [
 def run(reference, workspace, blender=None, no_decimation=False):
     if not reference.is_file():
         raise FileNotFoundError(reference)
-    orch = Orchestrator(
-        workspace, Blender(executable=blender or tools(workspace)["blender"])
-    )
+    orch = Orchestrator(workspace, Blender(executable=blender or find_blender()))
     # Unique import avoids overwriting existing user assets.
     filename = f"character-{uuid.uuid4().hex[:8]}{reference.suffix.lower()}"
     shutil.copyfile(reference, orch.root / "imports" / filename)

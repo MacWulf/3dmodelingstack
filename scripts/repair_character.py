@@ -8,8 +8,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from stack3d.blender import Blender
-from stack3d.platform.catalog import tools
+from stack3d.blender import Blender, find_blender
 
 
 def main():
@@ -35,9 +34,7 @@ def main():
             "Choose a new output directory to retain earlier candidates"
         )
     print(f"OUTPUT: {out}", flush=True)
-    result = Blender(
-        executable=a.blender or tools(ROOT / "workspace")["blender"]
-    ).repair(
+    result = Blender(executable=a.blender or find_blender()).repair(
         source,
         out,
         {
