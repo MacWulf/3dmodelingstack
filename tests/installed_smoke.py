@@ -36,6 +36,9 @@ async def main(home):
                 "compare_components",
                 "export_project",
             } <= tools
+            for topic in ("character-guide", "baseline", "secondary-physics-guide", "fit"):
+                response = await client.call_tool("get_guidance", {"topic": topic})
+                assert not response.isError and response.content[0].text, topic
             for name in skills:
                 response = await client.call_tool("get_guidance", {"topic": name})
                 assert not response.isError and name in response.content[0].text

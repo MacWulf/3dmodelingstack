@@ -6,7 +6,7 @@
 
 *Marcelline, created with Stack3D from a single reference image and a single prompt.*
 
-[Install](docs/installation.md) · [Agent setup](AGENTS.md) · [Windows GPU pipeline](baseline/README.md) · [Workflow reference](docs/workflow-reference.md)
+[Install](docs/installation.md) · [Agent setup](AGENTS.md) · [Windows GPU pipeline](src/stack3d/guides/character.md) · [Workflow reference](docs/workflow-reference.md)
 
 ## Try a prompt
 
@@ -33,19 +33,19 @@ python -I $launcher self-test
 
 Add `--codex` to the install command to register the local MCP server with Codex CLI. For another stdio MCP client, use the command in the generated `plugin/mcp.json`. See [agent setup](AGENTS.md) for the full handoff.
 
-The core install does not include model weights. To generate characters, [set up the native Windows GPU backends](docs/installation.md#karaktergenerálás) separately. That route uses an NVIDIA GPU, the pinned ComfyUI stack and Blender. Use the Godot console executable for import and motion checks. For a test with configured Blender and Godot but **without model inference**, run:
+The core install does not include model weights. To generate characters, [set up the native Windows GPU backends](docs/installation.md#character-generation) separately. That route uses an NVIDIA GPU, the pinned ComfyUI stack and Blender. Use the Godot console executable for import and motion checks. For a test with configured Blender and Godot but **without model inference**, run:
 
 ```powershell
 python -I $launcher self-test --head-nod
 ```
 
-If something is missing, run `doctor` first. The [installation guide](docs/installation.md) covers paths, setup and Windows background-worker behavior. The [WTiVo notes](baseline/README.md#wtivo-timeout-and-fallback-native-windows) explain the mesh-repair timeout and retry behavior.
+If something is missing, run `doctor` first. The [installation guide](docs/installation.md) covers paths, setup and Windows background-worker behavior. The [WTiVo notes](src/stack3d/guides/character.md#wtivo-timeout-and-fallback-native-windows) explain the mesh-repair timeout and retry behavior.
 
 ## Explore the stack
 
 - [Character workflow, MCP API and development tests](docs/workflow-reference.md)
 - [Local models and component overrides](docs/components.md)
 - [Mesh repair and quality checks](docs/repair-workflow.md)
-- [What's been tested](docs/test-results.md)
+- [Testing and verification](docs/verification.md)
 
-The character pipeline builds on [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and components including [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) and [UniRig](https://github.com/VAST-AI-Research/UniRig). See [provenance and redistribution](baseline/README.md#provenance-and-redistribution) before reusing upstream models or distributing assets. Model weights are not bundled, and license terms vary by component.
+The character pipeline builds on [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and components including [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) and [UniRig](https://github.com/VAST-AI-Research/UniRig). See [provenance and redistribution](src/stack3d/guides/character.md#provenance-and-redistribution) before reusing upstream models or distributing assets. Model weights are not bundled, and license terms vary by component.

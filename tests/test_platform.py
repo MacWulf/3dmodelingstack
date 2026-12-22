@@ -12,7 +12,7 @@ from unittest.mock import patch
 from filelock import FileLock
 
 from stack3d.orchestrator import atomic
-from stack3d.platform import catalog, cli, flow, worker
+from stack3d.platform import catalog, cli, flow, worker, planning
 
 
 def fixture(path, external=False):
@@ -273,7 +273,7 @@ class Platform(unittest.TestCase):
 
     def test_fallback_is_planned_and_explicit_choice_wins(self):
         with patch.object(
-            flow,
+            planning,
             "missing",
             side_effect=lambda spec, *_: ["no WSL"] if spec["id"] == "unirig" else [],
         ):
@@ -303,12 +303,12 @@ class Platform(unittest.TestCase):
                 self.assertEqual(s["asset"], s["file"])
                 self.review(job, i)
 
-            def fake(root, path, *_):
-                file = path / "assembly.glb"
+            def fake(stage):
+                file = stage.path / "assembly.glb"
                 fixture(file)
                 return {"asset": file}
 
-            with patch.object(worker, "native", side_effect=fake):
+            with patch.object(worker.Stage, "execute", autospec=True, side_effect=fake):
                 flow.start(self.root, job, {"fit": {}}, sync=True)
             s = flow.reopen_part(self.root, job, 3, "glasses", "Wrong frame width")
             self.assertEqual(s["step"]["part"], "glasses")

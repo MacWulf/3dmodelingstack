@@ -13,13 +13,13 @@ import sys
 import venv
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT/"src"))
 from stack3d.adapters.trellis2 import MODEL_FILES  # noqa: E402
 
 COMFY_SHA = "f87f531462dd4dab331ee3ae66eeae4e21b73cd1"
 COMFY_URL = "https://github.com/Comfy-Org/ComfyUI.git"
 PROVIDER_ID = "trellis2-local"
-ADAPTER = ROOT/"stack3d"/"adapters"/"trellis2.py"
+ADAPTER = ROOT/"src"/"stack3d"/"adapters"/"trellis2.py"
 
 
 def call(*args, **kwargs):

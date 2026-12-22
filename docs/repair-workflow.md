@@ -47,4 +47,4 @@ animated characters and deformation-ready retopology are not implemented.
 Only base color and metallic/roughness are rebaked initially; other material
 channels are not guaranteed. Quality scoring remains the connected client's
 responsibility; do not auto-accept candidates or assume mesh operations
-produce deterministic creative quality. See [test results](test-results.md).
+produce deterministic creative quality. See [test results](verification.md).

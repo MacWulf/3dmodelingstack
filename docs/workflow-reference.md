@@ -10,7 +10,7 @@ To build a portable installer ZIP and checksum, install Python 3.11+ and the Pyt
 
 ## Independent parts
 
-Give a local agent the image and a request like “Keep the same camera. Rebuild my character with the glasses separate, preserve both sleeves and replace the hands inside the cuffs. Check the fit and the walk.” The agent can read [the packaged procedure](../stack3d/platform/skills/part-assembly/SKILL.md) with get_guidance("part-assembly"). The method follows [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and extends its crop and reconstruction workflow with separate hand and glasses recipes, measured placement and selective retries.
+Give a local agent the image and a request like “Keep the same camera. Rebuild my character with the glasses separate, preserve both sleeves and replace the hands inside the cuffs. Check the fit and the walk.” The agent can read [the packaged procedure](../src/stack3d/platform/skills/part-assembly/SKILL.md) with get_guidance("part-assembly"). The method follows [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and extends its crop and reconstruction workflow with separate hand and glasses recipes, measured placement and selective retries.
 
 ~~~json
 {"source":"image","target":"animated","parts":["glasses","hand"],"quality":"high","extras":["finish"]}
@@ -26,7 +26,7 @@ Pass the same options to plan_workflow and create_project. For a registered loca
 4. Inspect the evidence with get_evidence. Call review_step with approve, revise or stop and real findings. A rejected generation can be repaired with repair_asset. An interrupted worker can be marked failed with recover_project. Successful evidence stays intact.
 5. Call export_project after the verification review. The return value identifies deliverables on disk. Optional Godot physics belongs to the project scene.
 
-The coherent route uses PixelArtistry, TRELLIS.2, UltraTex and Blender retargeting. Automatic planning uses UniRig when available and a reviewable Blender biped template when prerequisites are missing. Explicit choices stay pinned. The split extra separates a weighted head and runs the native Godot motion comparison. The native Windows GPU setup is separate from the core installer. See the [baseline](../baseline/README.md) for runtime prerequisites and test limits. CPU drafts, SkinTokens and PartCrafter are advanced manual routes. Public plugin distribution and an empty-machine Windows installation have not been verified.
+The coherent route uses PixelArtistry, TRELLIS.2, UltraTex and Blender retargeting. Automatic planning uses UniRig when available and a reviewable Blender biped template when prerequisites are missing. Explicit choices stay pinned. The split extra separates a weighted head and runs the native Godot motion comparison. The native Windows GPU setup is separate from the core installer. See the [character guide](../src/stack3d/guides/character.md) for runtime prerequisites and test limits. CPU drafts, SkinTokens and PartCrafter are advanced manual routes. Public plugin distribution and an empty-machine Windows installation have not been verified.
 
 ## Original general asset API
 
@@ -85,22 +85,10 @@ All published tools declare the four MCP tool annotations explicitly. They descr
 
 The offline MCP contract test enumerates the real advertised tools, verifies all four boolean hints, and sends a valid or intentionally rejected request to every tool over an in-memory MCP client/server transport. Its controlled provider, renderer and Godot fixtures are not a live service or GPU test. The existing native and workflow tests remain necessary.
 
-## Test
+## Verification
 
-For the installed local TRELLIS.2 model, run the original low-poly character smoke test: `python scripts/test_librarian.py`. See [local setup](local-model.md).
-
-```bash
-python -m unittest discover -s tests -v
-python -m unittest discover -s baseline/tests -v
-python -m stack3d.platform.cli self-test
-# With configured native Blender and Godot (no GPU models needed):
-stack3d self-test --head-nod
-python tests/native_smoke.py
-python tests/parts_smoke.py
-```
-
-The native smoke generates an original fixture in Blender, exercises the MCP stdio protocol, reopens the blend file, checks GLB roundtrip and previews, tests Godot import, and exercises review transitions with explicitly synthetic scores. The separate head-nod smoke retargets a small motion on a procedural two-bone fixture, checks the animated neck seam, and verifies that Godot preserves the export. It does not approve any character's walk, run, joint deformation or foot contact. Separate visual inspection is documented in [test results](test-results.md).
+See the [verification guide](verification.md) for developer tests and release checks.
 
 ## General asset API scope
 
-Implemented as a first vertical slice: persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Static mesh reconstruction and base color/metallic-roughness rebaking are implemented as reviewable repair candidates. Automatic creative sculpt/animation-ready retopology, general-purpose PBR baking, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](architecture.md).
+The static workflow supports persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Static mesh reconstruction and base color/metallic-roughness rebaking are implemented as reviewable repair candidates. Automatic creative sculpt/animation-ready retopology, general-purpose PBR baking, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](architecture.md).

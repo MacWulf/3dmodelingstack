@@ -1,6 +1,6 @@
-# Asset workflow rules and archived experiments
+# Asset workflow rules
 
-This is guidance for choosing a route, not a second runtime. The supported native Windows workflow, setup and executable stages are in the [unified baseline](../baseline/README.md#unified-entry-point).
+This is guidance for choosing a route, not a second runtime. The supported native Windows workflow, setup and executable stages are in the [character guide](../src/stack3d/guides/character.md#unified-entry-point).
 
 ## Decide what should be separate
 
@@ -13,12 +13,5 @@ This is guidance for choosing a route, not a second runtime. The supported nativ
 
 - Retain the approved asset, original dense mesh, clean references and UV source. Compare variants with the same camera and light. Check silhouette and geometry separately from unlit Base Color and lit PBR.
 - If geometry is good and only color is defective, keep the geometry, UVs and rig. A projection defect calls for a rebake. A defective source color can justify an optional UltraTex Base Color candidate, provided the reference is clean and the surface and UV correspondence can be verified. Check that the selected transfer does not alter skin, clips or other channels.
-- The standalone UltraTex paint-transfer script and older MCP routes are archived experiments, not commands supported on main. The active baseline runs its pinned UltraTex graph for character generation and has its own optional dense-to-light normal-detail stage.
-- For motion, verify a fresh engine import plus actual poses, and inspect deformations visually. Missing evidence is not a pass. These archived methods do not provide general joint correction or cloth simulation.
-
-## Reproducible snapshots of the superseded code
-
-- [Character repair and standalone UltraTex](https://github.com/MacWulf/3dmodelingstack/tree/archive/2026-12-20/character-workflow): exact former experimental branch, including the matched-UV paint transfer, controlled texture comparisons and its setup notes.
-- [Asset decomposition and quality routing](https://github.com/MacWulf/3dmodelingstack/tree/archive/2026-12-20/asset-decomposition): exact former policy, CLI/MCP router, static split/assembly tests and finishing experiment.
-
-Tags preserve the original source for future targeted reuse without creating parallel supported workflows. No test assets or generated outputs were added to main.
+- The character pipeline uses the pinned UltraTex graph for texturing. Transfer fine surface detail from the aligned dense mesh only after checking the UVs.
+- For motion, verify a fresh engine import plus actual poses, and inspect deformations visually. Missing evidence is not a pass.

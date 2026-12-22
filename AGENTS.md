@@ -1,6 +1,6 @@
 # Stack3D operator entry point
 
-For an installation request use the steps below. For repository development work on a branch and run the test suites in README.md. Never commit generated assets, models, machine paths or credentials.
+For an installation request use the steps below. For repository development work on a branch and follow the verification steps in docs/verification.md. Use English for code, documentation and contributions. Never commit generated assets, models, machine paths or credentials.
 
 1. Work locally on the intended machine. Prefer a verified release ZIP or the user's chosen Git revision. Read docs/installation.md here. Use a dedicated user-writable Windows path without commas for UniRig. Do not edit global execution policy.
 2. Check disk, GPU, Python 3.11+ and the requested client. Use Python 3.12 for the Windows generation environment. Inspect existing settings before provisioning. Report GPU downloads and license or admin requirements before undertaking them. Never enable paid services.
