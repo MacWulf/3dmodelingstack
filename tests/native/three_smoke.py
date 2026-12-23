@@ -63,6 +63,7 @@ async def run(root, archive, chromium):
         page.on("pageerror", lambda e: errors.append(str(e)))
         await page.goto(Path(result["html"]).as_uri())
         await page.locator("#status").filter(has_text="triangles").wait_for()
+        assert (await page.locator("#status").inner_text()).startswith("12 triangles")
         await page.locator("#play").click()
         assert await page.locator("#play").inner_text() == "Play"
         await page.locator("#wire").click()

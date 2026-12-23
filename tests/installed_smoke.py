@@ -30,6 +30,9 @@ async def main(home):
             assert {
                 "get_status",
                 "recommend_tools",
+                "inspect_reference",
+                "plan_components",
+                "measure_geometry",
                 "preview_glb",
                 "score_candidate",
                 "revisit_part",

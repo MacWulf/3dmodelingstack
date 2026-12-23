@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as tmp:
             if p.is_file()
             and "__pycache__" not in p.parts
             and p.suffix
-            in {".html", ".py", ".md", ".gd", ".godot", ".json", ".sh", ".ps1", ".txt"}
+            in {".mjs", ".html", ".py", ".md", ".gd", ".godot", ".json", ".sh", ".ps1", ".txt"}
         }
         missing = required - members
         unexpected = {

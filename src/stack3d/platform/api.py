@@ -5,7 +5,7 @@ from pathlib import Path
 from mcp.server.fastmcp import Image
 from mcp.types import ToolAnnotations
 
-from . import flow, planning, routing, three
+from . import components, flow, planning, routing, three
 from .catalog import BASE, VERSION, digest, doctor, read, select, settings
 
 
@@ -15,9 +15,12 @@ def register(mcp, root):
         idempotentHint=True, openWorldHint=False,
     ))
     def get_capabilities() -> dict:
-        """Start here. Local character workflows use create_project. For static props use create_asset."""
+        """Start here. New character references use inspect_reference then plan_components. For static props use create_asset."""
         return {
             "version": VERSION,
+            "generators": components.GENERATORS,
+            "ornament_recipe": "get_guidance(ornaments), get_guidance(part-assembly)",
+            "character_planner": "plan_components",
             "routing": {"tool": "recommend_tools", "goals": routing.GOALS},
             "sources": list(planning.ROUTES),
             "targets": list(planning.TARGETS),
@@ -26,7 +29,7 @@ def register(mcp, root):
             "quality": ["auto", "preview", "standard", "high", "production"],
             "remesh": {"default": "cumesh", "selected": settings(root)["remesh_backend"], "alternatives": ["cgal", "wtivo"], "wtivo_cpu_limit": settings(root)["wtivo_cpu_limit"], "body_triangle_budget": planning.BUDGETS["body"], "configuration": "operator-owned workspace/settings.json; create a new project to switch"},
             "imports": str(root / "imports"),
-            "workflow": "check_environment, plan_workflow, create_project, explicit user brief approval, approve_project, run_next_step. Poll get_status. Inspect get_evidence then review_step. Repeat until export_project.",
+            "workflow": "check_environment, inspect_reference and plan_components for new characters or plan_workflow, create_project, explicit user brief approval, approve_project, run_next_step. Poll get_status. Inspect get_evidence then review_step. Repeat until export_project.",
             "templates": list(planning.TEMPLATES),
             "skills": [
                 p.parent.name
@@ -50,6 +53,56 @@ def register(mcp, root):
     def list_components() -> list[dict]:
         """List installed local options by stage with defaults and missing dependencies."""
         return doctor(root)["components"]
+
+    @mcp.tool(annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False,
+    ))
+    def inspect_reference(source_file: str) -> Image:
+        """View a workspace reference before planning. Identify visible details and seam covers."""
+        path = flow.incoming(root, source_file, {".png", ".jpg", ".jpeg", ".webp"})
+        return Image(path=path, format="jpeg" if path.suffix.lower() == ".jpg" else path.suffix[1:].lower())
+
+    @mcp.tool(annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False,
+    ))
+    def measure_geometry(job: str):
+        """Return front image and calibrated mesh bounds for the approved host before fitting.
+        Use x=center[0]+(u/pixels-.5)*span, z=center[2]+(.5-v/pixels)*span."""
+        import json
+        import subprocess
+        import tempfile
+        from .catalog import tools
+
+        state = flow.load(root,job)
+        if state["status"] not in ("ready","revise","failed") or state["plan"][state["index"]]["stage"] != "ornaments":
+            raise ValueError("Measure at the approved ornaments step")
+        source = Path(flow.current_asset(state))
+        for attempt in state["history"]:
+            if attempt["decision"] == "approve":
+                flow.check_files(attempt)
+                if attempt["files"].get("asset") == str(source) and {"front","framing"} <= attempt["files"].keys():
+                    return [Image(path=Path(attempt["files"]["front"])), Path(attempt["files"]["framing"]).read_text()]
+        if source == Path(state["file"]) and digest(source) != state["sha256"]:
+            raise ValueError("Source changed")
+        flow.validate_glb(source)
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([tools(root)["blender"],"-b","--factory-startup","--disable-autoexec",
+                "--python-exit-code","1","--python",BASE/"engines/blender/render-import-cpu.py",
+                "--",source,tmp,"front"],check=True,stdout=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,timeout=180)
+            return [Image(data=(Path(tmp)/"front.png").read_bytes(),format="png"),
+                    json.dumps(read(Path(tmp)/"framing.json"))]
+
+    @mcp.tool(annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False,
+    ))
+    def plan_components(source_file: str, observations: list[components.Observation],
+                        target: str = "animated", extras: list[str] | None = None,
+                        quality: str = "auto", overrides: dict[str, str] | None = None,
+                        prefer: dict[str, list[str]] | None = None) -> dict:
+        """After visual inspection describe each region, visibility, seam cover and regularity.
+        Get organic, isolated and parametric routes. Supply returned arguments plus brief to create_project."""
+        return components.recommend(root,source_file,target,observations,extras,quality,overrides,prefer)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False,
@@ -124,6 +177,7 @@ def register(mcp, root):
         max_attempts: int = 4,
         parts: list[str] | None = None,
         quality: str = "auto",
+        observations: list[components.Observation] | None = None,
     ) -> dict:
         """Draft a pinned project from an image or GLB under imports. Use parts for isolated reconstruction before assembly. See get_guidance("part-assembly")."""
         return flow.create(
@@ -137,6 +191,7 @@ def register(mcp, root):
             max_attempts,
             parts,
             quality,
+            observations,
         )
 
     @mcp.tool(annotations=ToolAnnotations(

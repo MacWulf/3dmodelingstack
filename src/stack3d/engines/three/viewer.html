@@ -82,7 +82,15 @@ try {
     };
   }
   renderer.render(scene,camera);
-  status.textContent = renderer.info.render.triangles.toLocaleString()+' triangles · '+animations.length+(animations.length === 1 ? ' clip' : ' clips');
+  // Count mesh instances once. Transparent double-sided lenses use two draw passes.
+  let triangles = 0;
+  model.traverse(o => {
+    if (o.isMesh) {
+      const corners = o.geometry.index ?? o.geometry.attributes.position;
+      triangles += Math.floor(corners.count / 3) * (o.isInstancedMesh ? o.count : 1);
+    }
+  });
+  status.textContent = triangles.toLocaleString()+' triangles · '+animations.length+(animations.length === 1 ? ' clip' : ' clips');
   renderer.setAnimationLoop(() => {
     mixer.update(Math.min(clock.getDelta(),0.1));
     renderer.render(scene,camera);

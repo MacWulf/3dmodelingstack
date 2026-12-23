@@ -20,6 +20,7 @@ BASE = Path(__file__).resolve().parents[1]
 VERSION = version("3d-asset-orchestrator")
 BUILTIN = {
     "generate": "pixelartistry",
+    "ornaments": "three-fit",
     "assemble": "blender-fit",
     "finish": "blender-finish",
     "cloth": "blender-cloth",
@@ -200,7 +201,7 @@ def validate(spec):
         )
 
 
-def missing(spec, cfg, gpus):
+def missing(spec, cfg, gpus, root=None):
     errors = []
     if "argv" in spec:
         if not spec["argv"] or not shutil.which(spec["argv"][0]):
@@ -212,6 +213,14 @@ def missing(spec, cfg, gpus):
             errors.append("required GPU memory")
         return errors
     stage = spec["stage"]
+    if stage == "ornaments":
+        from .three import status
+        errors.extend(status(root)["missing"] if root else ["Three.js workspace"])
+        if not shutil.which("node"):
+            errors.append("Node.js")
+        if not shutil.which(cfg["blender"]):
+            errors.append("Blender")
+        return errors
     if spec["id"] == "import-part":
         return []
     if spec["id"] == "blender-humanoid" or stage in ("assemble", "finish", "cloth"):
@@ -319,7 +328,7 @@ def doctor(root):
     selected = {**BUILTIN, **defaults(root)["active"]}
     components = []
     for name, spec in catalog(root).items():
-        issues = missing(spec, cfg, gpus)
+        issues = missing(spec, cfg, gpus, root)
         components.append(
             {
                 "id": name,
@@ -393,7 +402,7 @@ def select(root, component=None, trial=None):
             from .flow import export
 
             export(root, trial["id"])
-            issues = missing(spec, tools(root), gpu())
+            issues = missing(spec, tools(root), gpu(), root)
             if issues:
                 raise ValueError(str(issues))
             d["history"].append(d["active"].copy())

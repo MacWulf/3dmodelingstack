@@ -74,7 +74,10 @@ def adapter(spec, path, s, inputs):
                 if piece
                 else ""
             )
-            + s["brief"],
+            + s["brief"]
+            + (" Exclude these separately fitted details and restore the underlying surfaces: "
+               + ", ".join(r["label"] for r in s["components"]["recipes"])
+               if spec["stage"]=="generate" and (s.get("components") or {}).get("recipes") else ""),
             "kind": "character",
             "references": [latest(s, "crop_" + piece)]
             if piece
@@ -123,7 +126,7 @@ def execute(root, path, s):
         component = catalog(root)[a["component"]]
         if fingerprint(component) != a["fingerprint"]:
             raise ValueError("Component changed. Restore pinned adapter")
-        problems = missing(component, cfg, gpu())
+        problems = missing(component, cfg, gpu(), root)
         if problems:
             raise RuntimeError("Missing: " + str(problems))
         if component.get("builtin"):

@@ -1,0 +1,4 @@
+[
+  {"label":"frames","generator":"glasses","host":"head","bone":"Head","anchor":[0,1.8],"width":0.29,"height":0.32,"temple":0.56,"thickness":0.012,"color":"#3f2431"},
+  {"label":"buttons","generator":"button","host":"body","bone":"spine_03","anchor":[0,1.52],"width":0.03,"step":[0,-0.05],"count":3,"color":"#c88a38","metallic":0.7}
+]

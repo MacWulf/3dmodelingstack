@@ -113,8 +113,10 @@ def recommend(
             if spec["stage"] != stage or name == "import-part":
                 continue
             issues = catalog.missing(spec, cfg, gpus)
-            if name == "unirig" and (parts or "finish" in (extras or [])):
+            if name == "unirig" and (parts or {"finish", "ornaments"} & set(extras or [])):
                 issues.append("Retain named meshes and shape keys")
+            if stage == "rig" and "ornaments" in (extras or []) and name != "blender-humanoid":
+                issues.append("Requires named rigid attachments")
             candidates.append(
                 {
                     "id": name,

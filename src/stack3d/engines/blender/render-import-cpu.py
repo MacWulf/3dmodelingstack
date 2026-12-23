@@ -45,7 +45,7 @@ def preview_framing():
     )
 
 
-def render_preview(out):
+def render_preview(out, front_only=False):
     out.mkdir(exist_ok=True, parents=True)
     lo, hi, framing = preview_framing()
     # Use this same projection for every view and for pixel-to-world landmarks.
@@ -88,6 +88,8 @@ def render_preview(out):
     sc.render.image_settings.file_format = "PNG"
     sc.render.film_transparent = True
     for label, angle in [("front", 0), ("threequarter", 35), ("side", 90), ("back", 180)]:
+        if front_only and label != "front":
+            continue
         theta = math.radians(angle)
         obj.location = center + d * Vector((2.8 * math.sin(theta), -2.8 * math.cos(theta), 0.03 if angle == 35 else 0))
         look(obj)
@@ -110,7 +112,7 @@ def main():
     source, out = map(Path, sys.argv[sys.argv.index("--") + 1:][:2])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(source), merge_vertices=True)
-    render_preview(out)
+    render_preview(out, front_only=sys.argv[-1] == "front")
 
 
 if __name__ == "__main__":
