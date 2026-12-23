@@ -23,5 +23,10 @@ generated_images/
 # Private asset inputs
 upload/
 
-# Local character baseline output
+# Local outputs
 character-run/
+.ruff_cache/
+.pytest_cache/
+.coverage
+*.blend1
+.godot/

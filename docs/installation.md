@@ -1,41 +1,40 @@
-# Stack3D telepítés
+# Install Stack3D
 
-Az ügynöknek elég megadni a letöltött csomagot és a kívánt célt. Például „Telepítsd a Stack3D-t a helyi Codexhez, használd a meglévő modelleket, majd próbáld ki Blenderrel.” A telepítéshez a helyi fájlokhoz és programokhoz hozzáférő ügynök kell.
-
-## Alaprendszer
-
-Windows alatt a kicsomagolt mappából használható az alábbi parancs. A példában a Codex parancssori kliens és a Blender már telepítve van.
+Use Python 3.11 or newer. From a checkout or an extracted installer ZIP, run these commands in PowerShell. Choose an empty, user-writable installation directory. The first install needs internet access to resolve Python dependencies. The installer uses uv if available, otherwise venv and pip.
 
 ~~~powershell
-python install.py --home "$HOME/.stack3d" --codex --native
-~~~
-
-Python 3.11 vagy újabb kell. A telepítő a gépen elérhető uv-t használja, egyébként a venv és pip eszközöket. Windows alatt az install.ps1 -Codex -Native, Linuxon a sh install.sh is használható. A GPU-s karakterkészítés natív Windowson fut. A Linuxos indító az alaprendszert telepíti. A csomag függőségeinek első telepítéséhez internet kell.
-
-A --codex kapcsoló helyi MCP-bejegyzést hoz létre. Más kliensnél hagyd el. Az ügynök az elkészült plugin/mcp.json fájlból olvassa ki a pontos STDIO parancsot és argumentumokat, vagy telepítse a stack3d-plugin.zip fájlt helyi plugint támogató kliensbe. Egyetlen módot használj. A ZIP az adott gép útvonalait tartalmazza. A kliens újraindítása vagy felhasználói engedélyezés szükséges lehet. A tíz útmutató MCP-n át is elérhető. A böngésző önmagában nem ad helyi futtatási jogosultságot.
-
-A --native kapcsoló Windows alatt a Blenderben létrehoz egy szintetikus tesztmodellt, mozgást illeszt rá, majd ellenőrzi az exportot. Blender nélkül hagyd el. Az alaprendszer tesztje önmagában nem igazol GPU-s generálást.
-
-~~~powershell
+python install.py --home "$HOME/.stack3d"
 $launcher = "$HOME/.stack3d/launch.py"
 python -I $launcher doctor
-python -I $launcher self-test --native
 python -I $launcher paths
+python -I $launcher self-test
 ~~~
 
-A doctor megmutatja a szabad tárhelyet, az NVIDIA GPU-t, az elérhető végrehajtókat és a hiányzó részeket. A workspace/settings.json tartalmazza a blender, godot, install és unirig útvonalakat. A meglévő telepítésekhez ezeket állítsd be még a projekt létrehozása előtt. A workspace/imports fogadja a képeket és GLB-ket. A workspace/projects őrzi a verziókat. Az UniRig telepítési útvonalában ne legyen vessző.
+On Linux, use the same commands with `launcher="$HOME/.stack3d/launch.py"` and quote `"$launcher"`. The wrapper scripts are `install.ps1` and `sh install.sh`. The core includes the MCP server, ten skills and workflow resources. Model weights require separate setup.
 
-## Háttérmunka Windowson
+## Connect a local agent
 
-Az MCP-kliens bontása nem állítja le a futó munkát. A Windowsos indító a bejelentkezett felhasználó nevében, időzítés nélküli, igény szerinti Feladatütemező-feladatot használ. Nem kér jelszót vagy rendszergazdai jogosultságot; az ideiglenes bejegyzést a munkafolyamat eltávolítja. Ha a gép házirendje nem engedi az indítást, a próba hibaként jelenik meg, nem marad futó állapotban. Újracsatlakozáskor kérd le a get_status állapotot. Ha a munkafolyamat állt le, az eredmények és a napló megmaradnak, de újraindítani csak külön kérésre lehet.
+For Codex CLI, add `--codex` to the install command. For another stdio client, use the exact command and arguments from `plugin/mcp.json` or import `stack3d-plugin.zip` if the client supports local plugins. Choose one registration method. The plugin contains machine-specific paths. Keep it local and regenerate it after moving the installation.
 
-## Karaktergenerálás
+Restart the client if needed. Confirm that `get_capabilities` and `check_environment` respond. Use `get_guidance("3d-modeling")` for the workflow and `get_guidance("character-guide")` for the detailed pipeline. The previous topic `baseline` remains available for existing clients. Your agent needs access to local files and executables.
 
-Csak a kiválasztott feladathoz szükséges részeket telepítsd. A teljes összeállításra tervezz legalább 100 GiB szabad helyet. A pontos hálózati igény a gyorsítótár tartalmától függ. A paths parancs runtime könyvtárában a README.md tartalmazza a verziókat és a rendszerkövetelményeket. A modellfájlok külön tárolódnak, frissítéskor megmaradnak.
+## Workspace and checks
 
-1. Ellenőrizd a GPU illesztőprogramját, a CUDA 12.8 támogatást, a Git, curl, tar, VS 2022 C++ Build Tools, Python 3.12 és Blender elérhetőségét. A kipróbált Blender verzió 5.2.3. A meglévő, megfelelő PixelArtistry telepítés elérési útja a settings.json install mezője. Új telepítéshez vagy a rögzített verziók ellenőrzéséhez futtasd a provision character parancsot. Ez a Windows bootstrap után előellenőrzést végez.
-2. UniRighez natív Windows x64, NVIDIA driver, Git és uv kell. A provision unirig külön Python 3.11/CUDA környezetet és ellenőrzött súlyokat telepít. Az unirig mező abszolút Windows-útvonal. Régi WSL-útvonal esetén futtasd újra a provision unirig parancsot; a régi telepítés érintetlen marad.
-3. A külön fej animációjának ellenőrzéséhez a godot mezőben add meg a Godot konzolos programot. A másodlagos fizikához előkészített, megbízható Godot 4.8 tesztjelenet szükséges. A physics_projects kulcs alatt minden jelenetazonosítóhoz project (projektmappa), scene (res:// útvonal) és asset (a jelenetben használt GLB abszolút útvonala) tartozik. Az utóbbi fájlnak egyeznie kell az elfogadott modellel.
+Use `doctor` to inspect disk space, GPU availability and missing components. Before creating a project, set the paths for `blender`, `godot`, `install` and `unirig` in `workspace/settings.json`. Use the Godot console executable. Place authorized inputs in `workspace/imports`. Character projects live under `workspace/projects` and general assets under `workspace/jobs`.
+
+With Blender installed, run `python -I $launcher self-test --native` or add `--native` to the installer. With Blender and Godot available, run `python -I $launcher self-test --head-nod` to exercise retargeting, separate head export, seam checks and pose preservation. Both use procedural fixtures. Confirm model inference separately.
+
+On Windows, workers use on-demand Task Scheduler entries under the signed-in user. Disconnecting the client leaves an active worker running. If policy blocks dispatch, inspect the failed attempt. Reconnect with `list_projects` and `get_status`. These calls can reconcile interrupted workers and remove their scheduler entries. Review retained logs before retrying. No request is automatically replayed.
+
+**Windows worker permission prerequisite:** the local MCP host must be allowed to create, start and remove its own on-demand Task Scheduler entries as the signed-in Windows user. Administrator rights are not inherently required. A restricted agent sandbox can deny this operation (`Access denied`, `0x80070005`) even when the models, installer and GPU are configured correctly. Use the host’s supported permission or approval flow for this specific worker operation, or an authorized local MCP host running under the normal user account. Do not disable system security policies or bypass the MCP review gates. After correcting the permission, inspect the recorded failed attempt and retry the pending step through `run_next_step`; no model output from a failed launch is assumed.
+
+## Character generation
+
+Install only the required backends. Allow at least 100 GiB free for the full native Windows GPU route. Actual downloads depend on the cache. Read the component licenses before downloading weights. The runtime directory printed by `paths` contains `guides/character.md`, the pinned sources and the model checksums.
+
+1. For PixelArtistry, check NVIDIA CUDA 12.8 driver support, Git, curl, tar, Visual Studio 2022 C++ Build Tools, Python 3.12 and Blender. Set `install` to an existing compatible installation or provision a new one. Provisioning includes a preflight.
+2. Native UniRig requires Windows x64, an NVIDIA driver, Git and uv. Use an absolute path without commas. Provisioning creates a separate Python 3.11 environment and verifies the weights. If migrating from WSL, provision the Windows runtime separately.
+3. For secondary motion, configure a trusted Godot 4.8 scene under `physics_projects`. Each scene ID maps to `project` (directory), `scene` (res:// path) and `asset` (absolute GLB path). The scene asset must match the approved file.
 
 ~~~powershell
 python -I $launcher provision character --python (py -3.12 -c "import sys; print(sys.executable)")
@@ -43,27 +42,21 @@ python -I $launcher provision unirig
 python -I $launcher doctor
 ~~~
 
-Ha a rendszer egy előfeltételt hiányol, javítsd azt a célgépen és ismételd meg a parancsot. A telepítő nem módosít illesztőprogramot vagy rendszerszintű jogosultságot. A teljes üres gépes telepítés külön ellenőrzést igényel.
+Resolve missing prerequisites on the target machine. Provisioning does not modify drivers or global execution policy. A complete first install on an empty Windows GPU machine still needs validation.
 
-## Részletek külön elkészítése
+## Plan a character
 
-A felhasználó egy mondatban is kérheti a részletes változatot.
+For independent glasses, hands or clothing, consult `get_guidance("part-assembly")`. Preserve the camera pose when cropping parts. Supply at least three matching landmarks and check overlap, attachment and motion. Reopen only a rejected part and its dependent assembly. Use the garment part with the cloth stage for editable Blender simulation. Godot physics runs in a separate scene.
 
-> Készíts animálható karaktert a képből. A szemüveget külön tedd rá az arcra. A kezeket a mandzsettával együtt dolgozd ki, majd ellenőrizd az illesztéseket járás közben.
+Quality `auto` uses available VRAM during planning. Use `preview` for a quick trial, `high` for 25 steps and 2048-pixel textures, or `production` for 4096-pixel textures. If UniRig is unavailable, the planner can offer a Blender humanoid rig that needs joint placement. Explicit model selections stay pinned.
 
-Az ügynök a get_guidance("part-assembly") útmutatóból dolgozhat. Az eredeti képen megkeresi a részleteket, megtartja a kameranézetet, és minden elemhez külön referenciát készít. A program legalább három pontpárból kiszámítja az elhelyezést. A szemüveg rákerül a fejre, a régi kezet pedig a mandzsetta alatt vágja le. Hibás kéz esetén csak a kéz és az összeillesztés ismétlendő. A képkivágásokat, a takarást és a mozgást az ügynök ellenőrzi.
+For supported symmetric rigs, `get_status` reports a proposed walk mapping and neck plane or a reason for manual review. With no override, `run_next_step` can use high-confidence inputs. Custom clips require a bone map. Inspect deformation, seam continuity and motion before approval.
 
-A különálló ruhához a garment elemet és a cloth lépést kérd. A Blender szerkeszthető jelenetet készít, és megméri a rögzített pontok meg a szegély mozgását. A szimuláció a Blender-jelenetben játszható vissza. Godotban külön jelenet kezeli a fizikát.
+## Components and maintenance
 
-Az auto beállítás a tervezéskor szabad videomemória alapján választ. A preview gyors próba, a high 25 lépéses, 2048 pixeles textúrázást kér, a production 4096 pixeleset. A telepítés külön ellenőrzése és a modell tényleges futtatása eltérő erőforrásokat igényel. Ha a natív UniRig nem érhető el, a tervező felajánlja a Blender emberalakhoz készült vázát. Az ügynöknek a modellhez kell igazítania az ízületeket. Kifejezett modellválasztás esetén a rendszer jelzi a hiányzó előfeltételeket.
+See [component configuration](components.md) for existing TRELLIS.2 installations and trusted adapters. Compare a component via `plan_workflow` overrides before promotion with `set_default_component`. Use `rollback_component` to restore the previous selection.
 
-## Automatikus csontpárosítás és fejleválasztás
-
-A beépített járáshoz a Stack3D az ismert, szimmetrikus kétlábú rigeknél az adott csontvázból javasol párosítást; az egybefüggő hálón a nyak körüli vágást is megméri. A get_status visszaadja a jelöltet vagy az okot, amiért kézi ellenőrzés kell. A run_next_step a kellően biztos jelöltet használja, ha nincs explicit bemenet. Egyedi animációhoz külön párosítás kell. Az erősen torzuló vagy mozdulatlan automatikus járást nem lehet elfogadni; ellenőrzött párosítással lehet újrapróbálni. A fej leválasztása után a varratot és az animációt továbbra is ellenőrizzük.
-
-## Modellcsere és karbantartás
-
-A régi helyi TRELLIS.2 telepítés a register-trellis paranccsal vehető át. A helyi komponensleíró formátumát a docs/components.md mutatja. A modell külön környezetében fusson. A regisztráció önmagában nem tölt le súlyokat. A list_components és a plan_workflow után az ügynök az overrides mezőben választhat másik modellt az összehasonlításhoz. A sikeresen értékelt próba után használható a set_default_component. A rollback_component a korábbi választást állítja vissza. A futó projekt rögzített verziót és konfigurációt használ.
+Run only the operation you need. Use the same `--home` for each installer command if you chose a custom location.
 
 ~~~powershell
 python -I $launcher install-component .\my-model.json
@@ -73,4 +66,10 @@ python install.py rollback
 python install.py uninstall
 ~~~
 
-Ezek különálló műveletek. Egyedi telepítési helynél ugyanazt a --home útvonalat add meg minden alkalommal. Frissítés és eltávolítás előtt állítsd le a helyi munkát és zárd be a klienst. Az eltávolítás a telepítő által kezelt programokat érinti, a modelleket és a munkákat meghagyja. A kézzel importált plugint a kliensben külön kell eltávolítani. A ZIP ellenőrzőösszegét megbízható kiadási forrással vesd össze. A csomag belső ellenőrzése sérülés észlelésére szolgál.
+Finish or recover active work and close the client before maintenance. Existing projects pin the runtime version, settings and adapters. Finish them before upgrading or roll back to the matching version to resume. Update any provider commands pointing at the old checkout layout. Uninstall removes managed runtimes and keeps models and workspaces. Remove manually imported plugins in the client. Verify the ZIP checksum against a trusted release source before installation.
+
+### Geometry backend
+
+`workspace/settings.json` defaults to `"remesh_backend": "cumesh"`. Use `"remesh_backend": "cgal"` for a new project only when explicitly choosing the optional GPL CGAL Alpha Wrapping runtime. `stack3d provision character` installs the pinned CGAL package when that setting is selected; direct bootstrap users can pass `-WithCGAL`. Existing projects keep their settings fingerprint. Native Windows and NVIDIA CUDA are still required for the image-generation and texture stages in both routes.
+
+To explicitly use legacy WTiVo, set `"remesh_backend": "wtivo"` and optionally `"wtivo_cpu_limit": 8` in the workspace before provisioning and creating a project. Direct bootstrap users can pass `-WithWTiVo`. The native worker is affinity-limited to the requested logical CPU count (default eight); full-core runs on some hardware can stall. See the measured Windows results in the character guide.

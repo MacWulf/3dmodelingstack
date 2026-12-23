@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import unittest
 
-from baseline.runtime.anatomy_suggestions import suggest
+from stack3d.engines.blender.anatomy_suggestions import suggest
 
 
 def fixture(angle=0, prefix="arbitrary"):

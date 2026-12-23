@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "3d-asset-orchestrator"
-version = "0.6.5"
+version = "0.7.0"
 description = "Zero-cost, resumable MCP orchestration for game assets"
 requires-python = ">=3.11"
 dependencies = ["filelock>=3.16,<5", "mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5", "pywin32>=310; sys_platform == 'win32'"]
@@ -13,10 +13,20 @@ dependencies = ["filelock>=3.16,<5", "mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "j
 stack3d = "stack3d.platform.cli:main"
 asset-orchestrator = "stack3d.server:main"
 
+[project.optional-dependencies]
+dev = ["build>=1.2,<2", "trimesh>=4,<6", "scipy>=1.11,<2"]
+
 [tool.setuptools]
 include-package-data = false
-packages = ["stack3d", "stack3d.adapters", "stack3d.platform", "baseline"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["stack3d", "stack3d.*"]
 
 [tool.setuptools.package-data]
-baseline = ["tests/make_coherent_fixture.py", "tests/make_nod_fixture.py", "*.ps1", "*.sh", "*.json", "*.md", "examples/*.json", "runtime/*.py", "runtime/*.sh", "runtime/*.txt", "runtime/godot/*", "partcrafter/*.py", "partcrafter/*.ps1", "partcrafter/*.sh", "partcrafter/*.txt", "partcrafter/*.md"]
-"stack3d.platform" = ["skills/*/SKILL.md", "*.json"]
+stack3d = [
+    "guides/*.md", "platform/skills/*/SKILL.md",
+    "adapters/*/*.txt", "adapters/*/*.sh", "adapters/*/*.ps1", "adapters/*/*.md",
+    "engines/godot/*.gd", "engines/godot/project.godot",
+    "launchers/*.ps1", "launchers/*.sh", "resources/*.json", "resources/templates/*.json",
+]

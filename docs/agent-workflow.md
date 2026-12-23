@@ -10,7 +10,7 @@
 
 ## Optional modular prop route
 
-Use [PartCrafter](../baseline/partcrafter/README.md) only for simple, rigid props where editable pieces matter. Run it explicitly, review every required piece in Blender, and keep the surviving pieces separate. A returned part count does not prove meaningful separation. Do not use this route automatically for organic or complex animated characters.
+Use [PartCrafter](../src/stack3d/adapters/partcrafter/README.md) only for simple, rigid props where editable pieces matter. Run it explicitly, review every required piece in Blender, and keep the surviving pieces separate. A returned part count does not prove meaningful separation. Do not use this route automatically for organic or complex animated characters.
 
 For splitting and surface-repair decisions, see [asset workflow rules](asset-workflow-rules.md).
 

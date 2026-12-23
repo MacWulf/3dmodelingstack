@@ -35,7 +35,7 @@ a valid GLB as proof of good topology, anatomy, or style.
 Standalone (local Blender, no AI calls):
 
 ```bash
-python scripts/repair_character.py highpoly.glb --geometry raw_shape-1024.glb --target 15000
+python scripts/repair_character.py highpoly.glb --geometry raw_shape-1024.glb --target 15000 --workspace /path/to/workspace
 python scripts/repair_character.py highpoly.glb --geometry raw_shape-1024.glb --target 7500
 ```
 
@@ -47,4 +47,6 @@ animated characters and deformation-ready retopology are not implemented.
 Only base color and metallic/roughness are rebaked initially; other material
 channels are not guaranteed. Quality scoring remains the connected client's
 responsibility; do not auto-accept candidates or assume mesh operations
-produce deterministic creative quality. See [test results](test-results.md).
+produce deterministic creative quality. See [test results](verification.md).
+
+The standalone repair command uses the explicit `--blender` override first, then the Blender path in the selected workspace settings, then system discovery. Select a trusted workspace with `--workspace` or `ASSET_WORKSPACE`. The default is the checkout’s `workspace` directory.

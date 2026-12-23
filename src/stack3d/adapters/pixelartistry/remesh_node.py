@@ -1,0 +1,150 @@
+"""Stack3D's private ComfyUI mesh node. No state or upstream checkout modifications."""
+from pathlib import Path
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+import numpy as np
+import torch
+
+
+def arrays(mesh):
+    v, f = mesh.vertices, mesh.faces
+    if v.ndim == 2:
+        v = v.unsqueeze(0)
+    if f.ndim == 2:
+        f = f.unsqueeze(0)
+    if v.ndim != 3 or f.ndim != 3 or v.shape[0] != 1 or f.shape[0] != 1 or v.shape[-1] != 3 or f.shape[-1] != 3:
+        raise ValueError("Expected one triangular MESH")
+    nv = int(mesh.vertex_counts[0]) if getattr(mesh, 'vertex_counts', None) is not None else v.shape[1]
+    nf = int(mesh.face_counts[0]) if getattr(mesh, 'face_counts', None) is not None else f.shape[1]
+    v = v[0, :nv].detach().cpu().contiguous().numpy().astype(np.float32)
+    f = f[0, :nf].detach().cpu().contiguous().numpy().astype(np.int32)
+    if not len(v) or not len(f) or not np.isfinite(v).all() or f.min() < 0 or f.max() >= len(v):
+        raise ValueError("Invalid mesh coordinates or faces")
+    return v, f
+
+
+def normalize(v):
+    lo, hi = v.min(0), v.max(0)
+    center = (lo + hi) / 2
+    extent = float((hi - lo).max())
+    if extent <= 0 or not np.isfinite(extent):
+        raise ValueError("Empty mesh extent")
+    return np.ascontiguousarray((v - center) / extent), center, extent
+
+
+def topology(v, f):
+    e = np.concatenate((f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]))
+    e.sort(axis=1)
+    _, counts = np.unique(e, axis=0, return_counts=True)
+    return dict(vertices=len(v), triangles=len(f), boundary_edges=int((counts == 1).sum()), nonmanifold_edges=int((counts > 2).sum()))
+
+
+def cumesh_route(v, f, resolution, target):
+    import cumesh
+    if not torch.cuda.is_available():
+        raise RuntimeError("CuMesh requires CUDA; no automatic CPU fallback")
+    a, b = cumesh.remeshing.reconstruct_mesh_dc_quad(
+        torch.from_numpy(v).cuda(), torch.from_numpy(f).cuda(), resolution,
+        band=1, remove_inner_faces=True, verbose=False,
+    )
+    high = (a.cpu().numpy(), b.cpu().numpy())
+    m = cumesh.CuMesh()
+    m.init(a.contiguous(), b.int().contiguous())
+    m.remove_unreferenced_vertices(); m.remove_duplicate_faces(); m.remove_degenerate_faces()
+    m.repair_non_manifold_edges(); m.fill_holes(max_hole_perimeter=.03)
+    m.simplify(max(4, target - max(4, target // 100)), verbose=False)
+    m.remove_non_manifold_faces(); m.repair_non_manifold_edges(); m.remove_duplicate_faces(); m.remove_degenerate_faces()
+    m.fill_holes(max_hole_perimeter=.03); m.remove_unreferenced_vertices(); m.unify_face_orientations()
+    x, y = m.read()
+    low = (x.cpu().numpy(), y.cpu().numpy())
+    del m, a, b, x, y
+    torch.cuda.empty_cache()
+    return high, low
+
+
+def cgal_route(v, f, target):
+    # CGAL (GPL) is a separately installed optional runtime. No code or binary is bundled.
+    with tempfile.TemporaryDirectory(prefix="stack3d-cgal-") as temp:
+        directory = Path(temp)
+        np.savez(directory / "in.npz", v=v, f=f)
+        cmd = [sys.executable, str(Path(__file__).with_name("cgal_worker.py")), str(directory), str(target)]
+        subprocess.run(cmd, check=True, timeout=300, env={**os.environ, "OMP_NUM_THREADS": "4", "MKL_NUM_THREADS": "4", "OPENBLAS_NUM_THREADS": "4"})
+        with np.load(directory / "out.npz", allow_pickle=False) as data:
+            return (data['hv'], data['hf']), (data['lv'], data['lf'])
+
+
+class Stack3DRemesh:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"mesh": ("MESH",), "backend": (["cumesh", "cgal"],), "resolution": ("INT", {"default": 1024, "min": 256, "max": 2048}), "target": ("INT", {"default": 19000, "min": 100, "max": 500000}), "report_name": ("STRING", {"default": "body"})}}
+
+    RETURN_TYPES = ("MESH", "MESH")
+    RETURN_NAMES = ("dense_mesh", "optimized_mesh")
+    FUNCTION = "execute"
+    CATEGORY = "Stack3D/geometry"
+
+    def execute(self, mesh, backend, resolution, target, report_name):
+        if not re.fullmatch(r"[a-z]{2,20}", report_name):
+            raise ValueError("Invalid mesh evidence name")
+        if backend not in {"cumesh", "cgal"} or resolution not in {256, 512, 1024, 2048} or not 100 <= target <= 500000:
+            raise ValueError("Unsupported mesh settings")
+        v, f = arrays(mesh)
+        vn, center, extent = normalize(v)
+        start = time.perf_counter()
+        high, low = cumesh_route(vn, f, resolution, target) if backend == "cumesh" else cgal_route(vn, f, target)
+        for a, b in (high, low):
+            if not len(a) or not len(b) or not np.isfinite(a).all() or b.min() < 0 or b.max() >= len(a):
+                raise RuntimeError("Remesher returned invalid geometry")
+        if len(low[1]) > target:
+            raise RuntimeError(f"Triangle budget exceeded: {len(low[1])} > {target}")
+        report = {"backend": backend, "target_triangles": target, "input_triangles": len(f), "dense_triangles": len(high[1]), "seconds": time.perf_counter() - start, **topology(*low), "resolution": resolution if backend == "cumesh" else None, "alpha": .004 if backend == "cgal" else None, "offset": .0007 if backend == "cgal" else None}
+        # Report, rather than silently drop geometry or claim a closed surface.
+        try:
+            import pymeshlab as ml
+            ms = ml.MeshSet(); ms.add_mesh(ml.Mesh(vertex_matrix=low[0], face_matrix=low[1])); ms.compute_selection_by_self_intersections_per_face()
+            report["self_intersecting_faces"] = ms.current_mesh().selected_face_number()
+        except Exception as exc:
+            report["self_intersecting_faces"] = None
+            report["intersection_check_error"] = type(exc).__name__
+        folder = Path(os.environ["STACK3D_REMESH_LOG_DIR"])
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / (report_name + ".json")
+        path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print("[Stack3D remesh]", json.dumps(report), flush=True)
+        def output(pair):
+            a, b = pair
+            return type(mesh)(vertices=torch.as_tensor(a * extent + center, dtype=torch.float32).unsqueeze(0), faces=torch.as_tensor(b, dtype=torch.int32).unsqueeze(0))
+        return output(high), output(low)
+
+
+class Stack3DBakedFile:
+    """Adapt the pinned Bake Forger's legacy wrapper without changing GLB bytes."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"file": ("FILE_3D_GLB",)}}
+
+    RETURN_TYPES = ("FILE_3D_GLB",)
+    RETURN_NAMES = ("glb",)
+    FUNCTION = "execute"
+    CATEGORY = "Stack3D/geometry"
+
+    def execute(self, file):
+        from io import BytesIO
+        from comfy_api.latest._util.geometry_types import File3D
+        if isinstance(file, File3D):
+            return (file,)
+        content = file.get_bytes()
+        if not isinstance(content, bytes) or content[:4] != b"glTF":
+            raise ValueError("Bake Forger did not return a valid GLB stream")
+        return (File3D(BytesIO(content), "glb"),)
+
+
+NODE_CLASS_MAPPINGS = {"Stack3DRemesh": Stack3DRemesh, "Stack3DBakedFile": Stack3DBakedFile}
+NODE_DISPLAY_NAME_MAPPINGS = {"Stack3DRemesh": "Stack3D detail-preserving remesh", "Stack3DBakedFile": "Stack3D lossless GLB bridge"}

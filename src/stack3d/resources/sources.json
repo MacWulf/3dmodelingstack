@@ -1,0 +1,63 @@
+{
+  "ComfyUI": [
+    "comfyanonymous/ComfyUI",
+    "3c1b7a17fdf239d35ce98cc777756f572d089795"
+  ],
+  "PixelArtistry-Split-Character": [
+    "pixelartistry/PixelArtistry-Split-Character",
+    "422748f89fbe3c77a024c9599e750fdda43508d3"
+  ],
+  "PixelArtistry-Animated-Characters": [
+    "pixelartistry/PixelArtistry-Animated-Characters",
+    "72fe8c2d2c1c02db5dfdc41598bdeaf13cebecc6"
+  ],
+  "nodes": {
+    "ComfyUI-Mesh-Quad-Reconstruct": [
+      "Mstafa-awad/ComfyUI-Mesh-Quad-Reconstruct",
+      "74048b3415537e26cc72b46b082a010cd0e357ce"
+    ],
+    "ComfyUI-Memory-Cleaner": [
+      "Mstafa-awad/ComfyUI-Memory-Cleaner",
+      "3357282290278c96ffa0da180d43bc5eac5f2286"
+    ],
+    "LODTailor-Bake-Forger": [
+      "Mstafa-awad/LODTailor-Bake-Forger",
+      "f13589c22558e3ca49dfa87dce709233eb3cc86b"
+    ],
+    "comfyui_ultratex_modular": [
+      "Mstafa-awad/UltraTex-ComfyUI-nodes",
+      "4dea3ff0c61e0ec0aa82808ffe2299f14089db92"
+    ],
+    "ComfyUI-GGUF": [
+      "city96/ComfyUI-GGUF",
+      "4dfc025e4be06ba9c210bd1189546f7af67f445d"
+    ]
+  },
+  "UniRig": [
+    "VAST-AI-Research/UniRig",
+    "6793c6640ff01c8fb389f3993434124bb43d2933"
+  ],
+  "CuMeshWheel": [
+    "visualbruno/ComfyUI-Trellis2",
+    "14597418bbe33a440ead4667e2966408f0524a21",
+    "wheels/Windows/Torch280/cumesh-1.0-cp312-cp312-win_amd64.whl"
+  ],
+  "CuMeshSHA256": "fc5124db900a883d3b48e031bcaeca7d07f500b9935dcb40b2cab6b365126de4",
+  "CGAL": [
+    "cgal==6.2.1.post202612162330",
+    "GPL-3.0-or-later",
+    "https://doc.cgal.org/latest/Alpha_wrap_3/"
+  ],
+  "optional_nodes": {
+    "wtivo": {
+      "WTiVo-WatertightVoxel-ComfyuiNode": [
+        "Mstafa-awad/WTiVo-WatertightVoxel-ComfyuiNode",
+        "fb9e9ea6a7deec965d3a4bf43ba7a4a9ff3856f3"
+      ],
+      "LODTailor-The-Mesh-Trimmer-ComfyuiNode": [
+        "Mstafa-awad/LODTailor-The-Mesh-Trimmer-ComfyuiNode",
+        "3d25b7d4aa382fa5dac210eb5d8d0eadc4a4f183"
+      ]
+    }
+  }
+}

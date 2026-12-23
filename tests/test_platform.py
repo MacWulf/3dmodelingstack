@@ -12,7 +12,7 @@ from unittest.mock import patch
 from filelock import FileLock
 
 from stack3d.orchestrator import atomic
-from stack3d.platform import catalog, cli, flow, worker
+from stack3d.platform import catalog, cli, flow, worker, planning
 
 
 def fixture(path, external=False):
@@ -69,6 +69,20 @@ class Platform(unittest.TestCase):
         self.manifest = self.root / "adapter.json"
         atomic(self.manifest, self.spec)
         cli.manage(self.root, "install-component", self.manifest)
+
+    def test_auto_discovery_does_not_invalidate_saved_projects(self):
+        path = self.root / "settings.json"
+        atomic(path, {"blender": "blender", "previews": False})
+        with patch.object(catalog, "find_blender", return_value="blender"):
+            job = flow.create(self.root, "verify", "source.glb", "mesh", "mesh")["id"]
+            flow.approve(self.root, job)
+        with patch.object(catalog, "find_blender", return_value="new-install"):
+            self.assertEqual(self.step(job)["status"], "review")
+        other = self.create()
+        flow.approve(self.root, other)
+        atomic(path, {"blender": "explicit-path", "previews": False})
+        with self.assertRaisesRegex(ValueError, "Runtime changed"):
+            self.step(other)
 
     def create(self, **kwargs):
         return flow.create(
@@ -273,7 +287,7 @@ class Platform(unittest.TestCase):
 
     def test_fallback_is_planned_and_explicit_choice_wins(self):
         with patch.object(
-            flow,
+            planning,
             "missing",
             side_effect=lambda spec, *_: ["no WSL"] if spec["id"] == "unirig" else [],
         ):
@@ -303,12 +317,12 @@ class Platform(unittest.TestCase):
                 self.assertEqual(s["asset"], s["file"])
                 self.review(job, i)
 
-            def fake(root, path, *_):
-                file = path / "assembly.glb"
+            def fake(stage):
+                file = stage.path / "assembly.glb"
                 fixture(file)
                 return {"asset": file}
 
-            with patch.object(worker, "native", side_effect=fake):
+            with patch.object(worker.Stage, "execute", autospec=True, side_effect=fake):
                 flow.start(self.root, job, {"fit": {}}, sync=True)
             s = flow.reopen_part(self.root, job, 3, "glasses", "Wrong frame width")
             self.assertEqual(s["step"]["part"], "glasses")

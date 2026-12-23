@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
-    "native_unirig", ROOT / "baseline/runtime/unirig-windows.py"
+    "native_unirig", ROOT / "src/stack3d/adapters/unirig/unirig-windows.py"
 )
 native = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(native)
