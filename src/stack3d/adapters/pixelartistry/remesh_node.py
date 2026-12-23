@@ -123,5 +123,28 @@ class Stack3DRemesh:
         return output(high), output(low)
 
 
-NODE_CLASS_MAPPINGS = {"Stack3DRemesh": Stack3DRemesh}
-NODE_DISPLAY_NAME_MAPPINGS = {"Stack3DRemesh": "Stack3D detail-preserving remesh"}
+class Stack3DBakedFile:
+    """Adapt the pinned Bake Forger's legacy wrapper without changing GLB bytes."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"file": ("FILE_3D_GLB",)}}
+
+    RETURN_TYPES = ("FILE_3D_GLB",)
+    RETURN_NAMES = ("glb",)
+    FUNCTION = "execute"
+    CATEGORY = "Stack3D/geometry"
+
+    def execute(self, file):
+        from io import BytesIO
+        from comfy_api.latest._util.geometry_types import File3D
+        if isinstance(file, File3D):
+            return (file,)
+        content = file.get_bytes()
+        if not isinstance(content, bytes) or content[:4] != b"glTF":
+            raise ValueError("Bake Forger did not return a valid GLB stream")
+        return (File3D(BytesIO(content), "glb"),)
+
+
+NODE_CLASS_MAPPINGS = {"Stack3DRemesh": Stack3DRemesh, "Stack3DBakedFile": Stack3DBakedFile}
+NODE_DISPLAY_NAME_MAPPINGS = {"Stack3DRemesh": "Stack3D detail-preserving remesh", "Stack3DBakedFile": "Stack3D lossless GLB bridge"}

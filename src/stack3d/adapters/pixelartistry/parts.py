@@ -30,7 +30,7 @@ def execute(parts, prepare=False, character="character", body_1024=False, preset
     run=w/('preflight-08' if prepare else character+'-08'); proc,log,port,schema=session(run,False,cpu=prepare,remesh=True)
     try:
         # Ensure all active upstream dependencies registered before submission.
-        needed={'MeshReconstructWithQuad','MemoryCleaner','Stack3DRemesh','LODTailorBakeForger','UTXGenerateTextureViewsV23','UTXApplyMaterials','UTXFastSurfaceTextureBaker','UTXConfigureRuntime','UnetLoaderGGUF','CLIPLoaderGGUF'}
+        needed={'MeshReconstructWithQuad','MemoryCleaner','Stack3DRemesh','Stack3DBakedFile','LODTailorBakeForger','UTXGenerateTextureViewsV23','UTXApplyMaterials','UTXFastSurfaceTextureBaker','UTXConfigureRuntime','UnetLoaderGGUF','CLIPLoaderGGUF'}
         absent=needed-schema.keys()
         if absent:raise RuntimeError('missing upstream nodes: '+str(absent))
         from graph_compile import compile_upstream

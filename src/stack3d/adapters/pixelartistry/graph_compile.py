@@ -8,18 +8,22 @@ def substitute_remesh(data, backend, target, report_name):
         raise ValueError('Unknown remesh backend')
     node = nodes[327]
     node.update(type='Stack3DRemesh', title='Stack3D geometry reconstruction and optimization', properties={'Node name for S&R': 'Stack3DRemesh'}, widgets_values=[backend, 1024, target, report_name], outputs=[{'name': 'dense_mesh', 'type': 'MESH', 'links': []}, {'name': 'optimized_mesh', 'type': 'MESH', 'links': []}])
+    # Fast Merge also translated Bake Forger's legacy file wrapper. Keep a
+    # byte-preserving File3D bridge, not its adaptive geometry mutation.
+    incoming = [l for l in data['links'] if l[3] == 342]
+    if len(incoming) != 1 or incoming[0][1:5] != [341, 0, 342, 0]:
+        raise ValueError('Pinned bake-to-texture link changed')
+    nodes[342].update(type='Stack3DBakedFile', title='Stack3D lossless GLB bridge', properties={'Node name for S&R':'Stack3DBakedFile'}, inputs=[{'name':'file','type':'FILE_3D_GLB','link':incoming[0][0]}], widgets_values=[], outputs=[{'name':'glb','type':'FILE_3D_GLB','links':[]}])
     links = []
     for link in data['links']:
         link = list(link)
-        if link[3] in (328, 335, 342):
+        if link[3] in (328, 335):
             continue
         if link[1] in (328, 335):
             link[2] = int(link[1] == 335)
             link[1] = 327
-        elif link[1] == 342:
-            link[1:3] = [341, 0]
         links.append(link)
-    data['nodes'] = [n for n in data['nodes'] if n['id'] not in (328, 335, 329, 342)]
+    data['nodes'] = [n for n in data['nodes'] if n['id'] not in (328, 335, 329)]
     data['links'] = links
     for n in data['nodes']:
         for i, out in enumerate(n.get('outputs', [])):
@@ -66,5 +70,5 @@ def compile_upstream(d,schema):
         missing=set(req)-inputs.keys()
         if missing:raise ValueError((k,t,missing))
         api_graph[k]={'class_type':t,'inputs':inputs}
-    if set(['327','333','337','341','358','364','387','388','386'])-api_graph.keys():raise ValueError('Core 08 nodes missing')
+    if set(['327','333','337','341','342','358','364','387','388','386'])-api_graph.keys():raise ValueError('Core 08 nodes missing')
     return api_graph

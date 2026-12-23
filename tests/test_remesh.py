@@ -18,14 +18,16 @@ class RemeshTests(unittest.TestCase):
         for backend in ('cumesh','cgal'):
             data = substitute_remesh(fixture(), backend, BUDGETS['body'], 'body')
             nodes = {n['id']:n for n in data['nodes']}
-            self.assertNotIn(328, nodes); self.assertNotIn(335, nodes); self.assertNotIn(342,nodes)
+            self.assertNotIn(328, nodes); self.assertNotIn(335, nodes)
+            self.assertEqual(nodes[342]["type"], "Stack3DBakedFile")
+            self.assertEqual(nodes[342]["inputs"][0]["name"], "file")
             self.assertEqual(nodes[327]['type'], 'Stack3DRemesh')
             self.assertEqual(nodes[327]['widgets_values'], [backend,1024,19000,'body'])
             self.assertIn([3,327,0,333,0,'MESH'], data['links'])
             self.assertIn([5,327,1,337,0,'MESH'], data['links'])
             self.assertIn([6,333,0,341,0,'FILE_3D_GLB'], data['links'])
-            self.assertIn([8,341,0,383,0,'FILE_3D_GLB'], data['links'])
-            self.assertFalse(any(x[1] in (328,335,342) or x[3] in (328,335,342) for x in data['links']))
+            self.assertIn([8,342,0,383,0,'FILE_3D_GLB'], data['links'])
+            self.assertFalse(any(x[1] in (328,335) or x[3] in (328,335) for x in data['links']))
 
     def test_pin_changed_fails_closed(self):
         data = fixture(); data['nodes'][1]['type'] = 'other'
