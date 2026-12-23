@@ -15,6 +15,8 @@ async def run():
         root=Path(tmp)
         imports=root/"imports"
         imports.mkdir()
+        if len(sys.argv) > 1:
+            (root / "settings.json").write_text(json.dumps({"godot": str(Path(sys.argv[1]).resolve())}), encoding="utf-8")
         subprocess.run(["blender","-b","--factory-startup","--python-exit-code","1","--python",
                          str(ROOT/"tests/native/create_fixture.py"),"--",str(imports/"beacon.glb")],
                        check=True,capture_output=True)
@@ -33,6 +35,9 @@ async def run():
                 job=draft["id"]
                 await call("approve_asset",{"job":job})
                 state=await call("generate_version",{"job":job,"source":"beacon.glb"})
+                if state["status"] != "review":
+                    log=Path(state["versions"][-1]["folder"])/"blender.log"
+                    print(log.read_text(encoding="utf-8",errors="replace")[-4000:] if log.exists() else state)
                 assert state["status"]=="review",state
                 v=state["versions"][0]; t=v["technical"]
                 assert all(v["checks"].values()) and t["source"]["triangles"]==t["roundtrip"]["triangles"]
@@ -45,6 +50,8 @@ async def run():
                 for view in t["render_views"]:
                     image=await s.call_tool("get_preview",{"job":job,"version":1,"view":view.removesuffix(".png")})
                     assert not image.isError and any(x.type=="image" for x in image.content)
+                route=await call("recommend_tools", {"goal":"godot"})
+                assert not route["missing"], route
                 godot=await call("verify_godot_import",{"job":job,"version":1})
                 assert godot["status"]=="pass",godot
                 # This checks protocol/state transitions, NOT aesthetic quality.

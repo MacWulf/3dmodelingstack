@@ -8,6 +8,7 @@ from test_platform import fixture
 
 from stack3d.platform import catalog, cli, components, flow, routing, three
 from stack3d.storage import atomic
+from stack3d.orchestrator import Orchestrator
 
 
 class Routing(unittest.TestCase):
@@ -68,6 +69,8 @@ class Routing(unittest.TestCase):
         self.assertFalse(route(overrides={"generate": "cpu"})["missing"])
 
     def test_hybrid_image_preserves_clean_reference_preparation(self):
+        with self.assertRaisesRegex(ValueError, "plan_components"):
+            routing.recommend(self.root, "mesh", "ref.png", extras=["ornaments"])
         self.register("image-only", ["detail"])
         rows = [{"label": "frames", "kind": "glasses", "regular": True,
                  "evidence": "two regular frames"}]
@@ -99,6 +102,15 @@ class Routing(unittest.TestCase):
         self.assertIn(
             "repair_asset_version", routing.recommend(self.root, "repair")["tools"]
         )
+
+    def test_godot_uses_the_configured_executable(self):
+        atomic(self.root / "settings.json", {"godot": sys.executable})
+        self.assertFalse(routing.recommend(self.root, "godot")["missing"])
+        folder = self.root / "imports"
+        with patch.object(Orchestrator, "_load", return_value={"versions": [{"folder": str(folder)}]}), \
+             patch("stack3d.orchestrator.verify", return_value="GODOT_MESHES=1") as verify:
+            self.assertEqual(Orchestrator(self.root).verify_godot("job", 1)["status"], "pass")
+            verify.assert_called_once_with(folder / "asset.glb", executable=sys.executable)
 
     def test_preview_boundaries(self):
         fixture(self.root / "imports/external.glb", external=True)

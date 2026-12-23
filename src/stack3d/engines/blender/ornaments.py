@@ -149,13 +149,15 @@ for row, pieces in zip(rows, groups, strict=True):
         )
         obj = bpy.data.objects.new(name, prototype.copy())
         scene.collection.objects.link(obj)
-        obj.matrix_world = (
-            Matrix.Translation(origin)
-            @ Matrix.Diagonal((scale, 1, 1, 1))
-            @ orient.to_4x4()
-            @ Matrix.Scale(width, 4)
-        )
-        gap = min(tree.find_nearest(origin + v)[3] for v in local)
+        # Baking the chosen coordinates preserves shear from world-X scaling of a
+        # rotated frame; Blender object TRS cannot represent that matrix exactly.
+        for vertex, position in zip(obj.data.vertices, local, strict=True):
+            vertex.co = position
+        obj.data.update()
+        obj.matrix_world = Matrix.Translation(origin)
+        saved = [obj.matrix_world @ vertex.co for vertex in obj.data.vertices]
+        collisions = len(tree.overlap(BVHTree.FromPolygons(saved, faces, all_triangles=True)))
+        gap = min(tree.find_nearest(v)[3] for v in saved)
         report["rigid"][name] = row["bone"]
         report["objects"][name] = {
             "host": row["host"],

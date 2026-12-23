@@ -35,6 +35,7 @@ def recommend(
     quality="auto",
     overrides=None,
     prefer=None,
+    *, component_plan=False,
 ):
     if goal not in GOALS:
         raise ValueError(f"Choose from {GOALS}")
@@ -81,6 +82,8 @@ def recommend(
             if doc.get("skins")
             else "mesh"
         )
+    if source == "image" and "ornaments" in (extras or []) and not component_plan:
+        raise ValueError("Inspect the reference with inspect_reference, then use plan_components for image ornaments")
     choices = dict(overrides or {})
     args = {
         "source_file": source_file,

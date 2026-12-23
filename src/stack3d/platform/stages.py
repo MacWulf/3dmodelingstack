@@ -203,11 +203,15 @@ class Stage:
             if self.stage == "finish"
             else self.inputs.get("humanoid", {}),
         )
+        attachment_bindings = None
         if self.stage == "rig" and latest(self.state, "ornaments"):
             controls = read(self.path / "controls.json")
-            attachments = read(Path(latest(self.state,"ornaments")))["rigid"]
-            controls["rigid"] = {**controls.get("rigid",{}), **attachments}
-            atomic(self.path / "controls.json",controls)
+            attachments = read(Path(latest(self.state, "ornaments")))["rigid"]
+            # A reviewed rig retry may correct a carrier without changing the approved mesh.
+            controls["rigid"] = {**attachments, **controls.get("rigid", {})}
+            atomic(self.path / "controls.json", controls)
+            attachment_bindings = self.path / "attachment-bindings.json"
+            atomic(attachment_bindings, {"rigid": {name: controls["rigid"][name] for name in attachments}})
         self.blender("refine.py", current_asset(self.state), self.path, self.stage)
         files = {
             "asset": self.path / "result.glb",
@@ -215,6 +219,8 @@ class Stage:
         }
         if self.stage == "rig":
             files["mapping"] = self.path / "mapping.json"
+        if attachment_bindings is not None:
+            files["attachment_bindings"] = attachment_bindings
         return files
 
     def prepare(self):
@@ -323,7 +329,7 @@ class Stage:
         if out.exists():
             raise FileExistsError(out)
         self.blender("retarget.py", current_asset(self.state), motion, mapping, out)
-        fit = latest(self.state, "ornaments")
+        fit = latest(self.state, "attachment_bindings") or latest(self.state, "ornaments")
         self.blender("check_motion.py", out, self.path / "deformation.json", *([fit] if fit else []))
         return {"asset": out, "deformation": self.path / "deformation.json"}
 

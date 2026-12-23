@@ -54,14 +54,14 @@ async def run(home, archive, chromium, blender):
         print("Project:", job, flush=True)
         await call("approve_project", job=job)
 
-        async def step(stage, decision="approve", **inputs):
+        async def step(stage, expected_status="review", **inputs):
             status = await call("run_next_step", job=job, inputs=inputs)
             for _ in range(150):
                 if status["status"] != "running":
                     break
                 await asyncio.sleep(2)
                 status = await call("get_status", job=job)
-            assert status["status"] == "review", status
+            assert status["status"] == expected_status, status
             attempt = status["last_attempt"]
             assert attempt["stage"] == stage, attempt
             print("Completed", stage, attempt["attempt"], flush=True)
@@ -83,6 +83,7 @@ async def run(home, archive, chromium, blender):
         assert "recipe_schema" in status
         recipes = status["templates"]["ornaments"]
         recipes[0]["host"] = "body"
+        recipes[0]["bone"] = "head"  # Deliberate typo; recover at rig, not by regenerating geometry.
         first = await step("ornaments", ornaments=recipes)
         first_recipe = await call("get_evidence", job=job, key="recipes", attempt=first["attempt"])
         await review(first, "revise")
@@ -91,15 +92,21 @@ async def run(home, archive, chromium, blender):
         second_recipe = await call("get_evidence", job=job, key="recipes", attempt=second["attempt"])
         assert first_recipe != second_recipe
         report = await call("get_evidence", job=job, key="ornaments", attempt=second["attempt"])
-        assert len(report["objects"]) == 4 and report["rigid"]["fit_frames_01"] == "Head"
+        assert len(report["objects"]) == 4 and report["rigid"]["fit_frames_01"] == "head"
         assert all(o["triangle_pairs"] == 0 for n, o in report["objects"].items() if "buttons" in n)
         await review(second)
-        await review(await step("rig"))
+        failed = await step("rig", expected_status="failed")
+        assert "Unknown carrier" in Path(failed["log"]).read_text(encoding="utf-8", errors="replace")
+        corrected = await step("rig", humanoid={"rigid": {"fit_frames_01": "Head"}})
+        effective = await call("get_evidence", job=job, key="attachment_bindings", attempt=corrected["attempt"])
+        assert effective["rigid"]["fit_frames_01"] == "Head"
+        await review(corrected)
         animation = await step("animate")
         motion = await call("get_evidence", job=job, key="deformation", attempt=animation["attempt"])
         assert motion["samples"] == 33
         for name in report["rigid"]:
             obj = motion["meshes"][name]
+            assert obj["carrier"] == effective["rigid"][name]
             assert obj["peak_bone_drift"] < 1e-5 and not obj["unweighted"] and obj["max_stretch"] < 1.01, obj
         await review(animation)
         verification = await step("verify")

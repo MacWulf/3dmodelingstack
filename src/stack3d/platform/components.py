@@ -114,7 +114,7 @@ def recommend(
     if target not in planning.TARGETS:
         raise ValueError("Choose a character target")
     route = routing.recommend(
-        root, target, source_file, extras, design["parts"], quality, overrides, prefer
+        root, target, source_file, extras, design["parts"], quality, overrides, prefer, component_plan=True
     )
     route["arguments"]["observations"] = [
         Observation.model_validate(o).model_dump() for o in observations
