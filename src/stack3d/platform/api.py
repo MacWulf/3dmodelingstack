@@ -5,7 +5,7 @@ from pathlib import Path
 from mcp.server.fastmcp import Image
 from mcp.types import ToolAnnotations
 
-from . import flow, planning
+from . import flow, planning, routing, three
 from .catalog import BASE, VERSION, digest, doctor, read, select, settings
 
 
@@ -18,6 +18,7 @@ def register(mcp, root):
         """Start here. Local character workflows use create_project. For static props use create_asset."""
         return {
             "version": VERSION,
+            "routing": {"tool": "recommend_tools", "goals": routing.GOALS},
             "sources": list(planning.ROUTES),
             "targets": list(planning.TARGETS),
             "optional": sorted(planning.EXTRAS),
@@ -49,6 +50,25 @@ def register(mcp, root):
     def list_components() -> list[dict]:
         """List installed local options by stage with defaults and missing dependencies."""
         return doctor(root)["components"]
+
+    @mcp.tool(annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False,
+    ))
+    def recommend_tools(goal: str, source_file: str | None = None,
+                        extras: list[str] | None = None, parts: list[str] | None = None,
+                        quality: str = "auto", overrides: dict[str, str] | None = None,
+                        prefer: dict[str, list[str]] | None = None) -> dict:
+        """Route new work. Goals: preview, mesh, rigged, animated, prop, repair, godot.
+        Supply an import for preview or character goals. Prefer maps stages to desired
+        manifest traits. Use returned arguments with the first tool, adding a project brief."""
+        return routing.recommend(root, goal, source_file, extras, parts, quality, overrides, prefer)
+
+    @mcp.tool(annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False,
+    ))
+    def preview_glb(source_file: str | None = None, job: str | None = None) -> dict:
+        """Write private offline Three.js HTML from one GLB import or completed character job."""
+        return three.preview(root, source_file, job)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=True, destructiveHint=False,

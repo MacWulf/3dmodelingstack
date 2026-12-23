@@ -35,3 +35,5 @@ The native generation gate must exercise the selected remesh backend, verify `re
 In the provisioned Windows character Python environment, run `python tests/native/remesh_smoke.py --backend cumesh`. If CGAL was explicitly provisioned, run the same command with `--backend cgal`. This checks the actual native node, budget, finite geometry, and restoration of the input coordinate system; it does not replace the image-to-GLB generation gate.
 
 For the optional legacy WTiVo route also run `python tests/native/wtivo_affinity_smoke.py` using the provisioned character Python. This asserts the actual process CPU affinity and the native thread argument agree; then run the WTiVo route with a bounded 8-logical-CPU budget. Do not treat other hardware as stable solely because the original laptop passed.
+
+For the optional browser check, install Python Playwright in the development environment and run `python tests/native/three_smoke.py <workspace>/three-0.180.0.tgz <chromium-executable>` after provisioning Three.js. This generates a textured, animated Blender fixture, routes it via MCP and tests playback controls with Chromium offline.

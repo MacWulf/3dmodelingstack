@@ -8,6 +8,12 @@
 
 [Install](docs/installation.md) · [Agent setup](AGENTS.md) · [Windows GPU pipeline](src/stack3d/guides/character.md) · [Workflow reference](docs/workflow-reference.md)
 
+## Task-aware tool selection
+
+Ask the agent to inspect a GLB, rig a mesh, animate a rig or check an asset in Godot. The MCP tool `recommend_tools` considers the imported file, local dependencies, GPU memory, [adapter traits and operator choices](docs/components.md#task-selection). Existing projects keep their pinned plans.
+
+For interactive review, [enable Three.js](docs/installation.md#optional-offline-threejs-preview) once. `preview_glb` creates a standalone HTML file with orbit, zoom, wireframe and animation controls.
+
 ## Try a prompt
 
 > Turn this reference into an animated 3D character. Keep the silhouette and colors, make the head a separate skinned part, and check the neck seam in motion. Export a textured GLB and verify it in Godot.

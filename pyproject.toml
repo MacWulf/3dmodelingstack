@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "3d-asset-orchestrator"
-version = "0.7.0"
+version = "0.8.0"
 description = "Zero-cost, resumable MCP orchestration for game assets"
 requires-python = ">=3.11"
 dependencies = ["filelock>=3.16,<5", "mcp>=1.29,<2", "httpx[socks]>=0.27,<1", "jsonschema>=4,<5", "pywin32>=310; sys_platform == 'win32'"]
@@ -27,6 +27,6 @@ include = ["stack3d", "stack3d.*"]
 stack3d = [
     "guides/*.md", "platform/skills/*/SKILL.md",
     "adapters/*/*.txt", "adapters/*/*.sh", "adapters/*/*.ps1", "adapters/*/*.md",
-    "engines/godot/*.gd", "engines/godot/project.godot",
+    "engines/three/*.html", "engines/godot/*.gd", "engines/godot/project.godot",
     "launchers/*.ps1", "launchers/*.sh", "resources/*.json", "resources/templates/*.json",
 ]

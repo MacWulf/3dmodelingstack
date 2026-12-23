@@ -73,3 +73,9 @@ Finish or recover active work and close the client before maintenance. Existing 
 `workspace/settings.json` defaults to `"remesh_backend": "cumesh"`. Use `"remesh_backend": "cgal"` for a new project only when explicitly choosing the optional GPL CGAL Alpha Wrapping runtime. `stack3d provision character` installs the pinned CGAL package when that setting is selected; direct bootstrap users can pass `-WithCGAL`. Existing projects keep their settings fingerprint. Native Windows and NVIDIA CUDA are still required for the image-generation and texture stages in both routes.
 
 To explicitly use legacy WTiVo, set `"remesh_backend": "wtivo"` and optionally `"wtivo_cpu_limit": 8` in the workspace before provisioning and creating a project. Direct bootstrap users can pass `-WithWTiVo`. The native worker is affinity-limited to the requested logical CPU count (default eight); full-core runs on some hardware can stall. See the measured Windows results in the character guide.
+
+## Optional offline Three.js preview
+
+Run `python launch.py provision threejs` from the installed home (or `stack3d provision threejs` for a source install). This downloads the pinned Three.js 0.180.0 npm archive once and verifies its SHA-256. No Node runtime, web server, model upload or CDN access is needed for playback. Confirm the threejs entry in list_components.
+
+Call `recommend_tools(goal="preview", source_file="character.glb")` for an import, then `preview_glb(source_file="character.glb")`. For a completed character use `preview_glb(job="…")`. Open the returned HTML in a WebGL2 browser. Each file in workspace/previews embeds a full copy of the model and the licensed viewer. Keep it private and delete it when finished. Use self-contained GLBs without Draco, Meshopt or KTX2 requirements. Engine physics and separate project files are outside the GLB.

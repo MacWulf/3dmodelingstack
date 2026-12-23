@@ -29,6 +29,8 @@ async def main(home):
             tools = {t.name for t in (await client.list_tools()).tools}
             assert {
                 "get_status",
+                "recommend_tools",
+                "preview_glb",
                 "score_candidate",
                 "revisit_part",
                 "create_project",

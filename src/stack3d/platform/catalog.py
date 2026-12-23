@@ -176,8 +176,12 @@ def validate(spec):
             "license",
             "network",
             "paid",
+            "traits",
         }
         or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,62}", spec.get("id", ""))
+        or not isinstance(spec.get("traits", []), list)
+        or not all(isinstance(t, str) and re.fullmatch(r"[a-z0-9._-]{1,48}", t)
+                   for t in spec.get("traits", []))
         or spec.get("stage") not in OUTPUT
         or not spec.get("version")
         or spec.get("network") is not False
@@ -309,6 +313,7 @@ def trellis_manifest(folder, resolution):
 
 
 def doctor(root):
+    from .three import status
     cfg = tools(root)
     gpus = gpu()
     selected = {**BUILTIN, **defaults(root)["active"]}
@@ -320,6 +325,7 @@ def doctor(root):
                 "id": name,
                 "stage": spec["stage"],
                 "version": spec["version"],
+                "traits": spec.get("traits", []),
                 "default": selected[spec["stage"]] == name,
                 "missing": issues,
             }
@@ -347,7 +353,7 @@ def doctor(root):
             "external": "install-component <manifest.json>",
         },
         "unirig_install": cfg["unirig"],
-        "components": components,
+        "components": [*components, status(root)],
         "note": "Presence checks only. Run self-test and a sample before switching. Full character setup may need 100+ GiB.",
     }
 

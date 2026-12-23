@@ -340,7 +340,7 @@ def main():
     trellis.add_argument("--install", type=Path, default=trellis_folder())
     trellis.add_argument("--resolution", type=int, choices=[512, 1024], default=1024)
     setup = sub.add_parser("provision")
-    setup.add_argument("name", choices=["character", "unirig"])
+    setup.add_argument("name", choices=["character", "unirig", "threejs"])
     setup.add_argument("--python", default=sys.executable)
     setup.add_argument("--install")
     args = parser.parse_args()
@@ -359,6 +359,9 @@ def main():
             "install-component",
             trellis_manifest(args.install.resolve(), args.resolution),
         )
+    elif args.action == "provision" and args.name == "threejs":
+        from .three import provision as install_viewer
+        result = install_viewer(root)
     elif args.action == "provision":
         result = provision(root, args.name, args.python, args.install)
     elif args.action.endswith("-component"):

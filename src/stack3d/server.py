@@ -20,7 +20,7 @@ def build(root):
         return Remote()
 
     mcp=FastMCP("3D Asset Orchestrator",instructions=(
-        "For characters call get_capabilities then plan_workflow. For general assets: "
+        "For new tasks call get_capabilities then recommend_tools. Respect missing dependencies and explicit choices. For general assets: "
         "Collect asset requirements, create a draft, and obtain user approval before approve_asset. "
         "Choose a zero-cost provider, generate/process, inspect all render views and references, "
         "then submit criterion scores and evidence. Iterate with targeted notes until complete/stopped. "

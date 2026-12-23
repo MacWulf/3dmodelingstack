@@ -118,6 +118,9 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
                             )
                         )["id"]
 
+                    route = await call("recommend_tools", {"goal": "preview", "source_file": "mesh.glb"})
+                    self.assertEqual(route["tools"], ["preview_glb"])
+                    await call("preview_glb", route["arguments"], reject="provision threejs")
                     await self.check_assets(call, new_asset)
                     await self.check_remote(call, new_asset, remote, provider)
                     await self.check_projects(call)
@@ -141,6 +144,7 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
             "list_components",
             "get_guidance",
             "plan_workflow",
+            "recommend_tools",
             "get_evidence",
             "measure_landmarks",
             "compare_versions",
