@@ -9,7 +9,7 @@ from PIL import Image
 B=Path(os.environ.get('CHARACTER_BLENDER','blender.exe'))
 PARTS={k: (1536 if k=='body' else 1024,n) for k,n in BUDGETS.items()}
 
-def workflow(part, filename, character="character", body_1024=False, backend="cumesh"):
+def workflow(part, filename, character="character", body_1024=False, backend="cumesh", wtivo_cpu_limit=8):
     T=next((src/'workflows').glob('*08*'))
     data=json.loads(T.read_text(encoding='utf-8-sig'))
     size, tris = PARTS[part]
@@ -20,17 +20,19 @@ def workflow(part, filename, character="character", body_1024=False, backend="cu
         elif k==324: v[0]=B.as_posix()
         elif k==94: v[0]=str(size)
         elif k==325: v[1]=size
+        elif k==335 and backend=="wtivo": v[10]=.0015 if part=="body" else .005
         elif k in (343,386,361,362,366,367): v[0]=v[0].replace('PixelArtistry_part',character+'_'+part)
-    return substitute_remesh(data, backend, tris, part)
+    return substitute_remesh(data, backend, tris, part, size, wtivo_cpu_limit)
 
-def execute(parts, prepare=False, character="character", body_1024=False, preset=None,variation=0, backend="cumesh"):
-    dependency = "cumesh" if backend == "cumesh" else "CGAL"
+def execute(parts, prepare=False, character="character", body_1024=False, preset=None,variation=0, backend="cumesh", wtivo_cpu_limit=8):
+    dependency = {"cumesh":"cumesh", "cgal":"CGAL", "wtivo":"trimesh"}[backend]
     if importlib.util.find_spec(dependency) is None:
         raise RuntimeError(f"Missing {dependency}; provision the selected remesh backend first.")
-    run=w/('preflight-08' if prepare else character+'-08'); proc,log,port,schema=session(run,False,cpu=prepare,remesh=True)
+    run=w/('preflight-08' if prepare else character+'-08'); proc,log,port,schema=session(run,False,cpu=prepare,remesh=True,wtivo_threads=wtivo_cpu_limit if backend=="wtivo" else None)
     try:
         # Ensure all active upstream dependencies registered before submission.
         needed={'MeshReconstructWithQuad','MemoryCleaner','Stack3DRemesh','Stack3DBakedFile','LODTailorBakeForger','UTXGenerateTextureViewsV23','UTXApplyMaterials','UTXFastSurfaceTextureBaker','UTXConfigureRuntime','UnetLoaderGGUF','CLIPLoaderGGUF'}
+        if backend=="wtivo": needed.update({"WTiVoNativeMeshToMesh", "LODTailorTheMeshTrimmer"})
         absent=needed-schema.keys()
         if absent:raise RuntimeError('missing upstream nodes: '+str(absent))
         from graph_compile import compile_upstream
@@ -46,21 +48,29 @@ def execute(parts, prepare=False, character="character", body_1024=False, preset
                 images=list((w/(character+'-qwen/output/split_parts')).glob(part+'_*.png'))
                 if len(images)!=1: raise RuntimeError(f'{part}: expected one new image, found {images}')
                 shutil.copyfile(images[0],run/'input'/name)
-            data=workflow(part,name,character,body_1024,backend)
+            data=workflow(part,name,character,body_1024,backend,wtivo_cpu_limit)
             (where/'workflow.json').write_text(json.dumps(data,indent=2),encoding='utf-8')
             graph=compile_upstream(data,schema)
             if preset:apply_texture(graph,preset,variation)
             (where/'graph.json').write_text(json.dumps(graph,indent=2),encoding='utf-8')
             print(part,'compiled',len(graph),flush=True)
             if not prepare:
-                if (run/"remesh"/(part+".json")).exists():
+                if (where/"remesh.json").exists() or (run/"remesh"/(part+".json")).exists():
                     raise FileExistsError("Existing remesh evidence; start a fresh run")
+                prior=set((run/"wtivo").glob("*/attempts.jsonl"))
                 try:
                     submit(port,graph,where)
                 finally:
-                    evidence=run/"remesh"/(part+".json")
-                    if evidence.exists():
-                        shutil.copyfile(evidence,where/"remesh.json")
+                    if backend=="wtivo":
+                        logs=sorted(set((run/"wtivo").glob("*/attempts.jsonl"))-prior)
+                        attempts=[json.loads(line) for path in logs for line in path.read_text(encoding="utf-8").splitlines()]
+                        record={"backend":"wtivo","target_triangles":BUDGETS[part],"logical_cpu_limit":wtivo_cpu_limit,"attempts":attempts}
+                        if attempts:
+                            (where/"remesh.json").write_text(json.dumps(record,indent=2),encoding="utf-8")
+                    else:
+                        evidence=run/"remesh"/(part+".json")
+                        if evidence.exists():
+                            shutil.copyfile(evidence,where/"remesh.json")
                 if not (where/"remesh.json").exists():
                     raise RuntimeError("Missing remesh evidence")
     finally:
@@ -69,7 +79,8 @@ def execute(parts, prepare=False, character="character", body_1024=False, preset
 if __name__=='__main__':
     a=argparse.ArgumentParser()
     a.add_argument('--prepare',action='store_true')
-    a.add_argument('--backend',choices=['cumesh','cgal'],default='cumesh')
+    a.add_argument('--backend',choices=['cumesh','cgal','wtivo'],default='cumesh')
+    a.add_argument('--wtivo-cpu-limit',type=int,default=8)
     a.add_argument('--character',default='character')
     a.add_argument('--variation',type=int,default=0)
     a.add_argument('--quality',choices=list(PROFILES))
@@ -78,4 +89,5 @@ if __name__=='__main__':
     q=a.parse_args()
     if not q.character.replace('-','').replace('_','').isalnum(): a.error('Invalid character label')
     if set(q.parts)-PARTS.keys():a.error("Unknown part")
-    execute(q.parts,q.prepare,q.character,q.body_1024,q.quality,q.variation,q.backend)
+    if not 1<=q.wtivo_cpu_limit<=64:a.error("WTiVo CPU limit must be 1..64")
+    execute(q.parts,q.prepare,q.character,q.body_1024,q.quality,q.variation,q.backend,q.wtivo_cpu_limit)

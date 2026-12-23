@@ -1,13 +1,23 @@
-def substitute_remesh(data, backend, target, report_name):
+def substitute_remesh(data, backend, target, report_name, resolution=1024, wtivo_cpu_limit=8):
     """Replace only pinned geometry stages; retain UV, bake, texture and export."""
     nodes = {n['id']: n for n in data['nodes']}
     expected = {327: 'WTiVoNativeMeshToMesh', 328: 'LODTailorTheMeshTrimmer', 335: 'LODTailorTheMeshTrimmer', 333: 'MeshToFile3D', 337: 'UnwrapMesh', 342: 'WTiVoFastMergeByDistance'}
     if any(nodes.get(k, {}).get('type') != t for k, t in expected.items()):
         raise ValueError('Pinned geometry graph changed')
-    if backend not in ('cumesh', 'cgal'):
+    if backend not in ('cumesh', 'cgal', 'wtivo'):
         raise ValueError('Unknown remesh backend')
     node = nodes[327]
-    node.update(type='Stack3DRemesh', title='Stack3D geometry reconstruction and optimization', properties={'Node name for S&R': 'Stack3DRemesh'}, widgets_values=[backend, 1024, target, report_name], outputs=[{'name': 'dense_mesh', 'type': 'MESH', 'links': []}, {'name': 'optimized_mesh', 'type': 'MESH', 'links': []}])
+    if backend == 'wtivo':
+        if type(wtivo_cpu_limit) is not int or not 1 <= wtivo_cpu_limit <= 64:
+            raise ValueError('WTiVo CPU limit must be 1..64')
+        v = node['widgets_values']
+        v[0] = v[1] = resolution
+        if report_name == 'body':
+            v[2] = 6_000_000
+        v[6] = wtivo_cpu_limit
+        nodes[335]['widgets_values'][1] = target
+    else:
+        node.update(type='Stack3DRemesh', title='Stack3D geometry reconstruction and optimization', properties={'Node name for S&R': 'Stack3DRemesh'}, widgets_values=[backend, 1024, target, report_name], outputs=[{'name': 'dense_mesh', 'type': 'MESH', 'links': []}, {'name': 'optimized_mesh', 'type': 'MESH', 'links': []}])
     # Fast Merge also translated Bake Forger's legacy file wrapper. Keep a
     # byte-preserving File3D bridge, not its adaptive geometry mutation.
     incoming = [l for l in data['links'] if l[3] == 342]
@@ -17,18 +27,21 @@ def substitute_remesh(data, backend, target, report_name):
     links = []
     for link in data['links']:
         link = list(link)
-        if link[3] in (328, 335):
+        if backend != "wtivo" and link[3] in (328, 335):
             continue
-        if link[1] in (328, 335):
+        if backend != "wtivo" and link[1] in (328, 335):
             link[2] = int(link[1] == 335)
             link[1] = 327
         links.append(link)
-    data['nodes'] = [n for n in data['nodes'] if n['id'] not in (328, 335, 329)]
+    removed = (329,) if backend == 'wtivo' else (328, 335, 329)
+    data['nodes'] = [n for n in data['nodes'] if n['id'] not in removed]
     data['links'] = links
     for n in data['nodes']:
         for i, out in enumerate(n.get('outputs', [])):
             out['links'] = [x[0] for x in links if x[1] == n['id'] and x[2] == i] or None
-    if not any(x[1:5] == [327, 0, 333, 0] for x in links) or not any(x[1:5] == [327, 1, 337, 0] for x in links):
+    dense = [328, 0, 333, 0] if backend == "wtivo" else [327, 0, 333, 0]
+    low = [335, 0, 337, 0] if backend == "wtivo" else [327, 1, 337, 0]
+    if not any(x[1:5] == dense for x in links) or not any(x[1:5] == low for x in links):
         raise ValueError('Dense/optimized output wiring changed')
     return data
 

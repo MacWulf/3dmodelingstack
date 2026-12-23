@@ -33,3 +33,5 @@ Use a fresh Windows installation for the native GPU route. Provision the pinned 
 The native generation gate must exercise the selected remesh backend, verify `remesh.json` and the saved UV/bake/texture output, and inspect open edges, non-manifold edges, self-intersections and visual detail. Test optional CGAL separately when enabled; the default must not silently switch to it.
 
 In the provisioned Windows character Python environment, run `python tests/native/remesh_smoke.py --backend cumesh`. If CGAL was explicitly provisioned, run the same command with `--backend cgal`. This checks the actual native node, budget, finite geometry, and restoration of the input coordinate system; it does not replace the image-to-GLB generation gate.
+
+For the optional legacy WTiVo route also run `python tests/native/wtivo_affinity_smoke.py` using the provisioned character Python. This asserts the actual process CPU affinity and the native thread argument agree; then run the WTiVo route with a bounded 8-logical-CPU budget. Do not treat other hardware as stable solely because the original laptop passed.

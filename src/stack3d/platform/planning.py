@@ -184,6 +184,8 @@ def plan(
         if name == "pixelartistry":
             options["quality"] = preset
             options["remesh_backend"] = cfg.get("remesh_backend", "cumesh")
+            if options["remesh_backend"] == "wtivo":
+                options["wtivo_cpu_limit"] = cfg.get("wtivo_cpu_limit", 8)
             if stage == "generate":
                 options["triangles"] = BUDGETS["body"]
         if name == "import-part":

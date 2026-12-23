@@ -3,7 +3,8 @@ param(
  [Parameter(Mandatory)][string]$Root,
  [string]$Python = 'python',
  [switch]$SkipModels,
- [switch]$WithCGAL
+ [switch]$WithCGAL,
+ [switch]$WithWTiVo
 )
 $ErrorActionPreference = 'Stop'
 $Root=[IO.Path]::GetFullPath($Root)
@@ -32,6 +33,11 @@ Checkout "$Root\PixelArtistry-Animated-Characters" $manifest.'PixelArtistry-Anim
 foreach ($node in $manifest.nodes.PSObject.Properties) {
  Checkout "$Root\ComfyUI\custom_nodes\$($node.Name)" $node.Value
 }
+if ($WithWTiVo) {
+ foreach ($node in $manifest.optional_nodes.wtivo.PSObject.Properties) {
+  Checkout "$Root\ComfyUI\custom_nodes\$($node.Name)" $node.Value
+ }
+}
 $py="$Root\venv\Scripts\python.exe"
 if (!(Test-Path $py)) { Run $Python @('-m','venv',"$Root\venv") }
 Run $py @('-m','pip','install','torch==2.8.0+cu128','torchvision==0.23.0+cu128','--index-url','https://download.pytorch.org/whl/cu128')
@@ -45,5 +51,10 @@ if ($WithCGAL) { Run $py @('-m','pip','install','--no-deps',$manifest.CGAL[0]) }
 $cc = & $py -c 'import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_capability()[0])'
 if ($LASTEXITCODE -ne 0 -or $cc -notmatch '^\d+$') { throw 'A working NVIDIA CUDA runtime is required.' }
 
+if ($WithWTiVo -and ([int]$cc -lt 12)) {
+ $node="$Root\ComfyUI\custom_nodes\WTiVo-WatertightVoxel-ComfyuiNode"
+ $rar="$node\build\ForNonBlackwellgpu(rtx50 and below).rar"
+ Run tar.exe @('-xf',$rar,'-C',$node)
+}
 if (!$SkipModels) { Run $py @("$PSScriptRoot\..\adapters\pixelartistry\models.py","$Root\ComfyUI\models",'--fetch') }
 Write-Host "Install staged in $Root; run documented preflight before claiming success."

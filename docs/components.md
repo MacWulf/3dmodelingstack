@@ -38,3 +38,5 @@ Run two trials on the same reference using create_project with overrides such as
 The original asset tools continue to use providers.json. The project defaults apply to the character workflow. CPU drafts, separate reconstruction, SkinTokens and PartCrafter remain explicit advanced routes in the bundled character guide.
 
 The built-in PixelArtistry generator uses CuMesh for geometry reconstruction and simplification by default. CGAL Alpha Wrapping is an optional backend within this generator, configured by the operator in `workspace/settings.json` (`remesh_backend`) before creating a new project. It is not a silent fallback and is not included in the MIT distribution. See the character guide.
+
+Legacy WTiVo is also available as an explicitly provisioned alternative (`remesh_backend: wtivo`), with a conservative `wtivo_cpu_limit: 8` setting. It never silently replaces CuMesh or CGAL.

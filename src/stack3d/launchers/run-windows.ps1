@@ -12,7 +12,8 @@ param(
  [ValidateRange(0,9999)][int]$Variation=0,
  [string[]]$Parts = @('head','body'),
  [ValidateSet('author','body-1536','body-1024','body-1536-6m','body-1024-6m')][string]$Profile='body-1024',
- [ValidateSet('cumesh','cgal')][string]$RemeshBackend='cumesh'
+ [ValidateSet('cumesh','cgal','wtivo')][string]$RemeshBackend='cumesh',
+ [ValidateRange(1,64)][int]$WTiVoCPULimit=8
 )
 $ErrorActionPreference='Stop'
 if ($Label -notmatch '^[A-Za-z0-9_-]+$'){throw 'Invalid character label'}
@@ -38,7 +39,7 @@ if ($Stage -in @('split','parts')) {
  $env:CC=(Get-Command cl.exe).Source
  $env:LIB="$Install\venv\Lib\site-packages\triton\backends\nvidia\lib\x64;$env:LIB"
 }
-$profileFlags=@('--backend',$RemeshBackend)
+$profileFlags=@('--backend',$RemeshBackend,'--wtivo-cpu-limit',$WTiVoCPULimit)
 if ($Quality) {$profileFlags+=@("--quality",$Quality,"--variation",$Variation)}
 if ($Profile -in @('body-1024','body-1024-6m')) {$profileFlags+=@('--body-1024')}
 switch($Stage) {

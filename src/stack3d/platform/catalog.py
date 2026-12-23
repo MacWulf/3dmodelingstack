@@ -48,10 +48,14 @@ def settings(root):
     """Fingerprint operator choices independently of executable discovery."""
     path = root / "settings.json"
     cfg = read(path) if path.exists() else {}
-    if cfg.get("remesh_backend", "cumesh") not in ("cumesh", "cgal"):
-        raise ValueError("remesh_backend must be cumesh or cgal")
+    if cfg.get("remesh_backend", "cumesh") not in ("cumesh", "cgal", "wtivo"):
+        raise ValueError("remesh_backend must be cumesh, cgal or wtivo")
+    limit=cfg.get("wtivo_cpu_limit",8)
+    if type(limit) is not int or not 1 <= limit <= 64:
+        raise ValueError("wtivo_cpu_limit must be an integer from 1 through 64")
     return {
         "remesh_backend": "cumesh",
+        "wtivo_cpu_limit": 8,
         "godot": "godot",
         "blender": "blender",
         "install": str(root.parent / "models" / "character"),
@@ -221,6 +225,10 @@ def missing(spec, cfg, gpus):
         backend = cfg.get("remesh_backend", "cumesh")
         if backend == "cgal" and not (install / "venv/Lib/site-packages/CGAL").is_dir():
             errors.append("optional CGAL package (run provision character with remesh_backend=cgal)")
+        if backend == "wtivo":
+            for name in read(BASE / "resources/sources.json")["optional_nodes"]["wtivo"]:
+                if not (install / "ComfyUI/custom_nodes" / name).is_dir():
+                    errors.append("optional WTiVo runtime: " + name)
         absent = sum(
             not (install / "ComfyUI/models" / p).is_file()
             for p in read(BASE / "resources/models.json")
@@ -319,6 +327,7 @@ def doctor(root):
         "tools": {k: shutil.which(cfg[k]) for k in ("blender", "godot")},
         "character_install": cfg["install"],
         "remesh_backend": cfg["remesh_backend"],
+        "wtivo_cpu_limit": cfg["wtivo_cpu_limit"],
         "trellis_candidate": str(trellis_folder())
         if (trellis_folder() / "ComfyUI/main.py").is_file()
         else None,

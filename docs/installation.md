@@ -69,3 +69,5 @@ Finish or recover active work and close the client before maintenance. Existing 
 ### Geometry backend
 
 `workspace/settings.json` defaults to `"remesh_backend": "cumesh"`. Use `"remesh_backend": "cgal"` for a new project only when explicitly choosing the optional GPL CGAL Alpha Wrapping runtime. `stack3d provision character` installs the pinned CGAL package when that setting is selected; direct bootstrap users can pass `-WithCGAL`. Existing projects keep their settings fingerprint. Native Windows and NVIDIA CUDA are still required for the image-generation and texture stages in both routes.
+
+To explicitly use legacy WTiVo, set `"remesh_backend": "wtivo"` and optionally `"wtivo_cpu_limit": 8` in the workspace before provisioning and creating a project. Direct bootstrap users can pass `-WithWTiVo`. The native worker is affinity-limited to the requested logical CPU count (default eight); full-core runs on some hardware can stall. See the measured Windows results in the character guide.

@@ -47,5 +47,17 @@
     "cgal==6.2.1.post202612162330",
     "GPL-3.0-or-later",
     "https://doc.cgal.org/latest/Alpha_wrap_3/"
-  ]
+  ],
+  "optional_nodes": {
+    "wtivo": {
+      "WTiVo-WatertightVoxel-ComfyuiNode": [
+        "Mstafa-awad/WTiVo-WatertightVoxel-ComfyuiNode",
+        "fb9e9ea6a7deec965d3a4bf43ba7a4a9ff3856f3"
+      ],
+      "LODTailor-The-Mesh-Trimmer-ComfyuiNode": [
+        "Mstafa-awad/LODTailor-The-Mesh-Trimmer-ComfyuiNode",
+        "3d25b7d4aa382fa5dac210eb5d8d0eadc4a4f183"
+      ]
+    }
+  }
 }

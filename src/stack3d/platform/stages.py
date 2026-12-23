@@ -58,6 +58,8 @@ class Stage:
                 "asset",
                 "-RemeshBackend",
                 self.cfg.get("remesh_backend", "cumesh"),
+                "-WTiVoCPULimit",
+                self.cfg.get("wtivo_cpu_limit", 8),
                 *args,
             ]
         )

@@ -18,7 +18,7 @@ def api(port, route, payload=None):
     except urllib.error.HTTPError as e:
         if e.code < 500: raise RuntimeError(e.read().decode("utf-8","replace")[:2000]) from e
         raise
-def session(run, disable=True, cpu=False, remesh=False):
+def session(run, disable=True, cpu=False, remesh=False, wtivo_threads=None):
     run.mkdir(exist_ok=True,parents=True)
     for k in ('input','output','user','temp'):(run/k).mkdir(exist_ok=True)
     port=free_port()
@@ -33,6 +33,8 @@ def session(run, disable=True, cpu=False, remesh=False):
         config = run / "stack3d-model-paths.yaml"
         config.write_text(json.dumps({"stack3d": {"custom_nodes": str(private.resolve())}}), encoding="utf-8")
         cmd += ["--extra-model-paths-config", str(config.resolve())]
+    if wtivo_threads is not None:
+        cmd.insert(2, str(Path(__file__).with_name("comfy_wtivo.py").resolve()))
     if models: cmd+=['--extra-model-paths-config',models]
     if cpu:cmd[cmd.index('--lowvram')]='--cpu'
     if disable:cmd+=['--disable-all-custom-nodes']
@@ -40,6 +42,8 @@ def session(run, disable=True, cpu=False, remesh=False):
     env={**os.environ,'HF_HUB_OFFLINE':os.environ.get('HF_HUB_OFFLINE','1'),'TRANSFORMERS_OFFLINE':os.environ.get('TRANSFORMERS_OFFLINE','1'),'HF_HUB_DISABLE_TELEMETRY':'1','DO_NOT_TRACK':'1','TRITON_CACHE_DIR':str(w/'triton-cache'),'TMP':str(run/'temp'),'TEMP':str(run/'temp')}
     if remesh:
         env.update(STACK3D_REMESH_LOG_DIR=str((run/"remesh").resolve()), PYTHONIOENCODING="utf-8:replace")
+    if wtivo_threads is not None:
+        env.update(WTIVO_SUBPROCESS="1", STACK3D_WTIVO_LOG_DIR=str((run/"wtivo").resolve()), STACK3D_WTIVO_THREADS=str(wtivo_threads))
     log=(run/'comfy.log').open('w',encoding='utf-8')
     proc=subprocess.Popen(cmd,cwd=run,env=env,stdout=log,stderr=subprocess.STDOUT)
     start=time.monotonic()
@@ -51,6 +55,8 @@ def session(run, disable=True, cpu=False, remesh=False):
                 (run/'object-info.json').write_text(json.dumps(schema),encoding='utf-8')
                 if remesh and "Stack3DRemesh" not in schema:
                     raise RuntimeError("Stack3D remesh node did not load; see comfy.log")
+                if wtivo_threads is not None and "[Stack3D WTiVo] bounded subprocess adapter active" not in (run/"comfy.log").read_text(encoding="utf-8", errors="replace"):
+                    raise RuntimeError("WTiVo timeout/affinity adapter did not load")
                 return proc,log,port,schema
             except OSError:time.sleep(2)
         raise TimeoutError('Comfy startup')
