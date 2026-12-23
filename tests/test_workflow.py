@@ -153,13 +153,33 @@ class TestWorkflow(unittest.TestCase):
         for name in ("config.yaml","model.ckpt"):
             (weights/name).touch()
         (repo/"run.py").write_text(
-            "import sys,os,pathlib; assert os.environ['HF_HUB_OFFLINE']=='1'; "
+            "import sys,os,pathlib,json,struct; assert os.environ['HF_HUB_OFFLINE']=='1'; "
             "assert '--model-save-format' in sys.argv; "
-            "p=pathlib.Path(sys.argv[sys.argv.index('--output-dir')+1])/'0';p.mkdir();"
-            "(p/'mesh.glb').write_bytes(b'fake wrapper output')"
+            "assert '--no-remove-bg' in sys.argv; p=pathlib.Path(sys.argv[sys.argv.index('--output-dir')+1])/'0';assert p.is_dir();"
+            "d={'asset':{'version':'2.0'},'nodes':[{'mesh':0}],'scenes':[{'nodes':[0]}],"
+            "'meshes':[{'primitives':[{'attributes':{'POSITION':0,'COLOR_0':1}}]}]};"
+            "raw=json.dumps(d).encode();raw+=b' '*(-len(raw)%4);"
+            "binary=struct.pack('<I4s',4,b'BIN\\0')+b'test';"
+            "(p/'mesh.glb').write_bytes(struct.pack('<4sIII4s',b'glTF',2,20+len(raw)+len(binary),len(raw),b'JSON')+raw+binary)"
         )
         brief=self.root/"brief.json";brief.write_text(json.dumps({"references":[str(self.root/"image.png")]}))
         output=self.root/"out.glb"
         run(repo,weights,brief,output,"cpu")
-        self.assertEqual(output.read_bytes(),b"fake wrapper output")
+        from struct import unpack_from
+        data=output.read_bytes()
+        self.assertEqual(unpack_from("<4sII",data),(b"glTF",2,len(data)))
+        length=unpack_from("<I",data,12)[0]
+        d=json.loads(data[20:20+length])
+        matrix = d["nodes"][1]["matrix"]
+        def transform(v):
+            return tuple(sum(matrix[4*j+i]*v[j] for j in range(3)) for i in range(3))
+        self.assertEqual(transform((-1,0,0)), (0,0,1))  # front
+        self.assertEqual(transform((0,0,1)), (0,1,0))   # up
+        self.assertEqual(transform((0,1,0)), (-1,0,0))  # handedness
+        self.assertEqual(d["nodes"][1]["children"],[0])
+        primitive=d["meshes"][0]["primitives"][0]
+        self.assertEqual(primitive["attributes"]["COLOR_0"],1)
+        self.assertEqual(primitive["material"],0)
+        self.assertEqual(d["materials"][0]["pbrMetallicRoughness"]["metallicFactor"],0)
+        self.assertEqual(data[-4:],b"test")
 if __name__=="__main__":unittest.main()
