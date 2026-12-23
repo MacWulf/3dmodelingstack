@@ -1,3 +1,33 @@
+def substitute_remesh(data, backend, target, report_name):
+    """Replace only pinned geometry stages; retain UV, bake, texture and export."""
+    nodes = {n['id']: n for n in data['nodes']}
+    expected = {327: 'WTiVoNativeMeshToMesh', 328: 'LODTailorTheMeshTrimmer', 335: 'LODTailorTheMeshTrimmer', 333: 'MeshToFile3D', 337: 'UnwrapMesh', 342: 'WTiVoFastMergeByDistance'}
+    if any(nodes.get(k, {}).get('type') != t for k, t in expected.items()):
+        raise ValueError('Pinned geometry graph changed')
+    if backend not in ('cumesh', 'cgal'):
+        raise ValueError('Unknown remesh backend')
+    node = nodes[327]
+    node.update(type='Stack3DRemesh', title='Stack3D geometry reconstruction and optimization', properties={'Node name for S&R': 'Stack3DRemesh'}, widgets_values=[backend, 1024, target, report_name], outputs=[{'name': 'dense_mesh', 'type': 'MESH', 'links': []}, {'name': 'optimized_mesh', 'type': 'MESH', 'links': []}])
+    links = []
+    for link in data['links']:
+        link = list(link)
+        if link[3] in (328, 335, 342):
+            continue
+        if link[1] in (328, 335):
+            link[2] = int(link[1] == 335)
+            link[1] = 327
+        elif link[1] == 342:
+            link[1:3] = [341, 0]
+        links.append(link)
+    data['nodes'] = [n for n in data['nodes'] if n['id'] not in (328, 335, 329, 342)]
+    data['links'] = links
+    for n in data['nodes']:
+        for i, out in enumerate(n.get('outputs', [])):
+            out['links'] = [x[0] for x in links if x[1] == n['id'] and x[2] == i] or None
+    if not any(x[1:5] == [327, 0, 333, 0] for x in links) or not any(x[1:5] == [327, 1, 337, 0] for x in links):
+        raise ValueError('Dense/optimized output wiring changed')
+    return data
+
 def compile_upstream(d,schema):
     links={l[0]: [str(l[1]),l[2]] for l in d['links']}
     node_ids={str(n['id']) for n in d['nodes'] if n['mode']==0 and n['type'] in schema}
@@ -36,5 +66,5 @@ def compile_upstream(d,schema):
         missing=set(req)-inputs.keys()
         if missing:raise ValueError((k,t,missing))
         api_graph[k]={'class_type':t,'inputs':inputs}
-    if set(['327','335','341','358','364','387','388','386'])-api_graph.keys():raise ValueError('Core 08 nodes missing')
+    if set(['327','333','337','341','358','364','387','388','386'])-api_graph.keys():raise ValueError('Core 08 nodes missing')
     return api_graph

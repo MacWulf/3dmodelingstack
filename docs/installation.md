@@ -65,3 +65,7 @@ python install.py uninstall
 ~~~
 
 Finish or recover active work and close the client before maintenance. Existing projects pin the runtime version, settings and adapters. Finish them before upgrading or roll back to the matching version to resume. Update any provider commands pointing at the old checkout layout. Uninstall removes managed runtimes and keeps models and workspaces. Remove manually imported plugins in the client. Verify the ZIP checksum against a trusted release source before installation.
+
+### Geometry backend
+
+`workspace/settings.json` defaults to `"remesh_backend": "cumesh"`. Use `"remesh_backend": "cgal"` for a new project only when explicitly choosing the optional GPL CGAL Alpha Wrapping runtime. `stack3d provision character` installs the pinned CGAL package when that setting is selected; direct bootstrap users can pass `-WithCGAL`. Existing projects keep their settings fingerprint. Native Windows and NVIDIA CUDA are still required for the image-generation and texture stages in both routes.

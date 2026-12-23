@@ -56,6 +56,8 @@ class Stage:
                 self.cfg["godot"],
                 "-Label",
                 "asset",
+                "-RemeshBackend",
+                self.cfg.get("remesh_backend", "cumesh"),
                 *args,
             ]
         )
@@ -154,7 +156,7 @@ class Stage:
                 self.path / "asset-08/output/3d",
                 "asset_" + self.part_name + "_final_*.glb",
             ),
-            "wtivo": one(self.path / "asset-08", "*/wtivo.json"),
+            "remesh": one(self.path / "asset-08", "*/remesh.json"),
         }
 
     def assemble(self):
@@ -250,7 +252,7 @@ class Stage:
         )
         return {
             "asset": one(self.path / "asset-08/output/3d", "asset_body_final_*.glb"),
-            "wtivo": one(self.path / "asset-08", "*/wtivo.json"),
+            "remesh": one(self.path / "asset-08", "*/remesh.json"),
         }
 
     def rig(self):

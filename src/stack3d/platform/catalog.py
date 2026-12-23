@@ -48,7 +48,10 @@ def settings(root):
     """Fingerprint operator choices independently of executable discovery."""
     path = root / "settings.json"
     cfg = read(path) if path.exists() else {}
+    if cfg.get("remesh_backend", "cumesh") not in ("cumesh", "cgal"):
+        raise ValueError("remesh_backend must be cumesh or cgal")
     return {
+        "remesh_backend": "cumesh",
         "godot": "godot",
         "blender": "blender",
         "install": str(root.parent / "models" / "character"),
@@ -215,6 +218,9 @@ def missing(spec, cfg, gpus):
         ):
             if not (install / p).exists():
                 errors.append("character runtime: " + p)
+        backend = cfg.get("remesh_backend", "cumesh")
+        if backend == "cgal" and not (install / "venv/Lib/site-packages/CGAL").is_dir():
+            errors.append("optional CGAL package (run provision character with remesh_backend=cgal)")
         absent = sum(
             not (install / "ComfyUI/models" / p).is_file()
             for p in read(BASE / "resources/models.json")
@@ -312,6 +318,7 @@ def doctor(root):
         "gpu": gpus,
         "tools": {k: shutil.which(cfg[k]) for k in ("blender", "godot")},
         "character_install": cfg["install"],
+        "remesh_backend": cfg["remesh_backend"],
         "trellis_candidate": str(trellis_folder())
         if (trellis_folder() / "ComfyUI/main.py").is_file()
         else None,

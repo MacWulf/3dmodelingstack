@@ -15,6 +15,13 @@ dist = root / "dist"
 dist.mkdir(exist_ok=True)
 version = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
 with tempfile.TemporaryDirectory() as tmp:
+    # setuptools reuses build/lib in a checkout, retaining files deleted on a
+    # later revision. Assemble from an isolated source tree instead.
+    source = Path(tmp) / "source"
+    source.mkdir()
+    for name in ("pyproject.toml", "LICENSE", "README.md"):
+        shutil.copyfile(root / name, source / name)
+    shutil.copytree(root / "src", source / "src", ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
     subprocess.run(
         [
             sys.executable,
@@ -25,7 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
             "--outdir",
             tmp,
         ],
-        cwd=root,
+        cwd=source,
         check=True,
     )
     (wheel,) = Path(tmp).glob("*.whl")

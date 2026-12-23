@@ -1,8 +1,8 @@
 """Shared recipe identifiers for the MCP planner and the isolated model venv."""
 
-# Full body defaults to the upstream budget. Accessories get separate atlases.
+# Body uses the reviewed 19k triangle budget; separate parts have their own budgets.
 BUDGETS = {
-    "body": 9000,
+    "body": 19000,
     "head": 4500,
     "loincloth": 2000,
     "arm": 2200,
@@ -34,9 +34,9 @@ def quality(name, gpus):
         "name": name,
         "steps": steps,
         "atlas": atlas,
-        "profile": "body-1536-6m"
+        "profile": "body-1536"
         if free >= 14336 and name in ("high", "production")
-        else "body-1024-6m",
+        else "body-1024",
     }
 
 

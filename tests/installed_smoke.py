@@ -36,6 +36,10 @@ async def main(home):
                 "compare_components",
                 "export_project",
             } <= tools
+            caps = await client.call_tool("get_capabilities", {})
+            info = caps.structuredContent or json.loads(caps.content[0].text)
+            assert not caps.isError and info["remesh"]["selected"] == "cumesh"
+            assert info["remesh"]["body_triangle_budget"] == 19000
             for topic in ("character-guide", "baseline", "secondary-physics-guide", "fit"):
                 response = await client.call_tool("get_guidance", {"topic": topic})
                 assert not response.isError and response.content[0].text, topic

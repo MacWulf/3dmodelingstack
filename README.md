@@ -39,7 +39,7 @@ The core install does not include model weights. To generate characters, [set up
 python -I $launcher self-test --head-nod
 ```
 
-If something is missing, run `doctor` first. The [installation guide](docs/installation.md) covers paths, setup and Windows background-worker behavior. The [WTiVo notes](src/stack3d/guides/character.md#wtivo-timeout-and-fallback-native-windows) explain the mesh-repair timeout and retry behavior.
+If something is missing, run `doctor` first. The [installation guide](docs/installation.md) covers paths, setup and Windows background-worker behavior. The [remesh notes](src/stack3d/guides/character.md#remesh-backends-native-windows) explain the default CuMesh route and optional CGAL route.
 
 ## Explore the stack
 

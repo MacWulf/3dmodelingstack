@@ -68,7 +68,7 @@ $blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 .\src\stack3d\launchers\run-windows.ps1 -Install $install -RunDirectory $preflight -Blender $blender -Stage preflight
 ```
 
-Sources, node versions, and 15 model digests are recorded in [sources.json](../resources/sources.json), [models.json](../resources/models.json) and [windows-lock.txt](../adapters/pixelartistry/windows-lock.txt). Runtime dependencies are fetched with pinned revisions and official wheels/model publishers; no paid services or API keys. For ModelScope use the listed asset paths if the direct endpoint is unavailable, rename to the manifest names, and run `python src/stack3d/adapters/pixelartistry/models.py C:/char-stack/ComfyUI/models` before proceeding. Never suppress a checksum mismatch. Bootstrap installs the pinned WTiVo subprocess dependency; if upgrading an earlier baseline install, rerun bootstrap or reinstall the current Windows lock in that baseline venv before generation. Bootstrap assumes upstream Git/registries remain reachable. If Git fetch fails on an upstream, recover that same commit, not a moving branch. For WTiVo on RTX 20/30/40 the script extracts the pinned multi-GPU archive. The default RTX 50 package is upstream's alternative, not tested here.
+Sources, node versions, and 15 model digests are recorded in [sources.json](../resources/sources.json), [models.json](../resources/models.json) and [windows-lock.txt](../adapters/pixelartistry/windows-lock.txt). Runtime dependencies are fetched with pinned revisions and official wheels/model publishers; no paid services or API keys. For ModelScope use the listed asset paths if the direct endpoint is unavailable, rename to the manifest names, and run `python src/stack3d/adapters/pixelartistry/models.py C:/char-stack/ComfyUI/models` before proceeding. Never suppress a checksum mismatch. Bootstrap installs the pinned and checksum-verified CuMesh wheel. If upgrading an earlier installation, rerun the bootstrap before generation. Bootstrap assumes upstream Git/registries remain reachable. If Git fetch fails on an upstream, recover that same commit, not a moving branch.
 
 ## 2. Prepare native UniRig on Windows
 
@@ -89,10 +89,10 @@ $runner = '.\src\stack3d\launchers\run-windows.ps1'
 $label = 'my-character'
 $parts = @('head', 'body')
 & $runner -Install $install -RunDirectory $run -Blender $blender -Label $label -Stage split -Image C:\inputs\front.png -SplitSpec C:\inputs\split.json
-& $runner -Install $install -RunDirectory $run -Blender $blender -Label $label -Stage parts -Parts $parts -Profile body-1024-6m
+& $runner -Install $install -RunDirectory $run -Blender $blender -Label $label -Stage parts -Parts $parts -Profile body-1024
 ```
 
-Review split images for proportion and pose drift. Graph 08 produces the mesh and materials (Quad Reconstruct, WTiVo, LODTailor, Bake Forger, Fast Merge and UltraTex). Use the same character label throughout. The tested 12 GiB settings are `body-1024-6m` (body 1024, 6M WTiVo proxy points) and `body-1536-6m` (body 1536, 6M). Prefer `author` to retain the original graph settings on capable hardware. Record changes to parameters and which parts were generated.
+Review split images for proportion and pose drift. Graph 08 produces the mesh and materials (Quad Reconstruct, Stack3D remesh, UV unwrap, Bake Forger and UltraTex). The old WTiVo reconstruction and both LODTailor trimming stages and Fast Merge are replaced without modifying the author checkout. The default 12 GiB generation profile is `body-1024`; `body-1536` changes the generation resolution, not the tested 1024 CuMesh grid. Body optimization targets at most 19,000 triangles; separate parts retain their own budgets. Legacy `-6m` profile aliases no longer control WTiVo proxy points.
 
 Inspect the GLBs in Blender before assembly. Copy [the placement template](../resources/templates/placement.template.json) and measure the actual scale, rotation and translations for this character. Keep the head separate; when parts should form a continuous deforming surface, prefer splitting a coherent source mesh and check the seam in motion. If parts are generated separately, inspect their fit and hide the seam under clothing or intentional overlap where appropriate. Check the front, back, side and three-quarter views. For optional limb cuts set `body_cuts` entries with `name`, `point`, `normal`, `seed` and `bounds: [[min_x,min_y,min_z],[max_x,max_y,max_z]]` in transformed body coordinates. The plane normal points toward the portion to remove. A local cut must cap cleanly within its bounds; if it fails, remeasure instead of widening it blindly. Alternatively, assemble and export a self-contained unrigged GLB from Blender.
 
@@ -187,20 +187,11 @@ blender -b --python-exit-code 2 --python src/stack3d/quality/joint-check.py -- /
 python src/stack3d/quality/promote-joint.py /tmp/joint-proof/bad.glb /tmp/joint-proof/trial.glb /tmp/joint-proof/report.json /tmp/joint-proof/promoted.glb --godot godot
 ```
 
-### WTiVo timeout and fallback (native Windows)
+### Remesh backends (native Windows)
 
-The Stack3D runner gives **each native WTiVo invocation 180 seconds**, not the
-entire character generation. The 6M body profile makes one retry at 6M only
-after timeout; after a second timeout it attempts 2M once. This keeps the same
-input mesh and resolution and does not repeat TRELLIS.2, texture generation, or
-earlier stages. Other point budgets are bounded but are not changed
-automatically. Native errors and invalid/missing output fail visibly instead
-of silently lowering the quality. An unsuccessful 2M attempt also fails the
-stage.
+- **CuMesh (default):** [GPU dual contouring](https://github.com/JeffreyXiang/CuMesh), 1024 grid, band 1, inner-face removal, then the tested CuMesh topology cleanup and simplification. Restore the input coordinate system for the dense and low-poly outputs. The dense output feeds Bake Forger and the optimized output feeds UV unwrap and UltraTex. No automatic lower-quality fallback or backend switching.
+- **CGAL (explicit alternative):** [Alpha Wrapping](https://doc.cgal.org/latest/Alpha_wrap_3/), alpha 0.004 and offset 0.0007 in normalized model units, followed by topology-preserving QEM. Install separately with `-WithCGAL` at bootstrap and select `-RemeshBackend cgal` or set `remesh_backend` to `cgal` in the workspace before project creation. GPL-licensed upstream package is not bundled or relicensed. CPU reconstruction runs in a bounded subprocess (300 seconds, at most eight logical CPUs, below-normal priority on Windows). The rest of the workflow still uses NVIDIA CUDA.
 
-The Comfy log gives each attempt's budget, duration, and outcome; the stage
-evidence `wtivo.json` records the successful budget and previous timeouts, and
-the `wtivo/` directory in that Comfy run keeps per-attempt native logs. Review
-geometry and texture before accepting a 2M fallback. The upstream checkout is
-unmodified; this policy applies when launched through the Stack3D runner, not
-when opening the author's workflow in a standalone Comfy instance.
+Each part records its backend, triangle budget, runtime, edge defects and intersection check in `remesh.json`. The legacy adaptive Fast Merge is bypassed to avoid destroying detail in a failed watertightness search. These are report-only checks: CuMesh can leave open edges, and simplification after CGAL can introduce intersections. Neither a closed mesh nor a low distance metric alone proves visual or animation quality. Inspect silhouette, facial detail, folds, UVs and downstream rigging before approving. To compare backends, create a separate run rather than overwriting previously approved geometry.
+
+The original author workflow remains pinned for reference; only the generated API graph is adapted at runtime. CuMesh is MIT; CGAL Alpha Wrapping is GPL. Source revisions and wheel checksum are recorded in `resources/sources.json`.

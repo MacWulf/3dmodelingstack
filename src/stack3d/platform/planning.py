@@ -183,6 +183,9 @@ def plan(
             options.update(part=part, triangles=BUDGETS[part])
         if name == "pixelartistry":
             options["quality"] = preset
+            options["remesh_backend"] = cfg.get("remesh_backend", "cumesh")
+            if stage == "generate":
+                options["triangles"] = BUDGETS["body"]
         if name == "import-part":
             required = ["file"]
         if stage == "rig" and fallback and name == "blender-humanoid":

@@ -2,7 +2,8 @@
 param(
  [Parameter(Mandatory)][string]$Root,
  [string]$Python = 'python',
- [switch]$SkipModels
+ [switch]$SkipModels,
+ [switch]$WithCGAL
 )
 $ErrorActionPreference = 'Stop'
 $Root=[IO.Path]::GetFullPath($Root)
@@ -38,14 +39,11 @@ Run $py @('-m','pip','install','-r',"$PSScriptRoot\..\adapters\pixelartistry\win
 $wheel=Split-Path -Leaf $manifest.CuMeshWheel[2]
 $wheelUrl=('https://raw.githubusercontent.com/'+$manifest.CuMeshWheel[0]+'/'+$manifest.CuMeshWheel[1]+'/'+$manifest.CuMeshWheel[2])
 if (!(Test-Path "$Root\$wheel")) { Run curl.exe @('--fail','--location','--retry','3','--output',"$Root\$wheel",$wheelUrl) }
+if ((Get-FileHash -LiteralPath "$Root\$wheel" -Algorithm SHA256).Hash -ine $manifest.CuMeshSHA256) { throw 'CuMesh wheel checksum mismatch' }
 Run $py @('-m','pip','install','--no-deps',"$Root\$wheel")
+if ($WithCGAL) { Run $py @('-m','pip','install','--no-deps',$manifest.CGAL[0]) }
 $cc = & $py -c 'import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_capability()[0])'
 if ($LASTEXITCODE -ne 0 -or $cc -notmatch '^\d+$') { throw 'A working NVIDIA CUDA runtime is required.' }
 
-if ([int]$cc -lt 12) {
- $node="$Root\ComfyUI\custom_nodes\WTiVo-WatertightVoxel-ComfyuiNode"
- $rar="$node\build\ForNonBlackwellgpu(rtx50 and below).rar"
- Run tar.exe @('-xf',$rar,'-C',$node)
-}
 if (!$SkipModels) { Run $py @("$PSScriptRoot\..\adapters\pixelartistry\models.py","$Root\ComfyUI\models",'--fetch') }
 Write-Host "Install staged in $Root; run documented preflight before claiming success."

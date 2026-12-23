@@ -6,7 +6,7 @@ from mcp.server.fastmcp import Image
 from mcp.types import ToolAnnotations
 
 from . import flow, planning
-from .catalog import BASE, VERSION, digest, doctor, read, select
+from .catalog import BASE, VERSION, digest, doctor, read, select, settings
 
 
 def register(mcp, root):
@@ -23,6 +23,7 @@ def register(mcp, root):
             "optional": sorted(planning.EXTRAS),
             "parts": sorted(planning.BUDGETS.keys() - {"body"}),
             "quality": ["auto", "preview", "standard", "high", "production"],
+            "remesh": {"default": "cumesh", "selected": settings(root)["remesh_backend"], "alternatives": ["cgal"], "body_triangle_budget": planning.BUDGETS["body"], "configuration": "operator-owned workspace/settings.json; create a new project to switch"},
             "imports": str(root / "imports"),
             "workflow": "check_environment, plan_workflow, create_project, explicit user brief approval, approve_project, run_next_step. Poll get_status. Inspect get_evidence then review_step. Repeat until export_project.",
             "templates": list(planning.TEMPLATES),

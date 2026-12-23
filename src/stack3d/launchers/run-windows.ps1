@@ -11,7 +11,8 @@ param(
  [ValidateSet("preview","standard","high","production")][string]$Quality,
  [ValidateRange(0,9999)][int]$Variation=0,
  [string[]]$Parts = @('head','body'),
- [ValidateSet('author','body-1536-6m','body-1024-6m')][string]$Profile='body-1024-6m'
+ [ValidateSet('author','body-1536','body-1024','body-1536-6m','body-1024-6m')][string]$Profile='body-1024',
+ [ValidateSet('cumesh','cgal')][string]$RemeshBackend='cumesh'
 )
 $ErrorActionPreference='Stop'
 if ($Label -notmatch '^[A-Za-z0-9_-]+$'){throw 'Invalid character label'}
@@ -37,10 +38,9 @@ if ($Stage -in @('split','parts')) {
  $env:CC=(Get-Command cl.exe).Source
  $env:LIB="$Install\venv\Lib\site-packages\triton\backends\nvidia\lib\x64;$env:LIB"
 }
-$profileFlags=@()
+$profileFlags=@('--backend',$RemeshBackend)
 if ($Quality) {$profileFlags+=@("--quality",$Quality,"--variation",$Variation)}
-if ($Profile -ne 'author') {$profileFlags+=@('--reduced')}
-if ($Profile -eq 'body-1024-6m') {$profileFlags+=@('--body-1024')}
+if ($Profile -in @('body-1024','body-1024-6m')) {$profileFlags+=@('--body-1024')}
 switch($Stage) {
  'preflight' { & $py "$PSScriptRoot\..\adapters\pixelartistry\parts.py" --prepare --character $Label @profileFlags @Parts }
  'split' { & $py "$PSScriptRoot\..\adapters\pixelartistry\split.py" --image $Image --spec $SplitSpec --label $Label }

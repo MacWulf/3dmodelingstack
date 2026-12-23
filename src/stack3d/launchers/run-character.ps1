@@ -6,7 +6,8 @@ param(
  [Parameter(Mandatory)][string]$Label,
  [ValidateSet('generate','assemble','rig','skin-alternative','cpu-draft','normal-detail','contacts','animate','coherent-split','joint-check','secondary-physics','verify')][string]$Stage='generate',
  [ValidateSet('coherent','separate')][string]$Assembly='coherent',
- [ValidateSet('author','body-1536-6m','body-1024-6m')][string]$Profile='body-1024-6m',
+ [ValidateSet('author','body-1536','body-1024','body-1536-6m','body-1024-6m')][string]$Profile='body-1024',
+ [ValidateSet('cumesh','cgal')][string]$RemeshBackend='cumesh',
  [ValidateSet("preview","standard","high","production")][string]$Quality,
  [ValidateRange(0,9999)][int]$Variation=0,
  [string]$OnlyPart,
@@ -22,7 +23,7 @@ param(
 $ErrorActionPreference='Stop'
 $runner=Join-Path $PSScriptRoot 'run-windows.ps1'
 if ($Label -notmatch '^[A-Za-z0-9_-]+$') { throw 'Invalid character label' }
-$common=@{Install=$Install;RunDirectory=$RunDirectory;Blender=$Blender;Label=$Label;Profile=$Profile}
+$common=@{Install=$Install;RunDirectory=$RunDirectory;Blender=$Blender;Label=$Label;Profile=$Profile;RemeshBackend=$RemeshBackend}
 if ($Quality) { $common.Quality=$Quality; $common.Variation=$Variation }
 if($Stage -eq 'generate'){
  if (!$Image -or !$SplitSpec) { throw 'Generate requires -Image and -SplitSpec.' }
@@ -36,6 +37,7 @@ if($Stage -eq 'generate'){
   variation=$Variation
   part=$OnlyPart
   profile=$Profile
+  remesh_backend=$RemeshBackend
  }
  $requestJson=$request | ConvertTo-Json -Compress
  if(Test-Path -LiteralPath $provenance) {

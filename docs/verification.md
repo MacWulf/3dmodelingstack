@@ -9,7 +9,7 @@ python scripts/package.py
 python tests/distribution_smoke.py
 ~~~
 
-The offline suite covers project recovery, adapter selection, MCP requests and annotations, geometry validation, motion policy, PartCrafter export and WTiVo retries. Windows runs the Task Scheduler and taskkill checks. The installer check verifies the ZIP checksum, installs outside the checkout, starts the generated stdio plugin, checks guidance and tools, updates the installation, then uninstalls while preserving an import.
+The offline suite covers project recovery, adapter selection, MCP requests and annotations, geometry validation, motion policy, PartCrafter export and remesh graph routing and backend selection. Windows runs the Task Scheduler checks. The installer check verifies the ZIP checksum, installs outside the checkout, starts the generated stdio plugin, checks guidance and tools, updates the installation, then uninstalls while preserving an import.
 
 ## Native checks
 
@@ -29,3 +29,7 @@ The head nod uses a procedural rig. It exercises animation, a separately skinned
 ## Release checks on target hardware
 
 Use a fresh Windows installation for the native GPU route. Provision the pinned dependencies, run an authorized reference through generation, rigging, animation, split and export, inspect every review checkpoint, and repeat the installed checks outside the checkout. Run `python tests/installed_worker_disconnect.py <install-home>` against a disposable Windows installation to exercise worker recovery. Record the revision, environment, component versions and results in the pull request. Keep generated assets, logs and private inputs out of Git.
+
+The native generation gate must exercise the selected remesh backend, verify `remesh.json` and the saved UV/bake/texture output, and inspect open edges, non-manifold edges, self-intersections and visual detail. Test optional CGAL separately when enabled; the default must not silently switch to it.
+
+In the provisioned Windows character Python environment, run `python tests/native/remesh_smoke.py --backend cumesh`. If CGAL was explicitly provisioned, run the same command with `--backend cgal`. This checks the actual native node, budget, finite geometry, and restoration of the input coordinate system; it does not replace the image-to-GLB generation gate.
