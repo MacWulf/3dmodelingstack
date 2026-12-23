@@ -79,3 +79,22 @@ class RemeshTests(unittest.TestCase):
         self.assertEqual(n[342]['type'],'Stack3DBakedFile')
         self.assertIn([3,328,0,333,0,'MESH'],data['links'])
         self.assertIn([5,335,0,337,0,'MESH'],data['links'])
+
+    def test_final_glb_triangle_budget_records_legacy_tolerance(self):
+        import struct
+        from stack3d.adapters.pixelartistry.graph_compile import record_final_budget
+        with tempfile.TemporaryDirectory() as work:
+            root=Path(work)
+            doc={"meshes":[{"primitives":[{"indices":0,"attributes":{"POSITION":1}}]}],"accessors":[{"count":19927*3},{"count":3}]}
+            data=json.dumps(doc).encode("utf-8")
+            data += b" " * ((-len(data)) % 4)
+            glb=root/"test.glb"
+            glb.write_bytes(struct.pack("<4sII",b"glTF",2,len(data)+20)+struct.pack("<I4s",len(data),b"JSON")+data)
+            e=root/"remesh.json"
+            e.write_text(json.dumps({"backend":"wtivo","target_triangles":19000}),encoding="utf-8")
+            r=record_final_budget(e,glb)
+            self.assertEqual(r["final_triangles"],19927)
+            self.assertTrue(r["above_nominal_budget"])
+            self.assertEqual(r["final_triangle_limit"],19950)
+            e.write_text(json.dumps({"backend":"cumesh","target_triangles":19000}),encoding="utf-8")
+            with self.assertRaises(RuntimeError): record_final_budget(e,glb)

@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 from recipes import BUDGETS, PROFILES, apply_texture
 from split import session, submit, src, w
-from graph_compile import substitute_remesh
+from graph_compile import substitute_remesh, record_final_budget
 from PIL import Image
 
 B=Path(os.environ.get('CHARACTER_BLENDER','blender.exe'))
@@ -73,6 +73,10 @@ def execute(parts, prepare=False, character="character", body_1024=False, preset
                             shutil.copyfile(evidence,where/"remesh.json")
                 if not (where/"remesh.json").exists():
                     raise RuntimeError("Missing remesh evidence")
+                final = list((run/"output/3d").glob(f"{character}_{part}_final_*.glb"))
+                if len(final)!=1:
+                    raise RuntimeError("Expected exactly one final exported GLB")
+                print("[Stack3D final budget]",json.dumps(record_final_budget(where/"remesh.json",final[0])),flush=True)
     finally:
         proc.terminate();proc.wait(timeout=30);log.close()
 

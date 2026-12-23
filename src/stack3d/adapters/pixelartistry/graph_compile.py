@@ -85,3 +85,44 @@ def compile_upstream(d,schema):
         api_graph[k]={'class_type':t,'inputs':inputs}
     if set(['327','333','337','341','342','358','364','387','388','386'])-api_graph.keys():raise ValueError('Core 08 nodes missing')
     return api_graph
+
+
+def glb_triangle_count(path):
+    """Count the actual exported triangular primitives without loading textures."""
+    import struct
+    import json
+    with open(path, "rb") as stream:
+        magic, version, length = struct.unpack("<4sII", stream.read(12))
+        size, kind = struct.unpack("<I4s", stream.read(8))
+        if magic != b"glTF" or version != 2 or kind != b"JSON" or size > length - 20:
+            raise ValueError("Invalid GLB header")
+        doc = json.loads(stream.read(size))
+    count = 0
+    for mesh in doc.get("meshes", []):
+        for primitive in mesh.get("primitives", []):
+            if primitive.get("mode", 4) != 4:
+                raise ValueError("Expected triangle-list GLB primitives")
+            accessor = primitive.get("indices", primitive["attributes"]["POSITION"])
+            n = doc["accessors"][accessor]["count"]
+            if n % 3:
+                raise ValueError("Invalid GLB triangle count")
+            count += n // 3
+    if count <= 0:
+        raise ValueError("Empty GLB")
+    return count
+
+
+def record_final_budget(evidence, asset):
+    import json
+    from pathlib import Path
+    evidence = Path(evidence)
+    record = json.loads(evidence.read_text(encoding="utf-8"))
+    target = record["target_triangles"]
+    actual = glb_triangle_count(asset)
+    # The pinned legacy LODTailor explicitly uses a 1.05 tolerance.
+    maximum = target * 105 // 100 if record["backend"] == "wtivo" else target
+    record.update(final_triangles=actual, final_triangle_limit=maximum, above_nominal_budget=actual > target)
+    evidence.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    if actual > maximum:
+        raise RuntimeError(f"Final asset exceeds triangle limit: {actual} > {maximum}")
+    return record
