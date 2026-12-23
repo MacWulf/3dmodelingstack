@@ -118,6 +118,20 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
                             )
                         )["id"]
 
+                    await call("inspect_reference", {"source_file":"ref.png"}, image=True)
+                    plan = await call("plan_components", {"source_file":"ref.png", "target":"mesh",
+                        "observations":[{"label":"cuff","kind":"hand","detailed":True,
+                                         "covered_seam":True,"evidence":"visible cuff"},
+                                        {"label":"frames","kind":"glasses","regular":True,
+                                         "evidence":"oval frame"}]})
+                    self.assertEqual(plan["arguments"]["parts"], ["hand"])
+                    self.assertIn("ornaments",plan["arguments"]["extras"])
+                    draft = await call("create_project", {**plan["arguments"],"brief":"fixture"})
+                    self.assertEqual(draft["components"],plan["components"])
+                    await call("measure_geometry", {"job":draft["id"]},reject="approved ornaments")
+                    route = await call("recommend_tools", {"goal": "preview", "source_file": "mesh.glb"})
+                    self.assertEqual(route["tools"], ["preview_glb"])
+                    await call("preview_glb", route["arguments"], reject="provision threejs")
                     await self.check_assets(call, new_asset)
                     await self.check_remote(call, new_asset, remote, provider)
                     await self.check_projects(call)
@@ -141,6 +155,10 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
             "list_components",
             "get_guidance",
             "plan_workflow",
+            "recommend_tools",
+            "plan_components",
+            "inspect_reference",
+            "measure_geometry",
             "get_evidence",
             "measure_landmarks",
             "compare_versions",

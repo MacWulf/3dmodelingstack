@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src blob: data:; connect-src blob: data:">
+<title>Stack3D • Model review</title>
+<!-- Three.js
+__LICENSE__
+-->
+<style>
+body{margin:0;background:radial-gradient(ellipse,#344052,#10151f);color:#ecf4ff;font:14px system-ui}
+canvas{display:block;touch-action:none}
+header,nav{position:fixed;left:4%;right:4%;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{top:4%;pointer-events:none}strong{letter-spacing:.18em;color:#83e5d3}
+nav{bottom:4%;justify-content:center}
+button,select{border:1px solid #536274;border-radius:8px;color:inherit;background:#182431;padding:10px;max-width:45vw;cursor:pointer}
+button[aria-pressed=true]{color:#83e5d3;border-color:currentColor}
+</style>
+<header><strong>STACK3D</strong><span id="status">Loading model…</span></header>
+<nav><select hidden aria-label="Animation"></select><button hidden id="play">Pause</button>
+<button id="wire" aria-pressed="false">Wireframe</button><button id="reset">Reset view</button></nav>
+<script type="importmap">__IMPORTS__</script>
+<script type="module">
+const status = document.querySelector('#status');
+try {
+  const [T, {GLTFLoader}, {OrbitControls}] = await Promise.all([
+    import('three'), import('loader'), import('orbit')
+  ]);
+  const renderer = new T.WebGLRenderer({antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  document.body.append(renderer.domElement);
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(38);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  const key = new T.DirectionalLight(0xffefd9, 2.1);
+  key.position.set(3,5,4);
+  scene.add(key, new T.HemisphereLight(0xffffff,0x8995ab,2));
+  const manager = new T.LoadingManager();
+  manager.setURLModifier(url => {
+    if (!url.startsWith('blob:')) throw Error('External resource blocked');
+    return url;
+  });
+  const raw = atob('__MODEL__');
+  const bytes = new Uint8Array(raw.length);
+  for (let i=0; i<raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  const {scene:model, animations} = await new GLTFLoader(manager).parseAsync(bytes.buffer,'');
+  scene.add(model);
+  const bounds = new T.Box3().setFromObject(model,true).getBoundingSphere(new T.Sphere());
+  const radius = bounds.radius;
+  if (!(radius > 0 && isFinite(radius))) throw Error('Empty geometry');
+  function reset() {
+    camera.aspect = innerWidth / innerHeight;
+    camera.near = radius / 1000;
+    camera.far = radius * 1000;
+    camera.updateProjectionMatrix();
+    controls.target.copy(bounds.center);
+    camera.position.copy(bounds.center);
+    camera.position.z += 1.18 * radius / Math.sin(Math.atan(Math.tan(Math.PI*19/180)*Math.min(camera.aspect,1)));
+    controls.update();
+    renderer.setSize(innerWidth,innerHeight);
+  }
+  reset();
+  window.addEventListener('resize',reset);
+  document.querySelector('#reset').onclick = reset;
+  const wire = document.querySelector('#wire');
+  wire.onclick = () => {
+    const on = wire.getAttribute('aria-pressed') !== 'true';
+    wire.setAttribute('aria-pressed',String(on));
+    model.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) m.wireframe = on; });
+  };
+  const mixer = new T.AnimationMixer(model), clock = new T.Clock();
+  const select = document.querySelector('select'), play = document.querySelector('#play');
+  if (animations.length) {
+    select.hidden = play.hidden = false;
+    animations.forEach((clip,i) => select.add(new Option(clip.name || 'Clip '+(i+1),i)));
+    select.onchange = () => {
+      mixer.stopAllAction();
+      mixer.clipAction(animations[select.selectedIndex]).reset().play();
+    };
+    select.onchange();
+    play.onclick = () => {
+      mixer.timeScale = 1 - mixer.timeScale;
+      play.textContent = mixer.timeScale ? 'Pause' : 'Play';
+    };
+  }
+  renderer.render(scene,camera);
+  // Count mesh instances once. Transparent double-sided lenses use two draw passes.
+  let triangles = 0;
+  model.traverse(o => {
+    if (o.isMesh) {
+      const corners = o.geometry.index ?? o.geometry.attributes.position;
+      triangles += Math.floor(corners.count / 3) * (o.isInstancedMesh ? o.count : 1);
+    }
+  });
+  status.textContent = triangles.toLocaleString()+' triangles · '+animations.length+(animations.length === 1 ? ' clip' : ' clips');
+  renderer.setAnimationLoop(() => {
+    mixer.update(Math.min(clock.getDelta(),0.1));
+    renderer.render(scene,camera);
+  });
+} catch(error) {
+  status.textContent = 'Preview failed • '+ error.message;
+}
+</script></html>

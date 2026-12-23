@@ -227,7 +227,8 @@ class Orchestrator:
                 raise ValueError("Invalid version")
             folder=Path(s["versions"][version-1]["folder"])
             try:
-                log=verify(folder/"asset.glb")
+                from .platform.catalog import tools
+                log=verify(folder/"asset.glb", executable=tools(self.root)["godot"])
                 result={"status":"pass","log":log}
             except (OSError,RuntimeError,subprocess.TimeoutExpired) as e:
                 result={"status":"blocked" if isinstance(e,OSError) else "fail","log":str(e)}

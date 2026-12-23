@@ -8,6 +8,18 @@
 
 [Install](docs/installation.md) · [Agent setup](AGENTS.md) · [Windows GPU pipeline](src/stack3d/guides/character.md) · [Workflow reference](docs/workflow-reference.md)
 
+## Task-aware tool selection
+
+Ask the agent to inspect a GLB, rig a mesh, animate a rig or check an asset in Godot. The MCP tool `recommend_tools` considers the imported file, local dependencies, GPU memory, [adapter traits and operator choices](docs/components.md#task-selection). Existing projects keep their pinned plans.
+
+For interactive review, [enable Three.js](docs/installation.md#optional-offline-threejs-preview) once. `preview_glb` creates a standalone HTML file with orbit, zoom, wireframe and animation controls.
+
+### Hybrid character construction
+
+The vision-capable host agent inspects the image and records the evidence for each region. `plan_components` turns those observations into an editable project plan. Hands with covered wrists can receive a separate reconstruction budget. An irregular brooch can get its own crop, while repeated buttons and a pair of glasses can be built with Three.js and fitted to the actual mesh in Blender. The agent checks the result before binding accessories and testing their motion.
+
+[Agent workflow and recipe examples](src/stack3d/platform/skills/part-assembly/SKILL.md) · [Local prerequisites](docs/installation.md#procedural-character-parts)
+
 ## Try a prompt
 
 > Turn this reference into an animated 3D character. Keep the silhouette and colors, make the head a separate skinned part, and check the neck seam in motion. Export a textured GLB and verify it in Godot.

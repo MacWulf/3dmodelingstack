@@ -74,7 +74,16 @@ def create(
     max_attempts=4,
     parts=None,
     quality="auto",
+    observations=None,
 ):
+    from .components import classify
+    design = classify(observations) if observations is not None else None
+    if design and (design["parts"] != (parts or []) or
+                   bool(design["recipes"]) != ("ornaments" in (extras or [])) or
+                   any(d["route"] == "review" for d in design["decisions"])):
+        raise ValueError("Resolve component decisions and use the plan_components arguments")
+    if source == "image" and "ornaments" in (extras or []) and not (design and design["recipes"]):
+        raise ValueError("Describe procedural image details with plan_components before generation")
     if not brief.strip() or not 1 <= max_attempts <= 15:
         raise ValueError("Specify a brief and 1–15 attempts per step")
     steps = plan(root, source, target, extras, overrides, parts, quality)
@@ -94,6 +103,7 @@ def create(
         "id": job,
         "stack": VERSION,
         "brief": brief,
+        "components": design,
         "source": source,
         "target": target,
         "file": str(copy),
@@ -138,6 +148,7 @@ def status(root, job):
         )
     }
     result.update(
+        components=s.get("components"),
         step=current,
         next_action=action,
         last_attempt=last,
@@ -173,6 +184,9 @@ def status(root, job):
             result["templates"]["humanoid"] = read(
                 BASE / "resources/templates/humanoid.template.json"
             )
+        if current["stage"] == "ornaments":
+            from .ornaments import Recipe
+            result["recipe_schema"] = Recipe.model_json_schema()
         if current["stage"] == "assemble":
             result["part_files"] = {
                 a["part"]: a["files"]["piece"]
@@ -273,6 +287,7 @@ def review(
                 "part",
                 "assemble",
                 "finish",
+                "ornaments",
                 "detail",
             ):
                 raise ValueError("Score a visual mesh candidate")
@@ -383,11 +398,14 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
             raise ValueError(
                 "Runtime changed. Restore the pinned version/settings or start a new project"
             )
+        if step["stage"] == "ornaments":
+            from .ornaments import validate
+            inputs["ornaments"] = validate(inputs["ornaments"], s.get("components"))
         if step["stage"] != "repair":
             spec = catalog(root).get(step["component"])
             if not spec or fingerprint(spec) != step["fingerprint"]:
                 raise ValueError("Restore the pinned adapter or create a new project")
-            issues = missing(spec, tools(root), gpu())
+            issues = missing(spec, tools(root), gpu(), root)
             if issues:
                 raise ValueError(
                     "Resolve missing requirements before running: " + str(issues)
@@ -514,6 +532,8 @@ def export(root, job):
             if a["stage"] == "part" and a["decision"] == "approve"
         },
         "report": latest(s, "verify"),
+        "ornaments": latest(s, "ornaments"),
+        "assembly_scene": latest(s, "assembly_scene"),
         "evidence": [a["files"] for a in s["history"] if a["decision"] == "approve"],
         "note": "Godot secondary physics is scene-side only.",
     }

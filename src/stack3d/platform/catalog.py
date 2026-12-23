@@ -20,6 +20,7 @@ BASE = Path(__file__).resolve().parents[1]
 VERSION = version("3d-asset-orchestrator")
 BUILTIN = {
     "generate": "pixelartistry",
+    "ornaments": "three-fit",
     "assemble": "blender-fit",
     "finish": "blender-finish",
     "cloth": "blender-cloth",
@@ -176,8 +177,12 @@ def validate(spec):
             "license",
             "network",
             "paid",
+            "traits",
         }
         or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,62}", spec.get("id", ""))
+        or not isinstance(spec.get("traits", []), list)
+        or not all(isinstance(t, str) and re.fullmatch(r"[a-z0-9._-]{1,48}", t)
+                   for t in spec.get("traits", []))
         or spec.get("stage") not in OUTPUT
         or not spec.get("version")
         or spec.get("network") is not False
@@ -196,7 +201,7 @@ def validate(spec):
         )
 
 
-def missing(spec, cfg, gpus):
+def missing(spec, cfg, gpus, root=None):
     errors = []
     if "argv" in spec:
         if not spec["argv"] or not shutil.which(spec["argv"][0]):
@@ -208,6 +213,14 @@ def missing(spec, cfg, gpus):
             errors.append("required GPU memory")
         return errors
     stage = spec["stage"]
+    if stage == "ornaments":
+        from .three import status
+        errors.extend(status(root)["missing"] if root else ["Three.js workspace"])
+        if not shutil.which("node"):
+            errors.append("Node.js")
+        if not shutil.which(cfg["blender"]):
+            errors.append("Blender")
+        return errors
     if spec["id"] == "import-part":
         return []
     if spec["id"] == "blender-humanoid" or stage in ("assemble", "finish", "cloth"):
@@ -309,17 +322,19 @@ def trellis_manifest(folder, resolution):
 
 
 def doctor(root):
+    from .three import status
     cfg = tools(root)
     gpus = gpu()
     selected = {**BUILTIN, **defaults(root)["active"]}
     components = []
     for name, spec in catalog(root).items():
-        issues = missing(spec, cfg, gpus)
+        issues = missing(spec, cfg, gpus, root)
         components.append(
             {
                 "id": name,
                 "stage": spec["stage"],
                 "version": spec["version"],
+                "traits": spec.get("traits", []),
                 "default": selected[spec["stage"]] == name,
                 "missing": issues,
             }
@@ -347,7 +362,7 @@ def doctor(root):
             "external": "install-component <manifest.json>",
         },
         "unirig_install": cfg["unirig"],
-        "components": components,
+        "components": [*components, status(root)],
         "note": "Presence checks only. Run self-test and a sample before switching. Full character setup may need 100+ GiB.",
     }
 
@@ -387,7 +402,7 @@ def select(root, component=None, trial=None):
             from .flow import export
 
             export(root, trial["id"])
-            issues = missing(spec, tools(root), gpu())
+            issues = missing(spec, tools(root), gpu(), root)
             if issues:
                 raise ValueError(str(issues))
             d["history"].append(d["active"].copy())

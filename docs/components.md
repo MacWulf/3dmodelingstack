@@ -40,3 +40,9 @@ The original asset tools continue to use providers.json. The project defaults ap
 The built-in PixelArtistry generator uses CuMesh for geometry reconstruction and simplification by default. CGAL Alpha Wrapping is an optional backend within this generator, configured by the operator in `workspace/settings.json` (`remesh_backend`) before creating a new project. It is not a silent fallback and is not included in the MIT distribution. See the character guide.
 
 Legacy WTiVo is also available as an explicitly provisioned alternative (`remesh_backend: wtivo`), with a conservative `wtivo_cpu_limit: 8` setting. It never silently replaces CuMesh or CGAL.
+
+## Task selection
+
+The agent maps the request to a goal and calls recommend_tools. For character imports, the router checks GLB skins and animations to skip completed stages. It runs the existing planner and ranks local alternatives at each replaceable stage. Explicit overrides and operator defaults stay pinned even if unavailable. Otherwise, exclude missing dependencies and insufficient VRAM, prefer the most matching traits, then the planner choice, then stable ID order. A tie conveys no measured quality advantage. Inspect blockers and trial alternatives before promotion. The recommendation never installs or executes an adapter.
+
+New local component manifests may include an optional array such as `"traits": ["preserve-parts", "humanoid"]`. These are operator declarations. Use list_components to discover them and pass `prefer={"rig":["preserve-parts"]}` to recommend_tools. Existing adapters work without traits. New stages still need an output contract and validation.

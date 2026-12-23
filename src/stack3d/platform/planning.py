@@ -5,6 +5,7 @@ from ..adapters.pixelartistry.recipes import BUDGETS, quality as resolve_quality
 from .catalog import BUILTIN, catalog, defaults, fingerprint, gpu, missing, tools
 
 CHECKS = {
+    "ornaments": "Inspect fit report, contact, reference silhouette, attachment and clipping before rigging.",
     "isolate": "Inspect the same-camera crop against the original. Check identity, clean background and full seam cover.",
     "part": "Inspect all views and compare to crop. Check attachment, handedness and missing thin features.",
     "assemble": "Check projected landmarks, depth, cut caps, overlaps, occlusion and seams before rigging.",
@@ -24,6 +25,7 @@ CHECKS = {
     "repair": "Compare against prior geometry and materials. Reject losses to silhouette or texture.",
 }
 REQUIRED = {
+    "ornaments": ["ornaments"],
     "prepare": ["split"],
     "isolate": ["isolation"],
     "assemble": ["fit"],
@@ -37,6 +39,7 @@ REQUIRED = {
     "detail": ["dense", "ray_distance"],
 }
 TEMPLATES = {
+    "ornaments": "ornaments",
     "split": "split",
     "isolation": "isolation",
     "fit": "fit",
@@ -51,7 +54,7 @@ TEMPLATES = {
 }
 ROUTES = {"image": 0, "mesh": 1, "rigged": 2, "animated": 3}
 TARGETS = {"mesh": 1, "rigged": 2, "animated": 3}
-EXTRAS = {"cloth", "finish", "detail", "split", "contacts", "joint", "physics"}
+EXTRAS = {"ornaments", "cloth", "finish", "detail", "split", "contacts", "joint", "physics"}
 AUTO_INPUT = {("animate", "retarget"): "bone_map", ("split", "coherent"): "plane"}
 
 
@@ -72,6 +75,8 @@ def plan(
     ):
         raise ValueError("Use unique supported part names")
     extras = set(extras or [])
+    if "ornaments" in extras and (source not in ("image", "mesh") or "split" in extras):
+        raise ValueError("Fit ornaments on an unrigged host without coherent split")
     if (
         parts
         and source not in ("image", "mesh")
@@ -99,7 +104,7 @@ def plan(
     ):
         raise ValueError("Invalid source, target or optional stages")
     if (
-        extras - {"detail", "finish"}
+        extras - {"detail", "finish", "ornaments"}
         and target != "animated"
         or "detail" in extras
         and ROUTES[source] > 1
@@ -108,6 +113,8 @@ def plan(
             "Motion checks require animated output. Normal baking requires an unrigged mesh."
         )
     selected = {**BUILTIN, **defaults(root)["active"], **(overrides or {})}
+    if source == "image" and "ornaments" in extras and selected["generate"] != "pixelartistry":
+        raise ValueError("Image ornaments require PixelArtistry's reviewed clean-reference preparation; use a clean mesh for another generator")
     cat = catalog(root)
     cfg = tools(root)
     gpus = gpu()
@@ -122,10 +129,12 @@ def plan(
         and "rig" not in defaults(root)["active"]
     ):
         fallback = missing(cat["unirig"], cfg, gpus)
-        if parts or "finish" in extras:
+        if parts or {"finish", "ornaments"} & extras:
             fallback.append("Retain named meshes and shape keys")
-        if fallback and not missing(cat["blender-humanoid"], cfg, gpus):
+        if "ornaments" in extras or (fallback and not missing(cat["blender-humanoid"], cfg, gpus)):
             selected["rig"] = "blender-humanoid"
+    if "ornaments" in extras and ROUTES[source] < 2 <= TARGETS[target] and selected["rig"] != "blender-humanoid":
+        raise ValueError("Use blender-humanoid for named rigid attachments or export the fitted mesh")
     stages = []
     if source == "image":
         if selected["generate"] == "pixelartistry":
@@ -142,7 +151,7 @@ def plan(
         stages.append("part:" + part)
     if parts:
         stages.append("assemble")
-    stages.extend(x for x in ("detail", "finish") if x in extras)
+    stages.extend(x for x in ("detail", "finish", "ornaments") if x in extras)
     if ROUTES[source] < 2 <= TARGETS[target]:
         if selected["rig"] == "unirig":
             stages.append("skeleton")
@@ -174,7 +183,7 @@ def plan(
         if name not in cat or cat[name]["stage"] != capability:
             raise ValueError("No compatible component for " + capability)
         spec = cat[name]
-        issues = missing(spec, cfg, gpus)
+        issues = missing(spec, cfg, gpus, root)
         if stage == "verify" and "split" in extras and not shutil.which(cfg["godot"]):
             issues.append("Godot for animation comparison")
         options = {}

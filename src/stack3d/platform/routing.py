@@ -1,0 +1,174 @@
+"""Read-only task routing. Return reproducible project arguments, never change defaults."""
+
+from . import catalog, flow, planning, three
+
+ASSETS = {
+    "prop": (
+        [
+            "create_asset",
+            "approve_asset",
+            "eligible_providers",
+            "generate_version",
+            "get_preview",
+            "submit_review",
+        ],
+        "Rank providers against the approved asset brief.",
+    ),
+    "repair": (
+        ["asset_status", "repair_asset_version", "get_preview", "submit_review"],
+        "Create a separate Blender candidate for a static asset version.",
+    ),
+    "godot": (
+        ["asset_status", "verify_godot_import"],
+        "Use the engine for asset import evidence. Character physics needs the physics extra.",
+    ),
+}
+GOALS = [*planning.TARGETS, "preview", *ASSETS]
+
+
+def recommend(
+    root,
+    goal,
+    source_file=None,
+    extras=None,
+    parts=None,
+    quality="auto",
+    overrides=None,
+    prefer=None,
+    *, component_plan=False,
+):
+    if goal not in GOALS:
+        raise ValueError(f"Choose from {GOALS}")
+    if goal not in planning.TARGETS and (
+        extras or parts or overrides or prefer or quality != "auto"
+    ):
+        raise ValueError("Project options require a character target")
+    if goal in ASSETS:
+        tools, reason = ASSETS[goal]
+        environment = catalog.doctor(root)["tools"]
+        required = "godot" if goal == "godot" else "blender"
+        return {
+            "tools": tools,
+            "reason": reason,
+            "environment": environment,
+            "missing": [] if environment[required] else [required],
+        }
+    if not source_file:
+        raise ValueError("Specify a workspace import")
+    path = flow.incoming(root, source_file, {".glb", ".jpg", ".jpeg", ".png", ".webp"})
+    if goal == "preview":
+        if path.suffix.lower() != ".glb":
+            raise ValueError("Generate a GLB before interactive review")
+        doc = three.inspect(path)
+        return {
+            "tools": ["preview_glb"],
+            "arguments": {"source_file": source_file},
+            "reason": "Inspect geometry and embedded clips offline without regeneration.",
+            "clips": len(doc.get("animations", [])),
+            **three.status(root),
+        }
+
+    source = "image"
+    if path.suffix.lower() == ".glb":
+        doc = flow.validate_glb(path)
+        if doc.get("animations") and not doc.get("skins"):
+            raise ValueError(
+                "Unskinned animation: preview directly or supply a static rigging input"
+            )
+        source = (
+            "animated"
+            if doc.get("animations")
+            else "rigged"
+            if doc.get("skins")
+            else "mesh"
+        )
+    if source == "image" and "ornaments" in (extras or []) and not component_plan:
+        raise ValueError("Inspect the reference with inspect_reference, then use plan_components for image ornaments")
+    choices = dict(overrides or {})
+    args = {
+        "source_file": source_file,
+        "source": source,
+        "target": goal,
+        "extras": extras or [],
+        "parts": parts or [],
+        "quality": quality,
+        "overrides": choices,
+    }
+
+    def plan():
+        return planning.plan(root, source, goal, extras, choices, parts, quality)
+
+    initial = plan()
+    scheduled = {s["stage"] for s in initial} & catalog.BUILTIN.keys()
+    if set(prefer or {}) - scheduled:
+        raise ValueError("Preferences must refer to scheduled adapter stages")
+    active = catalog.defaults(root)["active"]
+    available = catalog.catalog(root)
+    cfg, gpus = catalog.tools(root), catalog.gpu()
+    decisions = []
+    for step in initial:
+        stage = step["stage"]
+        if stage not in scheduled:
+            continue
+        tags = set((prefer or {}).get(stage, []))
+        candidates = []
+        for name, spec in available.items():
+            if spec["stage"] != stage or name == "import-part":
+                continue
+            issues = catalog.missing(spec, cfg, gpus, root)
+            if stage == "generate" and source == "image" and "ornaments" in (extras or []) and name != "pixelartistry":
+                issues.append("Requires reviewed clean-reference preparation")
+            if name == "unirig" and (parts or {"finish", "ornaments"} & set(extras or [])):
+                issues.append("Retain named meshes and shape keys")
+            if stage == "rig" and "ornaments" in (extras or []) and name != "blender-humanoid":
+                issues.append("Requires named rigid attachments")
+            candidates.append(
+                {
+                    "id": name,
+                    "missing": issues,
+                    "matches": sorted(tags.intersection(spec.get("traits", []))),
+                }
+            )
+        current = step["component"]
+        reason = "Planner default or built-in fallback"
+        if stage in choices or stage in active:
+            reason = (
+                "Explicit override" if stage in choices else "Operator-selected default"
+            )
+        else:
+            ready = [c for c in candidates if not c["missing"]]
+            if ready:
+                best = min(
+                    ready,
+                    key=lambda c: (-len(c["matches"]), c["id"] != current, c["id"]),
+                )
+                if best["id"] != current:
+                    choices[stage] = best["id"]
+                    reason = (
+                        "Preferred traits" if best["matches"] else "Default unavailable"
+                    )
+        decisions.append(
+            {
+                "stage": stage,
+                "selected": choices.get(stage, current),
+                "reason": reason,
+                "candidates": candidates,
+            }
+        )
+    steps = plan() if choices != (overrides or {}) else initial
+    return {
+        "tools": [
+            "create_project",
+            "approve_project",
+            "run_next_step",
+            "get_status",
+            "get_evidence",
+            "review_step",
+            "export_project",
+        ],
+        "arguments": args,
+        "decisions": decisions,
+        "steps": steps,
+        "missing": sorted({issue for s in steps for issue in s["missing"]}),
+        "note": "Add the brief. Disclose substitutions before approval. Presence is not a quality test.",
+    }

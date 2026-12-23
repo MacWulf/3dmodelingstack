@@ -24,6 +24,8 @@ blender -b --factory-startup --python-exit-code 1 --python tests/native/preview_
 bash tests/native/test_secondary_motion.sh
 ~~~
 
+When Godot is installed outside PATH, pass its absolute executable path as the optional argument to `tests/native/native_smoke.py`; the test checks routing and the actual import using that setting.
+
 The head nod uses a procedural rig. It exercises animation, a separately skinned head, the neck seam, and Godot pose preservation. The asset check reopens a Blender file, inspects LODs and verifies existing animation. The parts check covers assembly, a humanoid fallback and cloth. Visual approval still requires playback.
 
 ## Release checks on target hardware
@@ -35,3 +37,9 @@ The native generation gate must exercise the selected remesh backend, verify `re
 In the provisioned Windows character Python environment, run `python tests/native/remesh_smoke.py --backend cumesh`. If CGAL was explicitly provisioned, run the same command with `--backend cgal`. This checks the actual native node, budget, finite geometry, and restoration of the input coordinate system; it does not replace the image-to-GLB generation gate.
 
 For the optional legacy WTiVo route also run `python tests/native/wtivo_affinity_smoke.py` using the provisioned character Python. This asserts the actual process CPU affinity and the native thread argument agree; then run the WTiVo route with a bounded 8-logical-CPU budget. Do not treat other hardware as stable solely because the original laptop passed.
+
+For the optional browser check, install Python Playwright in the development environment and run `python tests/native/three_smoke.py <workspace>/three-0.180.0.tgz <chromium-executable>` after provisioning Three.js. This generates a textured, animated Blender fixture, routes it via MCP and tests playback controls with Chromium offline.
+
+Run `python tests/native/hybrid_smoke.py <workspace>/three-0.180.0.tgz` with Blender and Node.js available. This offline test imports a synthetic host and replacement hand, performs mirrored cuts, fits all six generator types, revises the recipe, rigs the named parts, checks rigid motion at 33 samples and verifies the exported GLB. The fixture does not test image inference or certify visual quality.
+
+For the installed worker gate, use a fresh disposable installation and run `python tests/native/hybrid_mcp_smoke.py <installed-home> <three-archive> <chromium-executable> <blender-executable>` with Node and Python Playwright available. This calls the actual installed stdio server, tests the calibrated geometry tool, runs real worker attempts including a recipe revision and recovery from an invalid carrier name, checks rigid bindings during 33 animation samples, exports the finished project and loads it with Chromium offline. On Windows the worker needs the normal Task Scheduler permissions described in installation.md. The test deliberately uses synthetic fixtures, not a model-quality benchmark.

@@ -93,6 +93,12 @@ class Stage:
         row = self.inputs["isolation"]
         if not row.get("prompt", "").strip() or not row.get("join", "").strip():
             raise ValueError("Describe identity and seam cover or attachment")
+        design = self.state.get("components") or {}
+        for decision in design.get("decisions", []):
+            if decision["part"] == self.part_name:
+                row = {**row, "prompt": row["prompt"] + " Isolate the " + decision["label"] + "."}
+        for recipe in design.get("recipes", []):
+            row = {**row, "prompt": row["prompt"] + " Remove " + recipe["label"] + " and restore the surface beneath it."}
         if self.part_name == "head" and any(
             step.get("part") == "glasses" for step in self.state["plan"]
         ):
@@ -186,6 +192,10 @@ class Stage:
             "alignment": self.path / "alignment.json",
         }
 
+    def ornaments(self):
+        from .ornaments import build
+        return build(self, current_asset(self.state))
+
     def finish(self):
         atomic(
             self.path / "controls.json",
@@ -193,6 +203,15 @@ class Stage:
             if self.stage == "finish"
             else self.inputs.get("humanoid", {}),
         )
+        attachment_bindings = None
+        if self.stage == "rig" and latest(self.state, "ornaments"):
+            controls = read(self.path / "controls.json")
+            attachments = read(Path(latest(self.state, "ornaments")))["rigid"]
+            # A reviewed rig retry may correct a carrier without changing the approved mesh.
+            controls["rigid"] = {**attachments, **controls.get("rigid", {})}
+            atomic(self.path / "controls.json", controls)
+            attachment_bindings = self.path / "attachment-bindings.json"
+            atomic(attachment_bindings, {"rigid": {name: controls["rigid"][name] for name in attachments}})
         self.blender("refine.py", current_asset(self.state), self.path, self.stage)
         files = {
             "asset": self.path / "result.glb",
@@ -200,6 +219,8 @@ class Stage:
         }
         if self.stage == "rig":
             files["mapping"] = self.path / "mapping.json"
+        if attachment_bindings is not None:
+            files["attachment_bindings"] = attachment_bindings
         return files
 
     def prepare(self):
@@ -219,6 +240,11 @@ class Stage:
             split["body"]["prompt"] += (
                 " Keep full body with placeholders for replaced anatomy. Preserve landmarks for alignment."
             )
+        recipes = (self.state.get("components") or {}).get("recipes", [])
+        if recipes:
+            strip = ", ".join(r["label"] for r in recipes)
+            for section in split.values():
+                section["prompt"] += f" Remove {strip}. Restore the unobstructed surfaces behind them."
         atomic(self.path / "split.json", split)
         self.invoke(
             "generate",
@@ -303,7 +329,8 @@ class Stage:
         if out.exists():
             raise FileExistsError(out)
         self.blender("retarget.py", current_asset(self.state), motion, mapping, out)
-        self.blender("check_motion.py", out, self.path / "deformation.json")
+        fit = latest(self.state, "attachment_bindings") or latest(self.state, "ornaments")
+        self.blender("check_motion.py", out, self.path / "deformation.json", *([fit] if fit else []))
         return {"asset": out, "deformation": self.path / "deformation.json"}
 
     def split(self):
@@ -410,6 +437,7 @@ class Stage:
 
 
 HANDLERS = {
+    "ornaments": Stage.ornaments,
     "cloth": Stage.cloth,
     "isolate": Stage.isolate,
     "part": Stage.part,
