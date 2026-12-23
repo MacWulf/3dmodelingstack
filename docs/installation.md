@@ -26,6 +26,8 @@ With Blender installed, run `python -I $launcher self-test --native` or add `--n
 
 On Windows, workers use on-demand Task Scheduler entries under the signed-in user. Disconnecting the client leaves an active worker running. If policy blocks dispatch, inspect the failed attempt. Reconnect with `list_projects` and `get_status`. These calls can reconcile interrupted workers and remove their scheduler entries. Review retained logs before retrying. No request is automatically replayed.
 
+**Windows worker permission prerequisite:** the local MCP host must be allowed to create, start and remove its own on-demand Task Scheduler entries as the signed-in Windows user. Administrator rights are not inherently required. A restricted agent sandbox can deny this operation (`Access denied`, `0x80070005`) even when the models, installer and GPU are configured correctly. Use the host’s supported permission or approval flow for this specific worker operation, or an authorized local MCP host running under the normal user account. Do not disable system security policies or bypass the MCP review gates. After correcting the permission, inspect the recorded failed attempt and retry the pending step through `run_next_step`; no model output from a failed launch is assumed.
+
 ## Character generation
 
 Install only the required backends. Allow at least 100 GiB free for the full native Windows GPU route. Actual downloads depend on the cache. Read the component licenses before downloading weights. The runtime directory printed by `paths` contains `guides/character.md`, the pinned sources and the model checksums.
