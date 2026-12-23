@@ -113,6 +113,8 @@ def plan(
             "Motion checks require animated output. Normal baking requires an unrigged mesh."
         )
     selected = {**BUILTIN, **defaults(root)["active"], **(overrides or {})}
+    if source == "image" and "ornaments" in extras and selected["generate"] != "pixelartistry":
+        raise ValueError("Image ornaments require PixelArtistry's reviewed clean-reference preparation; use a clean mesh for another generator")
     cat = catalog(root)
     cfg = tools(root)
     gpus = gpu()

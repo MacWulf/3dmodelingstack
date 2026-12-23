@@ -96,7 +96,7 @@ def recommend(
         return planning.plan(root, source, goal, extras, choices, parts, quality)
 
     initial = plan()
-    scheduled = {s["stage"] for s in initial} & catalog.OUTPUT.keys()
+    scheduled = {s["stage"] for s in initial} & catalog.BUILTIN.keys()
     if set(prefer or {}) - scheduled:
         raise ValueError("Preferences must refer to scheduled adapter stages")
     active = catalog.defaults(root)["active"]
@@ -112,7 +112,9 @@ def recommend(
         for name, spec in available.items():
             if spec["stage"] != stage or name == "import-part":
                 continue
-            issues = catalog.missing(spec, cfg, gpus)
+            issues = catalog.missing(spec, cfg, gpus, root)
+            if stage == "generate" and source == "image" and "ornaments" in (extras or []) and name != "pixelartistry":
+                issues.append("Requires reviewed clean-reference preparation")
             if name == "unirig" and (parts or {"finish", "ornaments"} & set(extras or [])):
                 issues.append("Retain named meshes and shape keys")
             if stage == "rig" and "ornaments" in (extras or []) and name != "blender-humanoid":

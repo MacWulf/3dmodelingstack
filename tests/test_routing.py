@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from test_platform import fixture
 
-from stack3d.platform import catalog, cli, flow, routing, three
+from stack3d.platform import catalog, cli, components, flow, routing, three
 from stack3d.storage import atomic
 
 
@@ -66,6 +66,26 @@ class Routing(unittest.TestCase):
         atomic(self.root / "selection.json", {"active": {"generate": "large"}})
         self.assertIn("required GPU memory", route()["missing"])
         self.assertFalse(route(overrides={"generate": "cpu"})["missing"])
+
+    def test_hybrid_image_preserves_clean_reference_preparation(self):
+        self.register("image-only", ["detail"])
+        rows = [{"label": "frames", "kind": "glasses", "regular": True,
+                 "evidence": "two regular frames"}]
+        route = components.recommend(self.root, "ref.png", "mesh", rows, [], "auto", None,
+                                     {"generate": ["detail"], "ornaments": ["detail"]})
+        self.assertEqual([s["stage"] for s in route["steps"]],
+                         ["prepare", "generate", "ornaments", "verify"])
+        self.assertEqual(route["steps"][1]["component"], "pixelartistry")
+        self.assertIn("Requires reviewed clean-reference preparation",
+                      next(c for d in route["decisions"] if d["stage"] == "generate"
+                           for c in d["candidates"] if c["id"] == "image-only")["missing"])
+        self.assertIn("ornaments", [d["stage"] for d in route["decisions"]])
+        with self.assertRaisesRegex(ValueError, "clean-reference"):
+            components.recommend(self.root, "ref.png", "mesh", rows, [], "auto",
+                                 {"generate": "image-only"}, None)
+        with self.assertRaisesRegex(ValueError, "plan_components"):
+            flow.create(self.root, "test", "ref.png", target="mesh", extras=["ornaments"])
+        self.assertEqual(flow.create(self.root, "test", **route["arguments"])["status"], "draft")
 
     def test_skip_existing_work(self):
         with patch.object(

@@ -82,6 +82,8 @@ def create(
                    bool(design["recipes"]) != ("ornaments" in (extras or [])) or
                    any(d["route"] == "review" for d in design["decisions"])):
         raise ValueError("Resolve component decisions and use the plan_components arguments")
+    if source == "image" and "ornaments" in (extras or []) and not (design and design["recipes"]):
+        raise ValueError("Describe procedural image details with plan_components before generation")
     if not brief.strip() or not 1 <= max_attempts <= 15:
         raise ValueError("Specify a brief and 1–15 attempts per step")
     steps = plan(root, source, target, extras, overrides, parts, quality)
@@ -248,9 +250,6 @@ def reopen_part(root, job, attempt, part, findings, recrop=False):
                 raise ValueError("Attempt limit for dependent stage")
         if s["status"] == "review":
             s["history"][-1].update(decision="revise", findings=findings)
-        if current["stage"] == "ornaments":
-            from .ornaments import Recipe
-            result["recipe_schema"] = Recipe.model_json_schema()
         if current["stage"] == "assemble":
             s["resume_assembly"] = end
         for a in s["history"]:
