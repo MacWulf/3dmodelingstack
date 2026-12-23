@@ -184,3 +184,16 @@ class StandaloneScripts(unittest.TestCase):
             self.assertEqual(tools(root)["blender"], "new-install")
             (root / "settings.json").write_text('{"blender":"operator-selected"}')
             self.assertEqual(tools(root)["blender"], "operator-selected")
+
+    def test_blank_discovery_settings_match_the_default_fingerprint(self):
+        from unittest.mock import patch
+        from stack3d.platform.catalog import settings, tools
+        with tempfile.TemporaryDirectory() as work, patch("stack3d.platform.catalog.find_blender", return_value="detected-blender"):
+            root = Path(work)
+            baseline = settings(root)
+            for blank in (None, "", "  "):
+                (root / "settings.json").write_text(json.dumps({"blender": blank, "godot": blank}), encoding="utf-8")
+                self.assertEqual(settings(root), baseline)
+                self.assertEqual(tools(root)["blender"], "detected-blender")
+            (root / "settings.json").write_text(json.dumps({"blender": "explicit-blender"}), encoding="utf-8")
+            self.assertEqual(tools(root)["blender"], "explicit-blender")

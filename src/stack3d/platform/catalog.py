@@ -48,6 +48,14 @@ def settings(root):
     """Fingerprint operator choices independently of executable discovery."""
     path = root / "settings.json"
     cfg = read(path) if path.exists() else {}
+    # Missing, null or blank executable entries mean discovery. Keep the
+    # marker stable in fingerprints; explicit nonblank paths stay pinned.
+    for key in ("blender", "godot"):
+        value = cfg.get(key)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            cfg[key] = key
+        elif not isinstance(value, str):
+            raise ValueError(f"{key} must be an executable path or an automatic discovery marker")
     if cfg.get("remesh_backend", "cumesh") not in ("cumesh", "cgal", "wtivo"):
         raise ValueError("remesh_backend must be cumesh, cgal or wtivo")
     limit=cfg.get("wtivo_cpu_limit",8)
