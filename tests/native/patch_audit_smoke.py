@@ -15,26 +15,33 @@ def fixture():
     mat=bpy.data.materials.new('test'); mat.use_nodes=True; mesh.materials.append(mat)
     return mesh,mat
 
+def expect_outside_failure(before,after,description):
+    try:
+        audit.verify_unaffected(before,after)
+    except ValueError:
+        return
+    raise AssertionError(description+' escaped audit')
+
 mesh,mat=fixture()
 color=mesh.color_attributes.new(name='COLOR_0',type='FLOAT_COLOR',domain='CORNER')
 for i in color.data: i.color=(1,0,0,1)
 baseline=audit.unaffected(mesh)
 for i in color.data: i.color=(0,1,0,1)
-assert baseline!=audit.unaffected(mesh), 'Outside corner color change escaped audit'
+expect_outside_failure(baseline,audit.unaffected(mesh),'Outside corner color change')
 mesh,mat=fixture(); baseline=audit.unaffected(mesh)
 shader=mat.node_tree.nodes.get('Principled BSDF')
 shader.inputs['Emission Color'].default_value=(0,1,0,1); shader.inputs['Emission Strength'].default_value=1
-assert baseline!=audit.unaffected(mesh), 'Emission escaped audit'
+expect_outside_failure(baseline,audit.unaffected(mesh),'Emission')
 mesh,mat=fixture(); baseline=audit.unaffected(mesh)
 mesh.normals_split_custom_set([(1,0,0)]*len(mesh.loops))
-assert baseline!=audit.unaffected(mesh), 'Custom normals escaped audit'
+expect_outside_failure(baseline,audit.unaffected(mesh),'Custom normals')
 mesh,mat=fixture(); baseline=audit.unaffected(mesh); mesh.flip_normals()
-assert baseline!=audit.unaffected(mesh), 'Reversed winding escaped audit'
+expect_outside_failure(baseline,audit.unaffected(mesh),'Reversed winding')
 mesh,mat=fixture(); shader=mat.node_tree.nodes.get('Principled BSDF')
 tex=mat.node_tree.nodes.new('ShaderNodeTexImage'); tex.image=bpy.data.images.new('tex',width=4,height=4)
 mat.node_tree.links.new(tex.outputs['Color'],shader.inputs['Base Color']); baseline=audit.unaffected(mesh)
 mat.node_tree.links.remove(shader.inputs['Base Color'].links[0]); mat.node_tree.links.new(tex.outputs['Color'],shader.inputs['Roughness'])
-assert baseline!=audit.unaffected(mesh), 'Texture channel binding escaped audit'
+expect_outside_failure(baseline,audit.unaffected(mesh),'Texture channel binding')
 print('PASS scoped audit: corner color, emission, customized normals, winding, texture bindings')
 
 
@@ -98,3 +105,67 @@ with tempfile.TemporaryDirectory() as directory:
     assert hashlib.sha256(alternate.read_bytes()).hexdigest()==alternate_digest
     assert hashlib.sha256(source.read_bytes()).hexdigest()==digest
     print('PASS actual GLB: unchanged tangent source, adversarial handedness rejected, internal patch tangent preservation')
+
+
+with tempfile.TemporaryDirectory() as directory:
+    folder=Path(directory); req=folder/'patch.json'; audit.bounds=[[-1.1,-1.1,.9],[1.1,1.1,1.1]]
+    def patch_file(source):
+        digest=hashlib.sha256(source.read_bytes()).hexdigest()
+        req.write_text(json.dumps(dict(bounds=audit.bounds,joins=[[0,0,-1]],tolerance=.001,
+            original=str(source),budget=12,source_attempt=1,source_digest=digest,
+            method='patch',remove=False,smooth=0,color=[.3,.5,.7])))
+        sys.argv=['smoke','--',str(req)]; audit.main()
+        assert hashlib.sha256(source.read_bytes()).hexdigest()==digest
+        return RawSurface(folder/'piece.glb')
+    def export(name,tangents=False):
+        path=folder/name; bpy.ops.export_scene.gltf(filepath=str(path),export_format='GLB',export_tangents=tangents); return path
+    # A legitimate UV float32 V crosses the old rounded-key boundary.
+    mesh,mat=fixture(); src=export('uv.glb'); raw=RawSurface(src)
+    prim=raw.mesh['primitives'][0]; uv=prim['attributes']['TEXCOORD_0']
+    positions=raw.accessor(prim['attributes']['POSITION'],'VEC3',{5126})
+    index=next(i for i,p in enumerate(positions) if p[1]<-.9)
+    address,fmt=raw.location(uv,index); u,v=struct.unpack_from(fmt,raw.data,address)
+    struct.pack_into('<2f',raw.data,address,u,.010005000047)
+    src.write_bytes(raw.data); patched=patch_file(src)
+    assert preserve_or_verify(RawSurface(src),patched,audit.bounds)==0
+    # Large UV change still fails after the numerical tolerance match.
+    altered=folder/'uv-adversarial.glb'; shutil.copyfile(src,altered); bad=RawSurface(altered)
+    struct.pack_into('<2f',bad.data,address,u,.02); altered.write_bytes(bad.data)
+    try: preserve_or_verify(RawSurface(src),RawSurface(altered),audit.bounds)
+    except ValueError as exc: assert 'UV' in str(exc),exc
+    else: raise AssertionError('Changed outside UV accepted')
+    # Missing NORMAL is legitimate flat shading, not missing evidence.
+    mesh,mat=fixture(); src=export('implicit-normal.glb'); raw=RawSurface(src)
+    raw.mesh['primitives'][0]['attributes'].pop('NORMAL'); raw.write()
+    patched=patch_file(src)
+    assert preserve_or_verify(RawSurface(src),patched,audit.bounds)==0
+    assert any('NORMAL' in p['attributes'] for p in patched.mesh['primitives'])
+    wrong=folder/'changed-normal.glb'; shutil.copyfile(folder/'piece.glb',wrong); bad=RawSurface(wrong)
+    for primitive in bad.mesh['primitives']:
+        idx=primitive['attributes']['NORMAL']
+        for i in range(bad.doc['accessors'][idx]['count']):
+            at,_=bad.location(idx,i); struct.pack_into('<3f',bad.data,at,1,0,0)
+    wrong.write_bytes(bad.data)
+    try: preserve_or_verify(RawSurface(src),RawSurface(wrong),audit.bounds)
+    except ValueError as exc: assert 'normal/color' in str(exc),exc
+    else: raise AssertionError('Changed outside shading accepted')
+    # Mixed tangent presence on two primitives sharing the same material:
+    # Blender may merge them while importing and export tangent on all faces.
+    mesh,mat=fixture(); bsdf=mat.node_tree.nodes.get('Principled BSDF')
+    tex=mat.node_tree.nodes.new('ShaderNodeTexImage'); tex.image=bpy.data.images.new('normal',width=4,height=4)
+    tex.image.generated_color=(.2,.8,.6,1); tex.image.colorspace_settings.name='Non-Color'; tex.image.pack()
+    n=mat.node_tree.nodes.new('ShaderNodeNormalMap'); mat.node_tree.links.new(tex.outputs['Color'],n.inputs['Color']); mat.node_tree.links.new(n.outputs['Normal'],bsdf.inputs['Normal'])
+    src=export('mixed.glb',True); raw=RawSurface(src); primitive=raw.mesh['primitives'][0]
+    import copy
+    ids=[int(x[0]) for x in raw.accessor(primitive['indices'],'SCALAR',{5121,5123,5125})]
+    # Alternate triangle groups to put both present and absent tangent faces
+    # on the very same exported base material, outside the recolored top.
+    a=[v for i in range(0,len(ids),6) for v in ids[i:i+3]]
+    b=[v for i in range(3,len(ids),6) for v in ids[i:i+3]]
+    other=copy.deepcopy(primitive); primitive['indices']=raw.append_indices(a); other['indices']=raw.append_indices(b)
+    other['attributes'].pop('TANGENT'); raw.mesh['primitives'].append(other); raw.write()
+    original=RawSurface(src); patched=patch_file(src)
+    assert preserve_or_verify(original,patched,audit.bounds)>0
+    assert any('TANGENT' in p['attributes'] for p in patched.mesh['primitives'])
+    assert any('TANGENT' not in p['attributes'] for p in patched.mesh['primitives'])
+    print('PASS native UV quantization, implicit normal equivalence, mixed tangent primitive preservation')

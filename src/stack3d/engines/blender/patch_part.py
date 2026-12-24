@@ -4,7 +4,6 @@ import hashlib
 import json
 import shutil
 import sys
-from collections import Counter
 from pathlib import Path
 
 import bmesh
@@ -124,7 +123,7 @@ def materials(mesh):
 def unaffected(mesh):
     mats = materials(mesh)
     mesh.calc_loop_triangles()
-    faces = Counter()
+    faces = []
     colors = sorted(mesh.color_attributes, key=lambda a: a.name)
     if any(a.domain not in ("POINT", "CORNER") for a in colors):
         raise ValueError("Unsupported color attribute domain")
@@ -132,19 +131,26 @@ def unaffected(mesh):
         verts = [mesh.vertices[v].co for v in face.vertices]
         if all(map(inside, verts)):
             continue
-        corners = tuple(
-            (rounded(p), tuple(rounded(layer.data[i].uv) for layer in mesh.uv_layers),
-             rounded(mesh.corner_normals[i].vector),
-             tuple((attr.name, rounded(attr.data[v if attr.domain == "POINT" else i].color)) for attr in colors))
+        material=mats[face.material_index] if mats else None
+        faces.append(tuple(
+            (tuple(p), tuple((str(k),tuple(layer.data[i].uv)) for k,layer in enumerate(mesh.uv_layers)),
+             tuple(mesh.corner_normals[i].vector),
+             tuple((attr.name, tuple(attr.data[v if attr.domain == "POINT" else i].color)) for attr in colors),
+             material)
             for p, i, v in zip(verts, face.loops, face.vertices)
-        )
-        # Cyclic rotations identify the same oriented face; reversed winding
-        # does not. Keep UVs, colors and normals associated with their corner.
-        corners = min(corners[i:] + corners[:i] for i in range(3))
-        faces[corners, mats[face.material_index] if mats else None] += 1
+        ))
     if not faces:
         raise ValueError("Scope must leave unrelated faces for comparison")
     return faces
+
+
+def verify_unaffected(before, after):
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from scope_match import pair_faces
+    for a,b,_ in pair_faces(before,after,lambda c:c[:4],lambda row:row,
+                              prefer=lambda a,b:a[0][4]==b[0][4]):
+        if a[0][4]!=b[0][4]:
+            raise ValueError("Unrelated material changed")
 
 
 def welded(mesh):
@@ -320,8 +326,7 @@ def main():
     tangent_corners = preserve_or_verify(raw_source, raw_final, bounds)
     candidate = load(out)
     triangles = validate(candidate.data)
-    if baseline != unaffected(candidate.data):
-        raise ValueError("Unrelated geometry, UV or material changed")
+    verify_unaffected(baseline, unaffected(candidate.data))
     after = anchors(candidate.data)
     report = dict(
         source_attempt=req["source_attempt"],
@@ -329,7 +334,7 @@ def main():
         sha256=hashlib.sha256(out.read_bytes()).hexdigest(),
         triangles=triangles,
         budget=req["budget"],
-        unchanged_triangles=sum(baseline.values()),
+        unchanged_triangles=len(baseline),
         unchanged_raw_tangent_corners=tangent_corners,
         zero_tangent_vertices=raw_final.zero_tangent_vertices,
         tangent_review="Zero tangent vectors are retained, not repaired automatically; inspect normal maps.",

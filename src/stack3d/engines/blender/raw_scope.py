@@ -12,6 +12,7 @@ import struct
 from collections import defaultdict
 from pathlib import Path
 from mathutils import Matrix, Quaternion, Vector
+from scope_match import pair_faces
 
 # These core material extensions are understood by the importer and its
 # scoped shader audit. Geometry compression, instancing, variants, custom
@@ -76,6 +77,9 @@ class RawSurface:
         supported_extensions(doc)
         require(not doc.get("skins") and not doc.get("animations"), "Expected a static GLB")
         self.faces = []
+        self.face_primitives = {}
+        self.primitive_faces = defaultdict(list)
+        self._extra_bin = bytearray()
         self._texture_signatures = {}
         nodes = doc.get("nodes", [])
         require(len(doc.get("scenes", []))==1, "Unsupported alternate scenes")
@@ -107,7 +111,8 @@ class RawSurface:
         transform=self.world.to_3x3()
         self.has_tangents=False
         self.zero_tangent_vertices=0
-        for prim in mesh["primitives"]:
+        self.mesh=mesh
+        for primitive_id,prim in enumerate(mesh["primitives"]):
             require(prim.get("mode",4)==4 and not prim.get("targets"), "Expected triangle primitives without morphs")
             attrs=prim["attributes"]
             require("POSITION" in attrs and all(k in {"POSITION","NORMAL","TANGENT","COLOR_0"} or re.fullmatch(r"TEXCOORD_[0-9]+",k) for k in attrs), "Unsupported rendering attribute")
@@ -141,10 +146,10 @@ class RawSurface:
                     if j in vertices:
                         corners.append(vertices[j]); continue
                     xyz=coordinate(self.world @ Vector(pos[j]))
-                    uv=tuple((key,compact(values[j])) for key,values in zip(uvkeys,uvs))
-                    nrm=compact(coordinate((norm_transform @ Vector(normal[j])).normalized())) if normal else None
-                    rgba=compact((*color[j],1.0) if len(color[j])==3 else color[j]) if color else None
-                    key=(compact(xyz),uv,nrm,rgba)
+                    uv=tuple((key,values[j]) for key,values in zip(uvkeys,uvs))
+                    nrm=coordinate((norm_transform @ Vector(normal[j])).normalized()) if normal else None
+                    rgba=((*color[j],1.0) if len(color[j])==3 else color[j]) if color else None
+                    key=(xyz,uv,nrm,(("COLOR_0",rgba),) if rgba is not None else ())
                     vector=None; address=None
                     if tangent:
                         v=tangent[j]
@@ -156,9 +161,18 @@ class RawSurface:
                         address=self.location(attrs["TANGENT"],j)[0]
                     vertices[j]=(key,xyz,vector,address,prim.get("material"))
                     corners.append(vertices[j])
-                # same oriented triangle with any cyclic start, never reversal
-                corners=min((corners[k:]+corners[:k] for k in range(3)),key=lambda cs:tuple(c[0] for c in cs))
+                if normal is None:
+                    p,q,r=(Vector(c[1]) for c in corners)
+                    flat=tuple((q-p).cross(r-p).normalized())
+                    corners=[((c[0][0],c[0][1],flat,c[0][3]),*c[1:]) for c in corners]
+                # Preserve actual primitive/index identity for rewriting only
+                # generated accessor presence, not the original geometry.
+                corners=tuple(corners)
                 self.faces.append(corners)
+                # Vertex tuples can be shared by coincident faces; key the face
+                # itself, and carry the unrotated face object through matching.
+                self.face_primitives[id(corners)]=(primitive_id,tuple(indices[i:i+3]))
+                self.primitive_faces[primitive_id].append(corners)
 
     def location(self,index,i):
         a=self.doc["accessors"][index]
@@ -253,21 +267,48 @@ class RawSurface:
                         self.doc[key].append(ext)
         self._texture_signatures.pop(material,None)
 
+    def append_indices(self, indices):
+        offset=self.bin_length+len(self._extra_bin)
+        padding=(-offset)%4
+        self._extra_bin.extend(b"\0"*padding)
+        offset+=padding
+        contents=struct.pack(f"<{len(indices)}I",*indices)
+        self._extra_bin.extend(contents)
+        views=self.doc["bufferViews"]
+        view=len(views); views.append({"buffer":0,"byteOffset":offset,"byteLength":len(contents),"target":34963})
+        accessors=self.doc["accessors"]
+        index=len(accessors); accessors.append({"bufferView":view,"componentType":5125,"count":len(indices),"type":"SCALAR","min":[min(indices)],"max":[max(indices)]})
+        return index
+
+    def tangent_presence(self, desired):
+        primitives=[]
+        for pid,primitive in enumerate(self.mesh["primitives"]):
+            existing="TANGENT" in primitive["attributes"]
+            groups=defaultdict(list)
+            for row in self.primitive_faces[pid]:
+                want=desired.get(id(row),existing)
+                groups[want].extend(self.face_primitives[id(row)][1])
+            require(not (True in groups and not existing), "Export omitted a required outside tangent accessor")
+            for want,indices in groups.items():
+                new=copy.deepcopy(primitive)
+                if not want:
+                    new["attributes"].pop("TANGENT",None)
+                if len(groups)>1:
+                    new["indices"]=self.append_indices(indices)
+                primitives.append(new)
+        self.mesh["primitives"]=primitives
+
     def write(self):
+        binary=bytes(self.data[self.bin:self.bin+self.bin_length])+bytes(self._extra_bin)
+        self.doc["buffers"][0]["byteLength"]=len(binary)
+        binary+=b"\0"*((-len(binary))%4)
         content=json.dumps(self.doc,separators=(",",":"),ensure_ascii=False).encode("utf-8")
         content+=b" "*((-len(content))%4)
-        tail=self.data[self.bin-8:]
+        tail=struct.pack("<I4s",len(binary),b"BIN\0")+binary
         self.path.write_bytes(struct.pack("<4sIII4s",b"glTF",2,20+len(content)+len(tail),len(content),b"JSON")+content+tail)
 
     def outside(self,bounds):
-        faces=defaultdict(list)
-        for corners in self.faces:
-            if all(inside(c[1],bounds) for c in corners):
-                continue
-            # Position/UV locate each face; normals/colors are verified with
-            # numeric tolerance after correspondence (Blender quantization).
-            key=tuple((c[0][0],c[0][1]) for c in corners)
-            faces[key].append(corners)
+        faces=[corners for corners in self.faces if not all(inside(c[1],bounds) for c in corners)]
         require(bool(faces),"Scope must leave raw outside faces")
         return faces
 
@@ -278,48 +319,44 @@ def same_tangent(a,b):
 
 def preserve_or_verify(source,candidate,bounds,transfer=False):
     old,new=source.outside(bounds),candidate.outside(bounds)
-    require(old.keys()==new.keys() and all(len(old[k])==len(new[k]) for k in old),"Raw outside triangle/UV scope changed")
-    writes={}; materials={}; count=0
-    for key, old_rows in old.items():
-        new_rows=new[key]
-        if len(old_rows)>1:
-            # Coincident triangles can exist in generated input. Compare a
-            # multiset of their tangent bases rather than assuming input order.
-            def signature(row):
-                return tuple((c[0][2] or (), c[0][3] or (), () if c[2] is None else compact(c[2])) for c in row)
-            if transfer and len({signature(row) for row in old_rows})>1:
-                raise ValueError("Ambiguous coincident tangent-bearing faces")
-            old_rows=sorted(old_rows,key=signature)
-            new_rows=sorted(new_rows,key=signature)
-        for a,b in zip(old_rows,new_rows):
-            old_mat,new_mat=a[0][4],b[0][4]
-            sig=source.texture_signature(old_mat)
-            if transfer:
-                if new_mat in materials:
-                    require(sig==source.texture_signature(materials[new_mat]),"Export merged incompatible outside materials")
-                else:
-                    materials[new_mat]=old_mat
+    writes={}; materials={}; desired={}; count=0
+    def raw_signature(surface,row):
+        return tuple((c[0],None if c[2] is None else compact(c[2]),surface.texture_signature(c[4])) for c in row)
+    def prefer(a,b):
+        return (source.texture_signature(a[0][4])==candidate.texture_signature(b[0][4])
+                and all(same_tangent(x[2],y[2]) for x,y in zip(a,b)))
+    for a,b,original_candidate in pair_faces(old,new,lambda c:c[0],lambda row:raw_signature(candidate,row),
+                          prefer=None if transfer else prefer,
+                          source_signature=(lambda row:raw_signature(source,row)) if transfer else None):
+        old_mat,new_mat=a[0][4],b[0][4]
+        sig=source.texture_signature(old_mat)
+        if transfer:
+            if new_mat in materials:
+                require(sig==source.texture_signature(materials[new_mat]),"Export merged incompatible outside materials")
             else:
-                require(sig==candidate.texture_signature(new_mat),"Raw outside texture sampler/binding changed")
-            for left,right in zip(a,b):
-                for i,tolerance in ((2,2e-4),(3,2e-5)):
-                    x,y=left[0][i],right[0][i]
-                    require((x is None and y is None) or (x is not None and y is not None and len(x)==len(y) and max(abs(v-w) for v,w in zip(x,y))<=tolerance),"Raw outside normal/color changed")
-                t,u=left[2],right[2]
+                materials[new_mat]=old_mat
+            desired[id(original_candidate)]=a[0][2] is not None
+        else:
+            require(sig==candidate.texture_signature(new_mat),"Raw outside texture sampler/binding changed")
+        for left,right in zip(a,b):
+            t,u=left[2],right[2]
+            if not transfer:
                 require((t is None)==(u is None),"Outside tangent presence changed")
-                if t is None:
-                    continue
-                count+=1
-                if transfer:
-                    local=(candidate.world.to_3x3().inverted() @ Vector(native(t[:3]))).normalized()
-                    value=(*local,t[3]); addr=right[3]
-                    require(addr not in writes or same_tangent(writes[addr],value),"Export merged incompatible outside tangent corners")
-                    writes[addr]=value
-                else:
-                    require(same_tangent(t,u),"Outside tangent basis changed")
+            if t is None:
+                continue
+            count+=1
+            if transfer:
+                require(u is not None,"Export omitted a required outside tangent accessor")
+                local=(candidate.world.to_3x3().inverted() @ Vector(native(t[:3]))).normalized()
+                value=(*local,t[3]); addr=right[3]
+                require(addr not in writes or same_tangent(writes[addr],value),"Export merged incompatible outside tangent corners")
+                writes[addr]=value
+            else:
+                require(same_tangent(t,u),"Outside tangent basis changed")
     if transfer:
         for addr,value in writes.items():
             struct.pack_into("<4f",candidate.data,addr,*value)
+        candidate.tangent_presence(desired)
         for new_mat,old_mat in materials.items():
             if source.texture_signature(old_mat)!=candidate.texture_signature(new_mat):
                 candidate.restore_textures(source,old_mat,new_mat)
