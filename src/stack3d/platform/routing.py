@@ -23,7 +23,7 @@ ASSETS = {
         "Use the engine for asset import evidence. Character physics needs the physics extra.",
     ),
 }
-GOALS = [*planning.TARGETS, "preview", *ASSETS]
+GOALS = [*planning.TARGETS, "preview", "low-poly", *ASSETS]
 
 
 def recommend(
@@ -56,6 +56,20 @@ def recommend(
     if not source_file:
         raise ValueError("Specify a workspace import")
     path = flow.incoming(root, source_file, {".glb", ".jpg", ".jpeg", ".png", ".webp"})
+    if goal == "low-poly":
+        if path.suffix.lower() == ".glb":
+            raise ValueError("MeshAxiom generates new geometry from an image, not an existing GLB")
+        return {
+            "component": "meshaxiom",
+            "mode": "manual-opt-in",
+            "automatic_download": False,
+            "automatic_execution": False,
+            "input": source_file,
+            "tools": ["get_guidance", "inspect_reference", "preview_glb", "recommend_tools"],
+            "guidance": {"topic": "low-poly-guide"},
+            "reason": "Direct low-poly image-to-mesh generation; not high-poly decimation.",
+            "note": "Check the local runtime and weights. If missing, ask before downloading. Review geometry, then import the accepted GLB; normal character defaults are unchanged.",
+        }
     if goal == "preview":
         if path.suffix.lower() != ".glb":
             raise ValueError("Generate a GLB before interactive review")

@@ -90,6 +90,27 @@ class Routing(unittest.TestCase):
             flow.create(self.root, "test", "ref.png", target="mesh", extras=["ornaments"])
         self.assertEqual(flow.create(self.root, "test", **route["arguments"])["status"], "draft")
 
+    def test_low_poly_is_explicit_and_never_provisions(self):
+        before = set(self.root.rglob("*"))
+        with patch.object(catalog, "doctor", side_effect=AssertionError("not a provisioning plan")):
+            route = routing.recommend(self.root, "low-poly", "ref.png")
+        self.assertEqual(route["component"], "meshaxiom")
+        self.assertEqual(route["mode"], "manual-opt-in")
+        self.assertFalse(route["automatic_download"])
+        self.assertFalse(route["automatic_execution"])
+        self.assertEqual(route["guidance"], {"topic": "low-poly-guide"})
+        self.assertEqual(set(self.root.rglob("*")), before)
+        self.assertNotIn("meshaxiom", catalog.catalog(self.root))
+        with self.assertRaisesRegex(ValueError, "image"):
+            routing.recommend(self.root, "low-poly", "model.glb")
+        (self.root / "outside.png").write_bytes(b"outside")
+        with self.assertRaises(ValueError):
+            routing.recommend(self.root, "low-poly", "../outside.png")
+        with self.assertRaises(ValueError):
+            routing.recommend(self.root, "low-poly", "ref.png", overrides={"generate": "meshaxiom"})
+        plan = routing.recommend(self.root, "mesh", "ref.png")
+        self.assertEqual(plan["steps"][0]["component"], "pixelartistry")
+
     def test_skip_existing_work(self):
         with patch.object(
             flow, "validate_glb", return_value={"skins": [{}], "animations": [{}]}
