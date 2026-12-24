@@ -118,6 +118,7 @@ def execute(root, path, s):
             a
             for a in reversed(s["history"])
             if a["decision"] == "revise" and a["index"] == s["index"]
+            and a["stage"] == "generate"
         )
         check_files(rejected)
         Blender(cfg["blender"]).repair(

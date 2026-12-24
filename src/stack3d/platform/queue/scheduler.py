@@ -29,10 +29,31 @@ def change(event, name, t, state, reason=None, **extra):
 
 
 def reconcile(root, name, t, event, s):
-    if t["state"] == "done":
-        if t["stage"] != "export" and t["index"] not in branches.approved(s):
+    # A repair or a restored earlier winner can supersede the dispatched attempt.
+    if t["stage"] != "export":
+        winner = next(
+            (
+                x
+                for x in reversed(s["history"])
+                if x["index"] == t["index"] and x["decision"] == "approve"
+            ),
+            None,
+        )
+        if winner:
+            if t["state"] != "done" or t.get("attempt") != winner["attempt"]:
+                change(
+                    event,
+                    name,
+                    t,
+                    "done",
+                    attempt=winner["attempt"],
+                    token=winner.get("queue_token"),
+                    approved_stage=winner["stage"],
+                )
+            return
+        if t["state"] == "done":
             change(event, name, t, "failed", "Approval superseded. Inspect and retry")
-        return
+            return
     if t["state"] not in ACTIVE | {"review"}:
         return
     a = next(
@@ -49,11 +70,7 @@ def reconcile(root, name, t, event, s):
         return
     t["attempt"] = a["attempt"]
     decision = a["decision"]
-    if decision == "approve" or (
-        decision == "regression" and t["index"] in branches.approved(s)
-    ):
-        change(event, name, t, "done")
-    elif decision == "pending" and a.get("files"):
+    if decision == "pending" and a.get("files"):
         change(event, name, t, "review", a.get("checks"))
     elif decision == "pending":
         stamp = flow.folder(root, t["job"]) / f"v{a['attempt']:03}" / "worker.heartbeat"
@@ -116,7 +133,7 @@ def tick(root):
         live = False
         for name, q in state["queues"].items():
             for t in q["tasks"]:
-                if t["state"] in ("paused", "cancelled", "failed"):
+                if t["state"] in ("paused", "cancelled"):
                     continue
                 job = t["job"]
                 try:
@@ -125,10 +142,7 @@ def tick(root):
                     s = jobs[job]
                     reconcile(root, name, t, event, s)
                     if t["state"] == "queued" and q["mode"] == "running":
-                        if t["index"] in branches.approved(s):
-                            change(event, name, t, "done", "Already approved")
-                        else:
-                            candidates.append((name, t, q["tasks"]))
+                        candidates.append((name, t, q["tasks"]))
                 except Exception as exc:  # noqa: BLE001 - contain a single project failure
                     change(
                         event,

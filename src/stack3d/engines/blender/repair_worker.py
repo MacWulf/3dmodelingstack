@@ -96,10 +96,10 @@ def bake_map(source, target, source_nodes, material, name, size, mode, extent, c
         if mode=="color":
             connect(tree,bsdf.inputs["Base Color"],emit.inputs["Color"])
         else:
-            combine=tree.nodes.new("ShaderNodeCombineRGB")
-            combine.inputs["R"].default_value=1
-            connect(tree,bsdf.inputs["Roughness"],combine.inputs["G"])
-            connect(tree,bsdf.inputs["Metallic"],combine.inputs["B"])
+            combine=tree.nodes.new("ShaderNodeCombineColor")
+            combine.inputs["Red"].default_value=1
+            connect(tree,bsdf.inputs["Roughness"],combine.inputs["Green"])
+            connect(tree,bsdf.inputs["Metallic"],combine.inputs["Blue"])
             tree.links.new(combine.outputs[0],emit.inputs["Color"])
     active(target);source.select_set(True)
     scene=bpy.context.scene
@@ -124,20 +124,31 @@ def run(req):
     extent=max(target.dimensions)
     if extent<=0:raise ValueError("Empty geometry")
     method=req["method"]
-    if method=="solid_remesh":
+    if method=="solid_voxel":
+        # Weld split UV vertices on the reconstruction copy only.
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(target.data)
+            bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=extent*1e-6)
+            bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+            bm.to_mesh(target.data)
+        finally:
+            bm.free()
+        target.data.update()
+    if method in ("solid_remesh","solid_voxel"):
         mod=target.modifiers.new("Solid reconstruction","REMESH")
         mod.mode="SMOOTH";mod.octree_depth=req["depth"];mod.scale=0.9
         mod.use_remove_disconnected=False  # do not silently remove accessories
         mod.use_smooth_shade=False
         bpy.ops.object.modifier_apply(modifier=mod.name)
         target.data.validate()
-    elif method=="voxel_remesh":
-        target.data.remesh_voxel_size=extent*req["voxel_fraction"]
-        target.data.use_remesh_preserve_volume=True
+    if method in ("voxel_remesh","solid_voxel"):
+        target.data.remesh_voxel_size=max(target.dimensions)*req["voxel_fraction"]
+        target.data.use_remesh_preserve_volume=method=="voxel_remesh"
         target.data.use_remesh_preserve_attributes=False
         bpy.ops.object.voxel_remesh()
         target.data.validate()
-    elif method!="decimate":
+    elif method not in ("decimate","solid_remesh"):
         raise ValueError("Unknown repair strategy")
     reconstructed=report()
     target.data.calc_loop_triangles()

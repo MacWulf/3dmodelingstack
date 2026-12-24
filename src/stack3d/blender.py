@@ -89,7 +89,7 @@ class Blender:
         if set(options) - set(settings):
             raise ValueError("Unknown repair option")
         settings.update(options)
-        if settings["method"] not in {"solid_remesh", "voxel_remesh", "decimate"}:
+        if settings["method"] not in {"solid_remesh", "voxel_remesh", "solid_voxel", "decimate"}:
             raise ValueError("Unknown repair strategy")
         for key, lo, hi in (
             ("target_triangles", 100, 200000),

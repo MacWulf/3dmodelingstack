@@ -39,6 +39,41 @@ class Queue(unittest.TestCase):
     def state(self):
         return store.status(self.root, "q")["queues"]["q"]["tasks"]
 
+    def test_approved_repair_replaces_rejected_attempt_in_status(self):
+        state = {
+            "history": [
+                {
+                    "stage": "generate",
+                    "decision": "revise",
+                    "attempt": 2,
+                    "index": 1,
+                    "queue_token": "old",
+                },
+                {"stage": "repair", "decision": "approve", "attempt": 6, "index": 1},
+            ]
+        }
+        for previous in ("failed", "queued", "done", "review"):
+            events = []
+
+            def record(*args, **kw):
+                events.append(kw)
+
+            t = {
+                "id": "body",
+                "state": previous,
+                "index": 1,
+                "stage": "generate",
+                "attempt": 2,
+                "token": "old",
+            }
+            for _ in range(2):
+                scheduler.reconcile(self.root, "q", t, record, state)
+            self.assertEqual(
+                (t["state"], t["approved_stage"], t["attempt"]), ("done", "repair", 6)
+            )
+            self.assertEqual([x["attempt"] for x in events], [6])
+            self.assertIsNone(t["token"])
+
     def test_atomic_cycle_rollback_and_missing_dependencies(self):
         items = plan.expand(self.root, self.job, {})
         items[0]["depends"] = [items[1]["id"]]

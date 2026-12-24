@@ -100,6 +100,21 @@ class Platform(unittest.TestCase):
     def review(self, job, n, decision="approve"):
         return flow.review(self.root, job, n, decision, "Synthetic fixture")
 
+    def test_repair_retry_bakes_from_original_rejected_generation(self):
+        job = self.create()
+        flow.approve(self.root, job)
+        source = self.step(job)["last_attempt"]["files"]["asset"]
+        self.review(job, 1, "revise")
+        def repair(original, path, options):
+            (path / "asset.glb").write_bytes(Path(original).read_bytes())
+            atomic(path / "technical.json", {})
+        with patch.object(worker.Blender, "repair", side_effect=repair) as mock:
+            for n in (2, 3):
+                result = flow.start(self.root, job, repair={"method":"solid_voxel"}, sync=True)
+                self.assertEqual(result["status"], "review")
+                self.assertEqual(mock.call_args.args[0], source)
+                self.review(job, n, "revise")
+
     def test_default_and_optional_order(self):
         result = flow.plan(
             self.root,
