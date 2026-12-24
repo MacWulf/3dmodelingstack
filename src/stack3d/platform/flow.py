@@ -393,8 +393,15 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
             if claim and branches.latest(s,s["index"])["attempt"]!=claim["repair_after"]:
                 raise ValueError("Stale repair request")
             check_files(original)
+            # Keep the actual rejected component's budget, not the plan default.
+            # CuMesh may have chosen a larger effective budget during recovery.
+            repair_budget = original.get("triangles", step.get("triangles"))
+            if step["stage"] == "part" and original.get("files", {}).get("remesh"):
+                report = read(Path(original["files"]["remesh"]))
+                repair_budget = report.get("effective_triangle_budget", repair_budget)
             step = {
                 **step,
+                "triangles": repair_budget,
                 "repair_source":original["attempt"],
                 "stage": "part" if step["stage"]=="part" else "repair",
                 "component": "blender-repair",

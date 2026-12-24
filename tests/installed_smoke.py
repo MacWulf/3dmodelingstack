@@ -33,6 +33,7 @@ async def main(home):
                 "queue_resume",
                 "queue_wait",
                 "queue_abort",
+                "queue_repair",
                 "recommend_tools",
                 "inspect_reference",
                 "plan_components",
@@ -52,6 +53,8 @@ async def main(home):
             assert not caps.isError and info["remesh"]["selected"] == "cumesh"
             assert info["remesh"]["body_triangle_budget"] == 19000
             assert info["remesh"]["per_step_inputs"] == ["triangle_budget", "max_triangle_budget"]
+            assert info["part_repair"]["queue"] == "queue_repair"
+            assert info["multiview"]["input"] == "views"
             plan = await client.call_tool("plan_workflow", {"source":"image", "target":"animated", "parts":["head"], "quality":"high"})
             assert not plan.isError
             body = next(s for s in plan.structuredContent["result"] if s["stage"] == "generate")

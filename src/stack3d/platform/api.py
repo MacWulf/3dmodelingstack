@@ -23,6 +23,8 @@ def register(mcp, root):
             "generators": components.GENERATORS,
             "ornament_recipe": "get_guidance(ornaments), get_guidance(part-assembly)",
             "character_planner": "plan_components",
+            "part_repair": {"manual": "repair_asset", "queue": "queue_repair", "guidance": "part-assembly"},
+            "multiview": {"input": "views", "strategies": ["auto", "review", "synthesis"], "guidance": "part-assembly"},
             "routing": {"tool": "recommend_tools", "goals": routing.GOALS},
             "sources": list(planning.ROUTES),
             "targets": list(planning.TARGETS),
@@ -239,7 +241,7 @@ def register(mcp, root):
         idempotentHint=False, openWorldHint=False,
     ))
     def repair_asset(job: str, options: dict) -> dict:
-        """Try Blender repair of a rejected generated mesh. Options include method and target_triangles."""
+        """Repair a rejected generated body or part. Body options include method and target_triangles; parts accept scoped patch or validated replacement import (bounds, joins, tolerance, file)."""
         return flow.start(root, job, repair=options)
 
     @mcp.tool(annotations=ToolAnnotations(

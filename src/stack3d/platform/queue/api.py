@@ -73,7 +73,7 @@ def register(mcp, root):
 
     @mcp.tool(annotations=write)
     def queue_update(name: str, task: str, changes: dict) -> dict:
-        """Replace inputs, resources, priority, timeout_seconds or depends on an inactive task."""
+        """Replace inputs, resources, priority, timeout_seconds, depends or a bounded repairs list on an inactive task."""
         return edit(name, "update", task=task, changes=changes)
 
     @mcp.tool(annotations=write)

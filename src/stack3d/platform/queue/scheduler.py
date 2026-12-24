@@ -200,7 +200,8 @@ def launch(root, name, task):
             result = flow.export(root, task["job"])
         else:
             flow.start(
-                root, task["job"], task["inputs"], repair=task.get("repair"), claim=task
+                root, task["job"], {} if task.get("repair") is not None else task["inputs"],
+                repair=task.get("repair"), claim=task
             )
             return
     except Exception as exc:  # noqa: BLE001 - contain a single project failure
