@@ -10,6 +10,8 @@ from .catalog import BASE, VERSION, digest, doctor, read, select, settings
 
 
 def register(mcp, root):
+    from .queue.api import register as register_queue
+    register_queue(mcp, root)
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=True, destructiveHint=False,
         idempotentHint=True, openWorldHint=False,
@@ -29,7 +31,7 @@ def register(mcp, root):
             "quality": ["auto", "preview", "standard", "high", "production"],
             "remesh": {"default": "cumesh", "selected": settings(root)["remesh_backend"], "alternatives": ["cgal", "wtivo"], "wtivo_cpu_limit": settings(root)["wtivo_cpu_limit"], "body_triangle_budget": planning.BUDGETS["body"], "configuration": "operator-owned workspace/settings.json; create a new project to switch"},
             "imports": str(root / "imports"),
-            "workflow": "check_environment, inspect_reference and plan_components for new characters or plan_workflow, create_project, explicit user brief approval, approve_project, run_next_step. Poll get_status. Inspect get_evidence then review_step. Repeat until export_project.",
+            "workflow": "check_environment, inspect_reference and plan_components for new characters or plan_workflow, create_project, explicit user brief approval, approve_project, queue_create, queue_plan, queue_resume, queue_wait or manual run_next_step and get_status. Inspect get_evidence then review_step. Repeat until export_project.",
             "templates": list(planning.TEMPLATES),
             "skills": [
                 p.parent.name

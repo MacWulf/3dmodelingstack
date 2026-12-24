@@ -80,7 +80,7 @@ def _run_task(root, exe, args, name, token):
     definition.Principal.LogonType = 3  # Interactive token; no stored credentials.
     definition.Settings.DisallowStartIfOnBatteries = False
     definition.Settings.StopIfGoingOnBatteries = False
-    definition.Settings.ExecutionTimeLimit = "PT10H"
+    definition.Settings.ExecutionTimeLimit = "PT0S" if "stack3d.platform.queue.scheduler" in args else "PT10H"
     definition.Settings.MultipleInstances = 2  # Do not start a duplicate instance.
     action = definition.Actions.Create(0)  # Exec only; no triggers or shell.
     action.Path = str(exe)
@@ -96,6 +96,10 @@ def _run_task(root, exe, args, name, token):
 
 def launch(root, job, attempt, log, token=None):
     args = ["-I", "-m", "stack3d.platform.worker", str(root), job, str(attempt)]
+    return background(root,args,log,token)
+
+
+def background(root,args,log,token):
     if os.name != "nt":
         with open(log, "wb") as stream:
             return subprocess.Popen(

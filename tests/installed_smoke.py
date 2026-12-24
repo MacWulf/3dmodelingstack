@@ -29,6 +29,10 @@ async def main(home):
             tools = {t.name for t in (await client.list_tools()).tools}
             assert {
                 "get_status",
+                "queue_plan",
+                "queue_resume",
+                "queue_wait",
+                "queue_abort",
                 "recommend_tools",
                 "inspect_reference",
                 "plan_components",
@@ -41,6 +45,8 @@ async def main(home):
                 "compare_components",
                 "export_project",
             } <= tools
+            created = await client.call_tool("queue_create", {"name":"installed"})
+            assert not created.isError and json.loads(created.content[0].text)["mode"] == "paused"
             caps = await client.call_tool("get_capabilities", {})
             info = caps.structuredContent or json.loads(caps.content[0].text)
             assert not caps.isError and info["remesh"]["selected"] == "cumesh"

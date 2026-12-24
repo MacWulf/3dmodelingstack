@@ -8,6 +8,10 @@
 
 [Install](docs/installation.md) · [Agent setup](AGENTS.md) · [Windows GPU pipeline](src/stack3d/guides/character.md) · [Workflow reference](docs/workflow-reference.md)
 
+## Continuous execution
+
+[Queue approved projects](docs/workflow-reference.md#continuous-execution), change priorities while workers run and wait for review events through MCP. Independent projects share local resources. The scheduler survives client disconnects.
+
 ## Task-aware tool selection
 
 Ask the agent to inspect a GLB, rig a mesh, animate a rig or check an asset in Godot. The MCP tool `recommend_tools` considers the imported file, local dependencies, GPU memory, [adapter traits and operator choices](docs/components.md#task-selection). Existing projects keep their pinned plans.

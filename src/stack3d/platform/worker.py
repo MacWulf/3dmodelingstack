@@ -9,11 +9,13 @@ import time
 import traceback
 from pathlib import Path
 
-from filelock import FileLock
+import psutil
+from filelock import FileLock, ReadWriteLock
 
 from ..blender import Blender
 from ..storage import atomic
 from . import dispatch
+from .queue.runtime import heartbeat
 from .stages import Stage
 from .catalog import (
     BASE,
@@ -251,10 +253,13 @@ def work_once(root, job, n, token=None):
             ):
                 return
             a = s["history"][-1]
-            a.update(worker_entered=time.time(), pid=os.getpid())
+            a.update(worker_entered=time.time(), pid=os.getpid(), birth=psutil.Process().create_time())
             atomic(work / "project.json", s)
         try:
-            with FileLock(str(root / "compute.lock"), timeout=14400):
+            gate = ReadWriteLock(root / "compute.sqlite3", timeout=14400, is_singleton=False)
+            queued = a.get("queue_token")
+            pulse = heartbeat(work / f"v{n:03}") if queued else contextlib.nullcontext()
+            with pulse, (gate.read_lock() if queued else gate.write_lock()):
                 started = time.monotonic()
                 files = execute(root, work / f"v{n:03}", s)
                 a["compute_seconds"] = round(time.monotonic() - started, 2)

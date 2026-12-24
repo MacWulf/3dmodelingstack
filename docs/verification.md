@@ -11,6 +11,12 @@ python tests/distribution_smoke.py
 
 The offline suite covers project recovery, adapter selection, MCP requests and annotations, geometry validation, motion policy, PartCrafter export and remesh graph routing and backend selection. Windows runs the Task Scheduler checks. The installer check verifies the ZIP checksum, installs outside the checkout, starts the generated stdio plugin, checks guidance and tools, updates the installation, then uninstalls while preserving an import.
 
+## Queue integration
+
+Run `python tests/queue_control_smoke.py` from the installed development environment. The test starts two slow local adapters in a temporary workspace. It terminates only the disposable scheduler, rebuilds the MCP server to recover ownership, checks the active attempt and heartbeat, edits pending work, cancels one worker and aborts the other. The adapters are fixtures.
+
+With Blender on PATH, run `python tests/queue_smoke.py`. The test builds a textured beacon, starts the queue over stdio and disconnects. After reconnect it rejects the first material edit, retries, approves the second edit and verifies automatic progression through GLB validation and export. The three review decisions are scripted. This test exercises real Blender and detached workers. GPU inference, host-driven visual review and release acceptance require separate runs.
+
 ## Native checks
 
 With Blender and Godot on PATH, run the following from the installed development environment. The secondary motion check requires Bash and Godot 4.8.

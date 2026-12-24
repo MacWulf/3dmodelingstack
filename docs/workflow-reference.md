@@ -92,3 +92,45 @@ See the [verification guide](verification.md) for developer tests and release ch
 ## General asset API scope
 
 The static workflow supports persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Static mesh reconstruction and base color/metallic-roughness rebaking are implemented as reviewable repair candidates. Automatic creative sculpt/animation-ready retopology, general-purpose PBR baking, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](architecture.md).
+
+## Continuous execution
+
+Use this route for approved projects created with `create_project`. The separate static asset and remote provider APIs are outside the queue. Each queue is local to one workspace. Project stages and adapter versions stay pinned. Editing a queue cannot add an unplanned character part to an approved brief.
+
+### Start and observe
+
+1. After brief approval, call `approve_project`. Use `queue_create({"name":"build"})` once. It starts paused.
+2. Call `queue_plan({"name":"build","job":"<project UUID>","inputs":{"0":{"file":"hand.glb"}}})` for a project whose first step imports a hand. Omit inputs for steps without parameters. The tool appends unapproved indices plus final export. IDs use `<project UUID>:<index>`. Add other projects the same way.
+3. Call `queue_resume({"name":"build"})`. Inspect `queue_status` for task states, blockers, attempt numbers, scheduler and worker heartbeats. Use `queue_history` for the event log. Pass the snapshot cursor to `queue_wait` and advance to each returned cursor. Each call returns at most 100 events or times out after 0–60 seconds. Process all events. An empty batch means the wait expired.
+4. For a review, use `get_evidence` with the specific job and attempt. Inspect required views or playback, then use `review_step` or `score_candidate`. One project has one writer. If another part is running, submit the decision after that worker finishes. Other projects may run concurrently. Approval unlocks eligible successors. Export rechecks approved evidence automatically. A rejected or failed attempt requires inspection and explicit `queue_retry` within the project budget.
+5. The host agent must be connected to make visual decisions. MCP cannot wake a closed chat. The scheduler keeps working independently and saves review events. Reopening the MCP server restarts dispatch for running queues. Use `queue_resume` after a scheduler failure in an open session. Interrupted reservations fail closed. Retry creates a fresh attempt and retains the old directory.
+
+### Edit without interrupting active work
+
+Use `queue_add` or `queue_insert` with an item like the following. Use `queue_add_batch` with an items array for an atomic edit.
+
+~~~json
+{"id":"head","job":"<project UUID>","index":2,"inputs":{},"priority":5,
+ "depends":["camera-check"],"resources":{"cpu":4,"ram_mib":4096,"gpu":1,"vram_mib":8192},
+ "timeout_seconds":3600}
+~~~
+
+The example assumes an existing camera-check task. Explicit dependencies must reference IDs in the same queue. Cycles, missing IDs and simultaneous ownership by multiple queues are rejected. The pinned project also enforces upstream approvals. Separate parts may run out of order after the base is approved. Assembly waits for every required part. Higher priority wins. Ties use queue creation order then list order. Positions and project indices are zero-based.
+
+Use `queue_move` to reorder, `queue_update` to replace individual fields (including the entire inputs object), and `queue_remove` to delete an inactive task after resolving dependants. Use `queue_clear` to clear waiting and paused tasks. All operations take name, and individual controls take task ID as task.
+
+| Control | Effect |
+|---|---|
+| queue_pause / queue_resume | Suspend new admissions or resume. Optional task targets one waiting item. |
+| queue_stop | Mark stopped and let active attempts drain. Resume explicitly. |
+| queue_cancel | Cancel one pending task or terminate its owned worker and descendants. |
+| queue_abort | Stop admission and request cancellation of all owned active attempts in this queue. |
+| queue_retry | Requeue a failed or cancelled task. A stopped project needs a new plan. |
+
+Cancellation is asynchronous. Wait for the terminal state. A worker that finishes first keeps its review. Pause and stop preserve pending work. Neither freezes a running generator mid-inference.
+
+### Runtime limits
+
+SQLite WAL stores the workspace snapshot and event log. An OS lock selects one scheduler. A persisted claim token links each dispatch to its project attempt. Worker locks and process creation times protect recovery and cancellation. The scheduler checks project state about every 400 ms and the MCP wait checks the local event log every 150 ms. No scheduled client status polling is required.
+
+CPU and memory values are admission reservations, not hardware enforcement. Defaults are one logical CPU and 512 MiB RAM. Set realistic estimates for heavy adapters. Known GPU routes and adapter VRAM minima reserve one exclusive GPU slot. This version targets a single NVIDIA GPU per workspace. Manual project workers take an exclusive compute lock. Separate installations do not share reservations. A zero task timeout adds no queue deadline. Backend and OS timeouts still apply. Keep workspace data local and trusted. Drain workers before upgrading.
