@@ -80,3 +80,14 @@ class BudgetPolicyTests(unittest.TestCase):
         self.assertEqual(attempts,[stats,{'budget':9000,'error':'RuntimeError'}])
         with self.assertRaises(RuntimeError):
             select_candidate('high',4500,19000,Mock(side_effect=RuntimeError('first trial failed')),measure)
+
+    def test_body_repair_target_separate_from_final_cap(self):
+        from stack3d.adapters.pixelartistry.budget_policy import body_repair_target
+        self.assertEqual(body_repair_target(None,19000),15000)
+        self.assertEqual(body_repair_target(None,6000),6000)
+        self.assertEqual(body_repair_target(None,525000),15000)
+        self.assertEqual(body_repair_target(500000,525000),500000)
+        self.assertEqual(body_repair_target(17000,19000),17000)
+        for target,ceiling in [(525000,525000),(19001,19000),(True,19000)]:
+            with self.assertRaises(ValueError):
+                body_repair_target(target,ceiling)

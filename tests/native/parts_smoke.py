@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 
-def fixture(folder):
+def fixture(folder, tangent_glasses=False):
     import bpy
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -30,8 +30,20 @@ def fixture(folder):
         bpy.ops.object.select_all(action="SELECT")
         bpy.ops.object.join()
         bpy.context.object.name = name
+        if name == "glasses" and tangent_glasses:
+            # Native generation exports baked positions and explicit tangents
+            # plus a normal texture. Reproduce this contract in the queue.
+            bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+            material=m.copy()
+            bpy.context.object.data.materials[0]=material
+            tex=material.node_tree.nodes.new('ShaderNodeTexImage')
+            tex.image=bpy.data.images.new('normal',width=4,height=4)
+            tex.image.generated_color=(.2,.8,.6,1); tex.image.colorspace_settings.name='Non-Color'; tex.image.pack()
+            n=material.node_tree.nodes.new('ShaderNodeNormalMap')
+            material.node_tree.links.new(tex.outputs['Color'],n.inputs['Color'])
+            material.node_tree.links.new(n.outputs['Normal'],material.node_tree.nodes.get('Principled BSDF').inputs['Normal'])
         bpy.ops.export_scene.gltf(
-            filepath=str(folder / (name + ".glb")), export_format="GLB"
+            filepath=str(folder / (name + ".glb")), export_format="GLB", export_tangents=name=="glasses" and tangent_glasses
         )
         bpy.ops.object.delete()
 
@@ -162,7 +174,7 @@ def smoke(folder):
 
 if __name__ == "__main__":
     if "--" in sys.argv:
-        fixture(Path(sys.argv[-1]))
+        fixture(Path(sys.argv[-1]), tangent_glasses="tangent-glasses" in sys.argv)
     else:
         import tempfile
 

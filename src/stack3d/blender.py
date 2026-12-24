@@ -77,9 +77,10 @@ class Blender:
 
     def repair(self, source, output_dir, options, geometry=None):
         """Generate a separate static repair candidate. No automatic acceptance."""
+        from .adapters.pixelartistry.budget_policy import BODY_REPAIR_TARGET, MAX_TRIANGLES
         settings = {
             "method": "solid_remesh",
-            "target_triangles": 15000,
+            "target_triangles": BODY_REPAIR_TARGET,
             "depth": 8,
             "voxel_fraction": 0.0035,
             "texture_size": 1024,
@@ -92,7 +93,7 @@ class Blender:
         if settings["method"] not in {"solid_remesh", "voxel_remesh", "solid_voxel", "decimate"}:
             raise ValueError("Unknown repair strategy")
         for key, lo, hi in (
-            ("target_triangles", 100, 500000),
+            ("target_triangles", 100, MAX_TRIANGLES),
             ("depth", 6, 9),
             ("texture_size", 256, 2048),
         ):

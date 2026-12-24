@@ -14,6 +14,7 @@ BUDGETS = {
 }
 
 MAX_TRIANGLES = 500_000
+BODY_REPAIR_TARGET = 15_000
 
 
 def resolve_budget(part, backend, requested=None, maximum=None):
@@ -89,3 +90,12 @@ def select_candidate(high, target, maximum, simplify, measure):
         if chosen is None or improves(chosen[1], stats):
             chosen = (low, stats)
     return *chosen, attempts
+
+
+def body_repair_target(requested=None, ceiling=None):
+    """Repair defaults are not export ceilings (including WTiVo tolerance)."""
+    limit = min(MAX_TRIANGLES, ceiling) if ceiling is not None else MAX_TRIANGLES
+    target = min(BODY_REPAIR_TARGET, limit) if requested is None else requested
+    if type(target) is not int or not 100 <= target <= limit:
+        raise ValueError("Invalid repair target for accepted source triangle ceiling")
+    return target

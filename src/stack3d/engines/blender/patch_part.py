@@ -299,6 +299,9 @@ def main():
     bounds = req["bounds"]
     folder = request.parent
     out = folder / "piece.glb"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from raw_scope import RawSurface, preserve_or_verify
+    raw_source = RawSurface(req["original"])
     original = load(req["original"])
     baseline = unaffected(original.data)
     before = anchors(original.data)
@@ -307,8 +310,14 @@ def main():
     else:
         patch(original)
         bpy.ops.export_scene.gltf(
-            filepath=str(out), export_format="GLB", use_selection=True
+            filepath=str(out), export_format="GLB", use_selection=True,
+            export_tangents=raw_source.has_tangents,
         )
+        # Blender discards imported tangent accessors. Restore the original
+        # outside tangent basis into the actual exported BIN bytes, then audit.
+        preserve_or_verify(raw_source, RawSurface(out), bounds, transfer=True)
+    raw_final = RawSurface(out)
+    tangent_corners = preserve_or_verify(raw_source, raw_final, bounds)
     candidate = load(out)
     triangles = validate(candidate.data)
     if baseline != unaffected(candidate.data):
@@ -321,6 +330,10 @@ def main():
         triangles=triangles,
         budget=req["budget"],
         unchanged_triangles=sum(baseline.values()),
+        unchanged_raw_tangent_corners=tangent_corners,
+        zero_tangent_vertices=raw_final.zero_tangent_vertices,
+        tangent_review="Zero tangent vectors are retained, not repaired automatically; inspect normal maps.",
+        raw_scope="verified final GLB bytes for oriented geometry, UV, normal/color, tangent basis and texture sampler/binding; unsupported rendering extensions/attributes rejected",
         join_distances_before=before,
         join_distances_after=after,
         topology="closed, consistent, no nonadjacent BVH overlaps",

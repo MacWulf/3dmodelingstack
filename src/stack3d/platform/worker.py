@@ -130,10 +130,8 @@ def execute(root, path, s):
         check_files(rejected)
         options = dict(params["repair"])
         cap = a.get("triangles")
-        if cap is not None:
-            target = options.setdefault("target_triangles", cap)
-            if type(target) is not int or target > cap:
-                raise ValueError("Repair target exceeds accepted source triangle limit")
+        from ..adapters.pixelartistry.budget_policy import body_repair_target
+        options["target_triangles"] = body_repair_target(options.get("target_triangles"), cap)
         Blender(cfg["blender"]).repair(rejected["files"]["asset"], path, options)
         if cap is not None:
             from ..adapters.pixelartistry.graph_compile import glb_triangle_count

@@ -2,6 +2,7 @@
 import asyncio
 import json
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
@@ -19,8 +20,15 @@ async def run(root):
     atomic(root/"settings.json",{"previews":False,"blender":blender})
     folder=root/"imports"
     await asyncio.to_thread(subprocess.run,[blender,"-b","--factory-startup","--python-exit-code","1","--python",
-                   str(Path(__file__).parent/"native/parts_smoke.py"),"--",str(folder)],check=True,capture_output=True)
+                   str(Path(__file__).parent/"native/parts_smoke.py"),"--","tangent-glasses",str(folder)],check=True,capture_output=True)
     (folder/"bad.glb").write_bytes(b"bad")
+    raw=bytearray((folder/"glasses.glb").read_bytes()); length=struct.unpack_from('<I',raw,12)[0]; doc=json.loads(raw[20:20+length])
+    accessor=doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"]["TANGENT"]]
+    view=doc["bufferViews"][accessor["bufferView"]]; offset=length+28+view.get("byteOffset",0)+accessor.get("byteOffset",0)
+    for i in range(accessor["count"]):
+        addr=offset+i*view.get("byteStride",16)+12
+        w=struct.unpack_from('<f',raw,addr)[0]; struct.pack_into('<f',raw,addr,-w)
+    (folder/"changed-tangent.glb").write_bytes(raw)
     fit=read(catalog.BASE/"resources/templates/fit.template.json")
     placement=fit["placements"]["glasses"]
     placement["target"]=[[-.07,-.12,1.8],[.07,-.12,1.8],[0,-.12,1.828]]
@@ -57,6 +65,7 @@ async def run(root):
         assert second["repair_source"]==1
         report=read(Path(second["files"]["patch_report"]))
         assert report["unchanged_triangles"]>0 and report["sha256"]==second["digests"]["piece"]
+        assert report["unchanged_raw_tangent_corners"]>0
         assert all(k in second["files"] for k in ("front","back","side","threequarter"))
         shutil.copyfile(second["files"]["piece"],folder/"edited.glb")
         await review(2,"revise")
@@ -67,10 +76,12 @@ async def run(root):
         await call("queue_retry",**q,task=task)
         retry=await wait(0,"failed",4)
         assert retry["repair_source"]==1
-        for n,file in [(4,"hand.glb"),(5,"edited.glb")] :
+        for n,file in [(4,"changed-tangent.glb"),(5,"edited.glb")] :
             await call("queue_repair",**q,task=task,attempt=n,options=dict(spec,method="import",file=file))
             row=await wait(0,"failed" if n<5 else "review",n+1)
             assert row["repair_source"]==1
+            if file=="changed-tangent.glb":
+                assert "Outside tangent basis changed" in Path(row["log"]).read_text(errors="replace")
         assert row["digests"]["piece"]==second["digests"]["piece"]
         assert digest(Path(first["files"]["piece"]))==first["digests"]["piece"]
         try:
