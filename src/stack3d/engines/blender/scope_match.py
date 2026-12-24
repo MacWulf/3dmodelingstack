@@ -47,12 +47,12 @@ def orientation(corners):
     u=tuple(y-x for x,y in zip(a,b)); v=tuple(y-x for x,y in zip(a,c))
     scale=max(abs(x) for x in (*u,*v))
     if not math.isfinite(scale) or scale==0:
-        raise ValueError("Degenerate or unprovable outside triangle orientation")
+        raise ValueError("Degenerate or unprovable outside triangle orientation; expand repair scope or regenerate")
     u=tuple(x/scale for x in u); v=tuple(x/scale for x in v)
     cross=(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
     norm=math.hypot(*cross)
     if not math.isfinite(norm) or norm<=1e-12:
-        raise ValueError("Degenerate or unprovable outside triangle orientation")
+        raise ValueError("Degenerate or unprovable outside triangle orientation; expand repair scope or regenerate")
     return tuple(x/norm for x in cross)
 
 

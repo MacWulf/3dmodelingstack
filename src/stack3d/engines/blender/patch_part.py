@@ -307,7 +307,11 @@ def main():
     out = folder / "piece.glb"
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from raw_scope import RawSurface, preserve_or_verify
+    from scope_match import orientation
     raw_source = RawSurface(req["original"])
+    # Refuse an unprovable outside source before spending work on a patch.
+    for row in raw_source.outside(bounds):
+        orientation(tuple(c[0] for c in row))
     original = load(req["original"])
     baseline = unaffected(original.data)
     before = anchors(original.data)
