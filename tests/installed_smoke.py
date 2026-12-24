@@ -61,7 +61,7 @@ async def main(home):
             head = next(s for s in plan.structuredContent["result"] if s["stage"] == "part")
             assert (body["triangles"], body["max_triangle_budget"]) == (19000,19000)
             assert (head["triangles"], head["max_triangle_budget"]) == (4500,19000)
-            for topic in ("character-guide", "baseline", "secondary-physics-guide", "fit"):
+            for topic in ("character-guide", "baseline", "secondary-physics-guide", "low-poly-guide", "fit"):
                 response = await client.call_tool("get_guidance", {"topic": topic})
                 assert not response.isError and response.content[0].text, topic
             for name in skills:
