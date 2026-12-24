@@ -144,7 +144,7 @@ Reject the exact part attempt with `review_step(..., decision="revise")` before 
 Options for a static part:
 - `method`: `patch` (local removal, smoothing or color change) or `import` (an edited replacement GLB in the workspace imports folder).
 - `bounds`: two world-space `[x,y,z]` corners identifying the edit. `joins`: one or more measured attachment landmarks outside the bounds; `tolerance`: positive world-space distance, at most 0.01.
-- For `patch`, specify `remove`, `smooth` (0–20 iterations), or `color` (linear RGB floats in [0,1]). For `import`, specify only `file` and the bounds/joins/tolerance.
+- For `patch`, specify `remove`, `smooth` (0â€“20 iterations), or `color` (linear RGB floats in [0,1]). For `import`, specify only `file` and the bounds/joins/tolerance.
 
 Repairs use the rejected original's selected triangle budget. They fail closed on changed unrelated triangles, UVs or materials, displaced attachments, a non-static part, invalid topology or a missing imported asset. They produce an auditable separate attempt with the original digest, patch report and four renders. A rejected candidate is never assembled. Record explicit geometry and texture findings for front, side, back and three-quarter views, joins and unverified regions before approval. The operation does not guarantee every possible defect can be repaired; a new generation or a separately edited part may be needed. Whole-body repair is a different API and has different options.
 

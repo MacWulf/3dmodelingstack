@@ -77,3 +77,8 @@ class IntegratedRepairs(unittest.TestCase):
             views['strategy']='synthesis'
             with self.assertRaisesRegex(ValueError,'multiview adapter'):
                 multiview.prepare(root,path,state,{'views':views},{'builtin':True,'traits':[]})
+
+    def test_bundled_agent_guidance_utf8(self):
+        from stack3d.platform.catalog import BASE
+        for path in (BASE / "platform/skills").glob("*/SKILL.md"):
+            self.assertIn("name: " + path.parent.name, path.read_text(encoding="utf-8-sig"))

@@ -66,7 +66,7 @@ async def main(home):
                 assert not response.isError and response.content[0].text, topic
             for name in skills:
                 response = await client.call_tool("get_guidance", {"topic": name})
-                assert not response.isError and name in response.content[0].text
+                assert not response.isError and name in response.content[0].text, (name, response.content[0].text[:300])
             plan = await client.call_tool(
                 "plan_workflow",
                 {
