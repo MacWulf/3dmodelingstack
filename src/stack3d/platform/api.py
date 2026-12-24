@@ -27,7 +27,7 @@ def register(mcp, root):
             "optional": sorted(planning.EXTRAS),
             "parts": sorted(planning.BUDGETS.keys() - {"body"}),
             "quality": ["auto", "preview", "standard", "high", "production"],
-            "remesh": {"default": "cumesh", "selected": settings(root)["remesh_backend"], "alternatives": ["cgal", "wtivo"], "wtivo_cpu_limit": settings(root)["wtivo_cpu_limit"], "body_triangle_budget": planning.BUDGETS["body"], "configuration": "operator-owned workspace/settings.json; create a new project to switch"},
+            "remesh": {"default": "cumesh", "selected": settings(root)["remesh_backend"], "alternatives": ["cgal", "wtivo"], "wtivo_cpu_limit": settings(root)["wtivo_cpu_limit"], "body_triangle_budget": planning.BUDGETS["body"], "component_triangle_defaults": planning.BUDGETS, "per_step_inputs": ["triangle_budget", "max_triangle_budget"], "adaptive_backend": "cumesh", "configuration": "operator-owned workspace/settings.json; create a new project to switch"},
             "imports": str(root / "imports"),
             "workflow": "check_environment, inspect_reference and plan_components for new characters or plan_workflow, create_project, explicit user brief approval, approve_project, run_next_step. Poll get_status. Inspect get_evidence then review_step. Repeat until export_project.",
             "templates": list(planning.TEMPLATES),
@@ -229,7 +229,7 @@ def register(mcp, root):
         idempotentHint=False, openWorldHint=False,
     ))
     def run_next_step(job: str, inputs: dict | None = None) -> dict:
-        """Start one worker. Supply named JSON objects from get_status. Optional edited FBX, ready part and dense GLB are imports filenames. High-confidence bundled anatomy suggestions can supply the default walk bone_map and split plane. Manual input overrides the suggestion; custom clips need a bone_map. Use variation 1-9999 for a fresh PixelArtistry candidate."""
+        """Start one worker. Supply named JSON objects from get_status. Optional edited FBX, ready part and dense GLB are imports filenames. High-confidence bundled anatomy suggestions can supply the default walk bone_map and split plane. Manual input overrides the suggestion; custom clips need a bone_map. Use variation 1-9999 for a fresh PixelArtistry candidate. PixelArtistry generate/part accepts integer triangle_budget and max_triangle_budget (100-500000). Explicit target alone is fixed. With CuMesh, a higher maximum allows bounded measured retries."""
         return flow.start(root, job, inputs)
 
     @mcp.tool(annotations=ToolAnnotations(

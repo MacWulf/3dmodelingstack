@@ -11,6 +11,8 @@ param(
  [ValidateRange(1,64)][int]$WTiVoCPULimit=8,
  [ValidateSet("preview","standard","high","production")][string]$Quality,
  [ValidateRange(0,9999)][int]$Variation=0,
+ [ValidateRange(100,500000)][int]$TriangleBudget,
+ [ValidateRange(100,500000)][int]$MaxTriangleBudget,
  [string]$OnlyPart,
  [string]$Image, [string]$SplitSpec, [string]$FitSpec,
  [string]$Candidate, [string]$PreserveFrom, [string]$Godot='godot',
@@ -26,6 +28,8 @@ $runner=Join-Path $PSScriptRoot 'run-windows.ps1'
 if ($Label -notmatch '^[A-Za-z0-9_-]+$') { throw 'Invalid character label' }
 $common=@{Install=$Install;RunDirectory=$RunDirectory;Blender=$Blender;Label=$Label;Profile=$Profile;RemeshBackend=$RemeshBackend;WTiVoCPULimit=$WTiVoCPULimit}
 if ($Quality) { $common.Quality=$Quality; $common.Variation=$Variation }
+if ($TriangleBudget) {$common.TriangleBudget=$TriangleBudget}
+if ($MaxTriangleBudget) {$common.MaxTriangleBudget=$MaxTriangleBudget}
 if($Stage -eq 'generate'){
  if (!$Image -or !$SplitSpec) { throw 'Generate requires -Image and -SplitSpec.' }
  New-Item -ItemType Directory -Force -Path $RunDirectory | Out-Null
@@ -36,6 +40,8 @@ if($Stage -eq 'generate'){
   assembly=$Assembly
   quality=$Quality
   variation=$Variation
+  triangle_budget=$TriangleBudget
+  max_triangle_budget=$MaxTriangleBudget
   part=$OnlyPart
   profile=$Profile
   remesh_backend=$RemeshBackend

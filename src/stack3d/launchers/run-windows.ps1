@@ -10,6 +10,8 @@ param(
  [string]$FitSpec,
  [ValidateSet("preview","standard","high","production")][string]$Quality,
  [ValidateRange(0,9999)][int]$Variation=0,
+ [ValidateRange(100,500000)][int]$TriangleBudget,
+ [ValidateRange(100,500000)][int]$MaxTriangleBudget,
  [string[]]$Parts = @('head','body'),
  [ValidateSet('author','body-1536','body-1024','body-1536-6m','body-1024-6m')][string]$Profile='body-1024',
  [ValidateSet('cumesh','cgal','wtivo')][string]$RemeshBackend='cumesh',
@@ -40,6 +42,8 @@ if ($Stage -in @('split','parts')) {
  $env:LIB="$Install\venv\Lib\site-packages\triton\backends\nvidia\lib\x64;$env:LIB"
 }
 $profileFlags=@('--backend',$RemeshBackend,'--wtivo-cpu-limit',$WTiVoCPULimit)
+if ($TriangleBudget) {$profileFlags+=@('--triangle-budget',$TriangleBudget)}
+if ($MaxTriangleBudget) {$profileFlags+=@('--max-triangle-budget',$MaxTriangleBudget)}
 if ($Quality) {$profileFlags+=@("--quality",$Quality,"--variation",$Variation)}
 if ($Profile -in @('body-1024','body-1024-6m')) {$profileFlags+=@('--body-1024')}
 switch($Stage) {

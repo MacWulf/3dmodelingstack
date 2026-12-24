@@ -116,7 +116,7 @@ class ResourceTests(unittest.TestCase):
         )
 
     def test_quality_settings(self):
-        recipes = module("recipes", "recipes.py")
+        from stack3d.adapters.pixelartistry import recipes
         self.assertEqual(recipes.quality("auto", [dict(free_mib=11000)])["steps"], 25)
         self.assertEqual(recipes.quality("auto", [])["name"], "preview")
         graph = {

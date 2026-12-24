@@ -45,6 +45,13 @@ async def main(home):
             info = caps.structuredContent or json.loads(caps.content[0].text)
             assert not caps.isError and info["remesh"]["selected"] == "cumesh"
             assert info["remesh"]["body_triangle_budget"] == 19000
+            assert info["remesh"]["per_step_inputs"] == ["triangle_budget", "max_triangle_budget"]
+            plan = await client.call_tool("plan_workflow", {"source":"image", "target":"animated", "parts":["head"], "quality":"high"})
+            assert not plan.isError
+            body = next(s for s in plan.structuredContent["result"] if s["stage"] == "generate")
+            head = next(s for s in plan.structuredContent["result"] if s["stage"] == "part")
+            assert (body["triangles"], body["max_triangle_budget"]) == (19000,19000)
+            assert (head["triangles"], head["max_triangle_budget"]) == (4500,19000)
             for topic in ("character-guide", "baseline", "secondary-physics-guide", "fit"):
                 response = await client.call_tool("get_guidance", {"topic": topic})
                 assert not response.isError and response.content[0].text, topic

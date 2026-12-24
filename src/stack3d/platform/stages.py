@@ -131,6 +131,9 @@ class Stage:
             "isolation_" + self.part_name: self.path / "isolation.json",
         }
 
+    def budget_args(self):
+        return ["-TriangleBudget", self.attempt["triangles"], "-MaxTriangleBudget", self.attempt["max_triangle_budget"]] if "max_triangle_budget" in self.attempt else []
+
     def part(self):
         if self.attempt["component"] == "import-part":
             file = incoming(self.root, self.inputs["file"], {".glb"})
@@ -158,6 +161,7 @@ class Stage:
             q["name"],
             "-Variation",
             self.attempt["variation"],
+            *self.budget_args(),
         )
         return {
             "piece": one(
@@ -277,6 +281,7 @@ class Stage:
             self.attempt["quality"]["name"],
             "-Variation",
             self.attempt["variation"],
+            *self.budget_args(),
         )
         return {
             "asset": one(self.path / "asset-08/output/3d", "asset_body_final_*.glb"),

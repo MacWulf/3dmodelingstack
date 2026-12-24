@@ -30,6 +30,7 @@ def session(run, disable=True, cpu=False, remesh=False, wtivo_threads=None):
         node.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(Path(__file__).with_name("remesh_node.py"), node / "__init__.py")
         shutil.copyfile(Path(__file__).with_name("cgal_worker.py"), node / "cgal_worker.py")
+        shutil.copyfile(Path(__file__).with_name("budget_policy.py"), node / "budget_policy.py")
         config = run / "stack3d-model-paths.yaml"
         config.write_text(json.dumps({"stack3d": {"custom_nodes": str(private.resolve())}}), encoding="utf-8")
         cmd += ["--extra-model-paths-config", str(config.resolve())]

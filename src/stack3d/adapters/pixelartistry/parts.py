@@ -1,7 +1,7 @@
 import argparse, importlib.util, json, shutil
 from pathlib import Path
 import os
-from recipes import BUDGETS, PROFILES, apply_texture
+from recipes import BUDGETS, PROFILES, apply_texture, resolve_budget
 from split import session, submit, src, w
 from graph_compile import substitute_remesh, record_final_budget
 from PIL import Image
@@ -9,10 +9,11 @@ from PIL import Image
 B=Path(os.environ.get('CHARACTER_BLENDER','blender.exe'))
 PARTS={k: (1536 if k=='body' else 1024,n) for k,n in BUDGETS.items()}
 
-def workflow(part, filename, character="character", body_1024=False, backend="cumesh", wtivo_cpu_limit=8):
+def workflow(part, filename, character="character", body_1024=False, backend="cumesh", wtivo_cpu_limit=8, triangle_budget=None, max_triangle_budget=None):
     T=next((src/'workflows').glob('*08*'))
     data=json.loads(T.read_text(encoding='utf-8-sig'))
-    size, tris = PARTS[part]
+    size, _ = PARTS[part]
+    tris, maximum = resolve_budget(part, backend, triangle_budget, max_triangle_budget)
     if part=='body' and body_1024: size=1024
     for node in data['nodes']:
         k=node['id']; v=node.get('widgets_values')
@@ -22,9 +23,11 @@ def workflow(part, filename, character="character", body_1024=False, backend="cu
         elif k==325: v[1]=size
         elif k==335 and backend=="wtivo": v[10]=.0015 if part=="body" else .005
         elif k in (343,386,361,362,366,367): v[0]=v[0].replace('PixelArtistry_part',character+'_'+part)
-    return substitute_remesh(data, backend, tris, part, size, wtivo_cpu_limit)
+    return substitute_remesh(data, backend, tris, part, size, wtivo_cpu_limit, maximum)
 
-def execute(parts, prepare=False, character="character", body_1024=False, preset=None,variation=0, backend="cumesh", wtivo_cpu_limit=8):
+def execute(parts, prepare=False, character="character", body_1024=False, preset=None,variation=0, backend="cumesh", wtivo_cpu_limit=8, triangle_budget=None, max_triangle_budget=None):
+    if (triangle_budget is not None or max_triangle_budget is not None) and len(parts) != 1:
+        raise ValueError("Specify budgets for one component at a time")
     dependency = {"cumesh":"cumesh", "cgal":"CGAL", "wtivo":"trimesh"}[backend]
     if importlib.util.find_spec(dependency) is None:
         raise RuntimeError(f"Missing {dependency}; provision the selected remesh backend first.")
@@ -48,7 +51,7 @@ def execute(parts, prepare=False, character="character", body_1024=False, preset
                 images=list((w/(character+'-qwen/output/split_parts')).glob(part+'_*.png'))
                 if len(images)!=1: raise RuntimeError(f'{part}: expected one new image, found {images}')
                 shutil.copyfile(images[0],run/'input'/name)
-            data=workflow(part,name,character,body_1024,backend,wtivo_cpu_limit)
+            data=workflow(part,name,character,body_1024,backend,wtivo_cpu_limit,triangle_budget,max_triangle_budget)
             (where/'workflow.json').write_text(json.dumps(data,indent=2),encoding='utf-8')
             graph=compile_upstream(data,schema)
             if preset:apply_texture(graph,preset,variation)
@@ -64,7 +67,7 @@ def execute(parts, prepare=False, character="character", body_1024=False, preset
                     if backend=="wtivo":
                         logs=sorted(set((run/"wtivo").glob("*/attempts.jsonl"))-prior)
                         attempts=[json.loads(line) for path in logs for line in path.read_text(encoding="utf-8").splitlines()]
-                        record={"backend":"wtivo","target_triangles":BUDGETS[part],"logical_cpu_limit":wtivo_cpu_limit,"attempts":attempts}
+                        record={"backend":"wtivo","target_triangles":resolve_budget(part,backend,triangle_budget,max_triangle_budget)[0],"logical_cpu_limit":wtivo_cpu_limit,"attempts":attempts}
                         if attempts:
                             (where/"remesh.json").write_text(json.dumps(record,indent=2),encoding="utf-8")
                     else:
@@ -85,6 +88,8 @@ if __name__=='__main__':
     a.add_argument('--prepare',action='store_true')
     a.add_argument('--backend',choices=['cumesh','cgal','wtivo'],default='cumesh')
     a.add_argument('--wtivo-cpu-limit',type=int,default=8)
+    a.add_argument('--triangle-budget',type=int)
+    a.add_argument('--max-triangle-budget',type=int)
     a.add_argument('--character',default='character')
     a.add_argument('--variation',type=int,default=0)
     a.add_argument('--quality',choices=list(PROFILES))
@@ -94,4 +99,4 @@ if __name__=='__main__':
     if not q.character.replace('-','').replace('_','').isalnum(): a.error('Invalid character label')
     if set(q.parts)-PARTS.keys():a.error("Unknown part")
     if not 1<=q.wtivo_cpu_limit<=64:a.error("WTiVo CPU limit must be 1..64")
-    execute(q.parts,q.prepare,q.character,q.body_1024,q.quality,q.variation,q.backend,q.wtivo_cpu_limit)
+    execute(q.parts,q.prepare,q.character,q.body_1024,q.quality,q.variation,q.backend,q.wtivo_cpu_limit,q.triangle_budget,q.max_triangle_budget)
