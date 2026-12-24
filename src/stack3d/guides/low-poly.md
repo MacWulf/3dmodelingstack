@@ -4,7 +4,7 @@ Use this route only when actual low-poly geometry is explicitly requested, inste
 
 ## Provisioning is manual
 
-Never fetch MeshAxiom as part of Stack3D install, bootstrap, routing or queue execution. Discover an existing local installation first and reuse it. If files are absent, explain the approximately 7.93 GB of INT8 weights, CUDA prerequisites and upstream license terms; get explicit approval before downloading. No paid service or upload is needed. The separate ComfyUI extension is not a dependency of Stack3D. Neither its code, weights nor generated character assets are distributed here.
+Never fetch MeshAxiom as part of Stack3D install, bootstrap, routing or queue execution. Discover an existing local installation first and reuse it. Check the operator-selected location (suggested standalone directory: $HOME/stack3d-meshaxiom with MeshAxiom and weights subdirectories). If files are absent, explain the approximately 7.93 GB of INT8 weights, CUDA prerequisites and upstream license terms; get explicit approval before downloading. No paid service or upload is needed. The separate ComfyUI extension is not a dependency of Stack3D. Neither its code, weights nor generated character assets are distributed here.
 
 Tested: native Windows, RTX 4080 Laptop 12 GB, ComfyUI commit `3c1b7a17fdf239d35ce98cc777756f572d089795`, Python 3.12 with the provisioned Stack3D character runtime, quantized converted weights. Other devices are not certified.
 
@@ -69,4 +69,3 @@ Inspect `geometry_report.json` and the actual untextured `mesh.glb` in the outpu
 The comparison on the Windows laptop requested budget 1600 and produced 1794 triangles, 899 vertices, one connected component and zero open/non-manifold edges; seven possible nonadjacent BVH overlaps and imperfect hands/hair remained. It was preferred over the evaluated Instant Meshes, MeshAnything V2, DeepMesh and Meta MeshFlow outputs for that example; this is not a universal model ranking.
 
 Copy only an accepted GLB to the Stack3D imports directory. Use `preview_glb` or `recommend_tools(goal="rigged", source_file=...)` / `recommend_tools(goal="animated", source_file=...)` to continue with the normal reviewable downstream workflow. This route provides geometry only: explicitly arrange UV/texturing (and optional retained dense detail) before rigging when requested, then check skinning, deformation and export. Do not claim a textured, rigged or animated asset just because generation succeeded. Do not promote rejected candidates or alter the default generation/remesh backend.
-
