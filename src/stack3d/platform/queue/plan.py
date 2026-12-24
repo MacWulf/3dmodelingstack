@@ -157,10 +157,14 @@ def edit(root, name, op, task=None, items=None, position=None, changes=None):
                     raise ValueError(
                         "Review and reject the current attempt before repair"
                     )
+                source = flow.repair_source(s, t["index"], prior.get("repair_source"))
+                if not source:
+                    raise ValueError("No immutable rejected generation to repair")
                 t.update(
                     state="queued",
                     reason=None,
                     repair=changes["options"],
+                    repair_source=source["attempt"],
                     repair_after=prior["attempt"],
                 )
             elif op == "cancel" and current in ACTIVE:
@@ -196,6 +200,17 @@ def edit(root, name, op, task=None, items=None, position=None, changes=None):
                 if changes and changes.get("regenerate"):
                     t.pop("repair", None)
                     t.pop("repair_after", None)
+                    t.pop("repair_source", None)
+                elif t.get("repair") is not None:
+                    from . import branches
+                    s = flow.load(root, t["job"])
+                    prior = branches.latest(s, t["index"])
+                    source = flow.repair_source(s, t["index"], t.get("repair_source"))
+                    if (not source or not prior or prior["decision"] not in ("failed", "revise")
+                            or (prior["attempt"] != t.get("repair_after")
+                                and prior.get("queue_token") != t.get("token"))):
+                        raise ValueError("Repair retry no longer matches this task; inspect current evidence")
+                    t.update(repair_source=source["attempt"], repair_after=prior["attempt"])
                 t.update(state="queued", reason=None)
             elif op == "pause" and current == "queued":
                 t["state"] = "paused"

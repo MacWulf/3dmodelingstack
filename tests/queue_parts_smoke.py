@@ -28,7 +28,7 @@ async def run(root):
     patch=dict(spec,method="patch",remove=True,color=[.7,.2,.2])
     async with connect(root) as call:
         job=(await call("create_project",brief="Synthetic glasses repair",source_file="body.glb",source="mesh",
-                        target="mesh",parts=["glasses"],max_attempts=6))["id"]
+                        target="mesh",parts=["glasses"],max_attempts=7))["id"]
         await call("approve_project",job=job)
         q={"name":"parts"}
         await call("queue_create",**q)
@@ -61,26 +61,35 @@ async def run(root):
         shutil.copyfile(second["files"]["piece"],folder/"edited.glb")
         await review(2,"revise")
         await wait(0,"failed",2)
-        for n,file in [(2,"bad.glb"),(3,"hand.glb"),(4,"edited.glb")]:
+        await call("queue_repair",**q,task=task,attempt=2,options=dict(spec,method="import",file="bad.glb"))
+        await wait(0,"failed",3)
+        # Retry the same failed scoped repair, not another generated asset.
+        await call("queue_retry",**q,task=task)
+        retry=await wait(0,"failed",4)
+        assert retry["repair_source"]==1
+        for n,file in [(4,"hand.glb"),(5,"edited.glb")] :
             await call("queue_repair",**q,task=task,attempt=n,options=dict(spec,method="import",file=file))
-            row=await wait(0,"failed" if n<4 else "review",n+1)
+            row=await wait(0,"failed" if n<5 else "review",n+1)
             assert row["repair_source"]==1
         assert row["digests"]["piece"]==second["digests"]["piece"]
         assert digest(Path(first["files"]["piece"]))==first["digests"]["piece"]
         try:
-            await review(5,"approve")
+            await review(6,"approve")
         except AssertionError as exc:
             assert "geometry" in str(exc)
         else:
             raise AssertionError("Approval bypass")
         findings={k:{"pass":True,"geometry":"fixture cap","texture":"fixture swatch"} for k in ("front","back","side","threequarter")}
-        await review(5,"approve",views=dict(findings,joins="Landmark unchanged",unverified="Hidden interior"))
-        assembly=await wait(1,"review",6)
-        assert assembly["inputs_from"]==[5]
+        await call("queue_pause",**q)
+        await review(6,"approve",views=dict(findings,joins="Landmark unchanged",unverified="Hidden interior"))
+        await wait(0,"done",6)
+        await call("queue_resume",**q)
+        assembly=await wait(1,"review",7)
+        assert assembly["inputs_from"]==[6]
         assert read(Path(assembly["files"]["alignment"]))["parts"]["glasses"]
-        await review(6,"approve")
-        await wait(2,"review",7)
         await review(7,"approve")
+        await wait(2,"review",8)
+        await review(8,"approve")
         for _ in range(40):
             status=await call("queue_status",**q)
             if all(t["state"]=="done" for t in status["queues"]["parts"]["tasks"]):

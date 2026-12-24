@@ -78,7 +78,12 @@ def reconcile(root, name, t, event, s):
         and s["status"] != "stopped"
         and cursor < len(t.get("repairs", []))
     ):
+        source = flow.repair_source(s, t["index"], a.get("repair_source"))
+        if not source:
+            change(event, name, t, "failed", "No rejected original for planned repair")
+            return
         t.update(
+            repair_source=source["attempt"],
             repair=t["repairs"][cursor],
             repair_cursor=cursor + 1,
             repair_after=a["attempt"],
@@ -168,7 +173,7 @@ def tick(root):
                     )
                 if t["state"] in ACTIVE:
                     active.append(t)
-                if q["mode"] == "running" and t["state"] == "review":
+                if t["state"] == "review":
                     live = True
         for name, t, items in sorted(candidates, key=lambda x: -x[1]["priority"]):
             s = jobs[t["job"]]

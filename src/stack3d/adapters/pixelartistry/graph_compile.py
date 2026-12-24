@@ -123,7 +123,11 @@ def record_final_budget(evidence, asset):
         raise RuntimeError("Invalid effective triangle budget evidence")
     actual = glb_triangle_count(asset)
     # The pinned legacy LODTailor explicitly uses a 1.05 tolerance.
-    maximum = target * 105 // 100 if record["backend"] == "wtivo" else target
+    try:
+        from .budget_policy import accepted_cap
+    except ImportError:
+        from budget_policy import accepted_cap
+    maximum = accepted_cap(record)
     record.update(final_triangles=actual, final_triangle_limit=maximum, above_nominal_budget=actual > nominal)
     evidence.write_text(json.dumps(record, indent=2), encoding="utf-8")
     if actual > maximum:

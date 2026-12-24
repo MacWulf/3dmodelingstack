@@ -12,9 +12,9 @@ import numpy as np
 import torch
 
 try:
-    from .budget_policy import trial_budgets, measured, severe, improves
+    from .budget_policy import select_candidate, measured, severe
 except ImportError:
-    from budget_policy import trial_budgets, measured, severe, improves
+    from budget_policy import select_candidate, measured, severe
 
 
 def arrays(mesh):
@@ -99,18 +99,9 @@ def measure_candidate(high, low, target, surface=True):
 
 def adaptive_simplify(high, target, maximum):
     """All attempts share one dense reconstruction. A candidate is never auto-approved."""
-    chosen = None
-    attempts = []
-    for budget in trial_budgets(target, maximum):
-        if chosen is not None and not severe(chosen[1]):
-            break
-        low = simplify_dense(high, budget)
-        stats = measure_candidate(high, low, budget, surface=maximum > target)
-        attempts.append(stats)
+    low, selected, attempts = select_candidate(high, target, maximum, simplify_dense, measure_candidate)
+    for stats in attempts:
         print("[Stack3D budget trial]", json.dumps(stats), flush=True)
-        if chosen is None or improves(chosen[1], stats):
-            chosen = (low, stats)
-    low, selected = chosen
     return low, selected, attempts
 
 

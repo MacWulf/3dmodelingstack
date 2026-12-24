@@ -44,29 +44,80 @@ def rounded(values):
     return tuple(round(x, 5) for x in values)
 
 
+def material_value(value):
+    if isinstance(value, (bool, str, int)):
+        return value
+    if isinstance(value, float):
+        return round(value, 6)
+    try:
+        return rounded(value)
+    except TypeError:
+        raise ValueError("Unsupported material property") from None
+
+
+# The factory glTF importer uses a small known shader vocabulary. Refuse
+# unfamiliar semantics rather than accidentally declaring them unchanged.
+NODE_FIELDS = {
+    "BSDF_PRINCIPLED": (), "OUTPUT_MATERIAL": (),
+    "TEX_IMAGE": ("interpolation", "extension", "projection"),
+    "UVMAP": ("uv_map",), "TEX_COORD": (), "MAPPING": ("vector_type",),
+    "NORMAL_MAP": ("space", "uv_map"), "SEPARATE_COLOR": ("mode",),
+    "COMBINE_COLOR": ("mode",), "SEPRGB": (), "COMBRGB": (),
+    "MATH": ("operation", "use_clamp"), "VECT_MATH": ("operation",),
+    "MIX": ("data_type", "blend_type", "clamp_factor", "clamp_result", "factor_mode"),
+    "MIX_RGB": ("blend_type", "use_clamp", "use_alpha"),
+    "RGB": (), "VALUE": (), "VERTEX_COLOR": ("layer_name",),
+    "ATTRIBUTE": ("attribute_name", "attribute_type"), "GROUP": (),
+}
+
+
 def materials(mesh):
+    def fingerprint(node, output=None, seen=()):
+        if node.type not in NODE_FIELDS or node.as_pointer() in seen:
+            raise ValueError("Unsupported or cyclic material graph: " + node.type)
+        seen = (*seen, node.as_pointer())
+        values = tuple((k, material_value(getattr(node, k))) for k in NODE_FIELDS[node.type])
+        if node.type == "GROUP":
+            if not node.node_tree or not node.node_tree.name.startswith("glTF Material Output"):
+                raise ValueError("Unsupported material node group")
+        if node.type == "TEX_IMAGE":
+            if not node.image:
+                raise ValueError("Missing material texture")
+            import numpy as np
+            im = node.image
+            data = np.empty(len(im.pixels), dtype=np.float32)
+            im.pixels.foreach_get(data)
+            values += (tuple(im.size), im.colorspace_settings.name, im.alpha_mode,
+                       hashlib.sha256(data.tobytes()).hexdigest())
+        if node.type in ("RGB", "VALUE"):
+            values += (material_value(node.outputs[0].default_value),)
+        sockets = []
+        for socket in node.inputs:
+            if not socket.enabled:
+                continue
+            if socket.is_linked:
+                if len(socket.links) != 1:
+                    raise ValueError("Ambiguous material socket")
+                link = socket.links[0]
+                value = fingerprint(link.from_node, link.from_socket.identifier, seen)
+            elif hasattr(socket, "default_value"):
+                value = material_value(socket.default_value)
+            else:
+                value = None
+            sockets.append((socket.identifier, value))
+        return node.type, output, values, tuple(sockets)
+
     result = []
     for m in mesh.materials:
         if not m or not m.node_tree:
             raise ValueError("Expected PBR materials")
         nodes = m.node_tree.nodes
-        p = next(x for x in nodes if x.type == "BSDF_PRINCIPLED")
-        textures = []
-        for node in nodes:
-            if node.type == "TEX_IMAGE" and node.image:
-                import numpy as np
-
-                data = np.empty(len(node.image.pixels), dtype=np.float32)
-                node.image.pixels.foreach_get(data)
-                textures.append(hashlib.sha256(data.tobytes()).hexdigest())
-        result.append(
-            (
-                rounded(p.inputs["Base Color"].default_value),
-                round(p.inputs["Metallic"].default_value, 5),
-                round(p.inputs["Roughness"].default_value, 5),
-                tuple(sorted(textures)),
-            )
-        )
+        active = [n for n in nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output]
+        if len(active) != 1:
+            raise ValueError("Expected one active material output")
+        groups = [n for n in nodes if n.type == "GROUP"]
+        result.append((m.use_backface_culling, getattr(m, "surface_render_method", None),
+                       fingerprint(active[0]), tuple(sorted(fingerprint(n) for n in groups))))
     return result
 
 
@@ -74,17 +125,22 @@ def unaffected(mesh):
     mats = materials(mesh)
     mesh.calc_loop_triangles()
     faces = Counter()
+    colors = sorted(mesh.color_attributes, key=lambda a: a.name)
+    if any(a.domain not in ("POINT", "CORNER") for a in colors):
+        raise ValueError("Unsupported color attribute domain")
     for face in mesh.loop_triangles:
         verts = [mesh.vertices[v].co for v in face.vertices]
         if all(map(inside, verts)):
             continue
-        uv = tuple(mesh.uv_layers)
         corners = tuple(
-            sorted(
-                (rounded(p), tuple(rounded(layer.data[i].uv) for layer in uv))
-                for p, i in zip(verts, face.loops)
-            )
+            (rounded(p), tuple(rounded(layer.data[i].uv) for layer in mesh.uv_layers),
+             rounded(mesh.corner_normals[i].vector),
+             tuple((attr.name, rounded(attr.data[v if attr.domain == "POINT" else i].color)) for attr in colors))
+            for p, i, v in zip(verts, face.loops, face.vertices)
         )
+        # Cyclic rotations identify the same oriented face; reversed winding
+        # does not. Keep UVs, colors and normals associated with their corner.
+        corners = min(corners[i:] + corners[:i] for i in range(3))
         faces[corners, mats[face.material_index] if mats else None] += 1
     if not faces:
         raise ValueError("Scope must leave unrelated faces for comparison")
@@ -99,8 +155,39 @@ def welded(mesh):
     return bm
 
 
+def untouched_corner_normals(mesh):
+    """BMesh rebuilds custom normals; preserve the immutable outside corners."""
+    normals = {}
+    for face in mesh.polygons:
+        coords = [mesh.vertices[v].co for v in face.vertices]
+        if all(map(inside, coords)):
+            continue
+        keys = tuple(rounded(p) for p in coords)
+        oriented = min(keys[i:] + keys[:i] for i in range(len(keys)))
+        for p, loop in zip(keys, face.loop_indices):
+            key = (oriented, p)
+            if key in normals:
+                raise ValueError("Ambiguous untouched face normals")
+            normals[key] = tuple(mesh.corner_normals[loop].vector)
+    return normals
+
+
+def restore_corner_normals(mesh, before):
+    result = [tuple(n.vector) for n in mesh.corner_normals]
+    for face in mesh.polygons:
+        coords = [mesh.vertices[v].co for v in face.vertices]
+        if all(map(inside, coords)):
+            continue
+        keys = tuple(rounded(p) for p in coords)
+        oriented = min(keys[i:] + keys[:i] for i in range(len(keys)))
+        for p, loop in zip(keys, face.loop_indices):
+            result[loop] = before[(oriented, p)]
+    mesh.normals_split_custom_set(result)
+
+
 def patch(obj):
     mesh = obj.data
+    normals = untouched_corner_normals(mesh)
     bm = welded(mesh)
     selected = {f for f in bm.faces if all(inside(v.co) for v in f.verts)}
     if not selected:
@@ -165,6 +252,7 @@ def patch(obj):
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
+    restore_corner_normals(mesh, normals)
 
 
 def validate(mesh):
@@ -204,35 +292,41 @@ def anchors(mesh):
     return distances
 
 
-request = Path(sys.argv[sys.argv.index("--") + 1])
-req = json.loads(request.read_text())
-bounds = req["bounds"]
-folder = request.parent
-out = folder / "piece.glb"
-original = load(req["original"])
-baseline = unaffected(original.data)
-before = anchors(original.data)
-if req["method"] == "import":
-    shutil.copyfile(folder / "submitted.glb", out)
-else:
-    patch(original)
-    bpy.ops.export_scene.gltf(
-        filepath=str(out), export_format="GLB", use_selection=True
+def main():
+    global req, bounds
+    request = Path(sys.argv[sys.argv.index("--") + 1])
+    req = json.loads(request.read_text())
+    bounds = req["bounds"]
+    folder = request.parent
+    out = folder / "piece.glb"
+    original = load(req["original"])
+    baseline = unaffected(original.data)
+    before = anchors(original.data)
+    if req["method"] == "import":
+        shutil.copyfile(folder / "submitted.glb", out)
+    else:
+        patch(original)
+        bpy.ops.export_scene.gltf(
+            filepath=str(out), export_format="GLB", use_selection=True
+        )
+    candidate = load(out)
+    triangles = validate(candidate.data)
+    if baseline != unaffected(candidate.data):
+        raise ValueError("Unrelated geometry, UV or material changed")
+    after = anchors(candidate.data)
+    report = dict(
+        source_attempt=req["source_attempt"],
+        source_digest=req["source_digest"],
+        sha256=hashlib.sha256(out.read_bytes()).hexdigest(),
+        triangles=triangles,
+        budget=req["budget"],
+        unchanged_triangles=sum(baseline.values()),
+        join_distances_before=before,
+        join_distances_after=after,
+        topology="closed, consistent, no nonadjacent BVH overlaps",
     )
-candidate = load(out)
-triangles = validate(candidate.data)
-if baseline != unaffected(candidate.data):
-    raise ValueError("Unrelated geometry, UV or material changed")
-after = anchors(candidate.data)
-report = dict(
-    source_attempt=req["source_attempt"],
-    source_digest=req["source_digest"],
-    sha256=hashlib.sha256(out.read_bytes()).hexdigest(),
-    triangles=triangles,
-    budget=req["budget"],
-    unchanged_triangles=sum(baseline.values()),
-    join_distances_before=before,
-    join_distances_after=after,
-    topology="closed, consistent, no nonadjacent BVH overlaps",
-)
-(folder / "patch_report.json").write_text(json.dumps(report, indent=2))
+    (folder / "patch_report.json").write_text(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

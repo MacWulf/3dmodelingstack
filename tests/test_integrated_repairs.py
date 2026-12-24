@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 from stack3d.platform import cli, flow, multiview
-from stack3d.platform.queue import scheduler
+from stack3d.platform.queue import scheduler, plan, store
 from stack3d.storage import atomic, digest
 
 
@@ -82,3 +82,74 @@ class IntegratedRepairs(unittest.TestCase):
         from stack3d.platform.catalog import BASE
         for path in (BASE / "platform/skills").glob("*/SKILL.md"):
             self.assertIn("name: " + path.parent.name, path.read_text(encoding="utf-8-sig"))
+
+    def test_inferred_previews_resampled_preserving_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve(); cli.init(root); path=root/'candidate'; path.mkdir(); previous=root/'prior'; previous.mkdir()
+            def image(p,n):
+                im=Image.new('RGBA',(n,n)); ImageDraw.Draw(im).rectangle((n//4,n//4,3*n//4,3*n//4), fill='red'); im.save(p)
+            image(root/'imports/front.png',1024)
+            files={}
+            for k in multiview.ANGLES:
+                p=previous/(k+'.png'); image(p,512); files[k]=str(p)
+            framing=previous/'framing.json'; atomic(framing,{}); files['framing']=str(framing)
+            prior={'decision':'revise','index':0,'inputs_from':[],'files':files,'digests':{k:digest(Path(v)) for k,v in files.items()}}
+            state={'history':[prior,{'stage':'generate','attempt':2,'index':0,'inputs_from':[]}]}
+            inputs={'views':{'reason':'test','images':{'front':{'file':'front.png','origin':'observed'}},'infer_from':1}}
+            result,_=multiview.prepare(root,path,state,inputs,{})
+            from stack3d.storage import read
+            row=read(result['reference_set'])['views']['side']
+            self.assertEqual(row['origin'],'inferred'); self.assertEqual(row['original_sha256'],prior['digests']['side'])
+            self.assertEqual(row['normalized_size'],[1024,1024]); self.assertTrue(row['resampled'])
+            self.assertEqual(digest(Path(files['side'])),prior['digests']['side'])
+            self.assertEqual(row['sha256'],digest(result['reference_side']))
+
+    def test_scored_winner_must_have_complete_view_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve(); cli.init(root); (root/'imports/ref.png').write_bytes(b'fixture')
+            job=flow.create(root,'fixture','ref.png',target='mesh')['id']; s=flow.load(root,job); i=next(i for i,x in enumerate(s['plan']) if x['stage']=='generate'); f=flow.folder(root,job)
+            files={}
+            for key in ('asset','front','back','side','threequarter','reference_set'):
+                p=f/(key+'.txt'); p.write_text('fixture'); files[key]=str(p)
+            a={**s['plan'][i],'attempt':1,'index':i,'decision':'pending','files':files,'digests':{k:digest(Path(v)) for k,v in files.items()},'inputs_from':[]}
+            s.update(index=i,status='review',history=[a]); atomic(f/'project.json',s)
+            scores={x:95 for x in ('identity','silhouette','surface','fit')}; flow.review(root,job,1,'revise','first',scores=scores,explore=True)
+            s=flow.load(root,job); s['history'].append({**a,'attempt':2}); s['status']='review'; atomic(f/'project.json',s)
+            views={k:{'pass':True,'geometry':'yes','texture':'yes'} for k in multiview.ANGLES}; views.update(joins='ok',unverified='none')
+            flow.review(root,job,2,'approve','second',scores={k:90 for k in scores},views=views)
+            self.assertEqual([x['decision'] for x in flow.load(root,job)['history']],['revise','approve'])
+
+    def test_retry_repair_keeps_original_and_refreshes_authorization(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve(); cli.init(root); (root/'imports/ref.png').write_bytes(b'fixture')
+            job=flow.create(root,'fixture','ref.png',target='mesh')['id']; s=flow.load(root,job); i=next(i for i,x in enumerate(s['plan']) if x['stage']=='generate'); f=flow.folder(root,job)
+            p=f/'asset.glb'; p.write_bytes(b'fixture')
+            earlier={**s['plan'][i],'attempt':1,'index':i,'decision':'revise','files':{'asset':str(p)},'digests':{'asset':digest(p)},'inputs_from':[],'queue_token':'old'}
+            failed={**s['plan'][i],'attempt':2,'index':i,'decision':'failed','files':{},'inputs_from':[],'queue_token':'failed','repair_source':1}
+            s.update(index=i,status='failed',history=[earlier,failed]); atomic(f/'project.json',s)
+            t={'id':'body','job':job,'index':i,'stage':'generate','state':'failed','repair':{'method':'patch'},'repair_after':1,'token':'failed','before':2,'depends':[],'requires':[],'repairs':[],'resources':{'cpu':1,'ram_mib':1,'gpu':0,'vram_mib':0},'priority':0,'timeout_seconds':0}
+            with store.transaction(root) as (state,event): state['queues']['q']={'mode':'running','tasks':[t]}
+            q=plan.edit(root,'q','retry',task='body'); claim=q['tasks'][0]; claim['before']=2
+            self.assertEqual((claim['repair_source'],claim['repair_after']),(1,2))
+            with patch.object(flow.branches,'select'), patch('stack3d.platform.worker.work_once'):
+                result=flow.start(root,job,repair=claim['repair'],claim=claim,sync=True)
+            self.assertEqual(result['last_attempt']['repair_source'],1)
+
+    def test_paused_queue_reconciles_pending_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            t={'id':'body','job':'fixture','index':0,'stage':'generate','state':'review','token':'tok','repair_cursor':0,'resources':{}}
+            with store.transaction(root) as (state,event): state['queues']['q']={'mode':'paused','tasks':[t]}
+            s={'status':'review','history':[{'index':0,'stage':'generate','decision':'pending','attempt':1,'queue_token':'tok','files':{'asset':'fixture'}}]}
+            with patch.object(scheduler.flow,'reconcile',return_value=s),patch.object(scheduler.runtime,'capacity',return_value={}):
+                self.assertTrue(scheduler.tick(root))
+                s['history'][0]['decision']='approve'; s['status']='ready'
+                self.assertFalse(scheduler.tick(root))
+            self.assertEqual(store.status(root)['queues']['q']['tasks'][0]['state'],'done')
+
+    def test_wtivo_final_limit_contract(self):
+        from stack3d.adapters.pixelartistry.budget_policy import accepted_cap
+        self.assertEqual(accepted_cap({'backend':'wtivo','target_triangles':2400,'final_triangle_limit':2520}),2520)
+        self.assertEqual(accepted_cap({'backend':'cumesh','target_triangles':4500,'effective_triangle_budget':9000,'final_triangle_limit':9000}),9000)
+        with self.assertRaises(ValueError):
+            accepted_cap({'backend':'wtivo','target_triangles':2400,'final_triangle_limit':9999})

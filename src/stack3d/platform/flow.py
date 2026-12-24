@@ -330,6 +330,20 @@ def review(
                 and not x["defects"]
                 and min(x["scores"].values()) >= 80
             ]
+            from .multiview import approval_gate
+            def eligible_for_approval(candidate):
+                try:
+                    check_files(candidate)
+                    approval_gate(candidate)
+                    return not automatic_review_block(candidate)
+                except (ValueError, OSError):
+                    return False
+            # A scored exploration may retain an incomplete candidate but never
+            # rank it above a fully inspected passing candidate.
+            if not explore or exhausted(s):
+                eligible = [x for x in eligible if eligible_for_approval(x)]
+                if not eligible and min(scores.values()) >= 80 and not a["defects"]:
+                    approval_gate(a)
             decision = "revise"
             if eligible and (not explore or exhausted(s)):
                 winner = max(
@@ -371,6 +385,15 @@ def fail(s, error):
     s["status"] = "stopped" if exhausted(s) else "failed"
 
 
+def repair_source(s, index, attempt=None):
+    """Immutable rejected generation; retry authorization is a separate attempt."""
+    stage = s["plan"][index]["stage"]
+    return next((a for a in reversed(s["history"])
+                 if a["index"] == index and a["stage"] == stage
+                 and not a.get("repair_source") and a["decision"] == "revise"
+                 and (attempt is None or a["attempt"] == attempt)), None)
+
+
 def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
     work = folder(root, job)
     inputs = dict(inputs or {})
@@ -385,9 +408,7 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
             raise ValueError("Check get_status before advancing")
         step = s["plan"][s["index"]]
         if repair is not None:
-            original=next((x for x in reversed(s["history"]) if x["index"]==s["index"]
-                       and x["stage"]==step["stage"] and not x.get("repair_source")
-                       and x["decision"]=="revise"),None)
+            original = repair_source(s, s["index"], claim.get("repair_source") if claim else None)
             if step["stage"] not in ("generate","part") or not original:
                 raise ValueError("Repair requires a rejected unrigged generation or part")
             if claim and branches.latest(s,s["index"])["attempt"]!=claim["repair_after"]:
@@ -396,9 +417,10 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
             # Keep the actual rejected component's budget, not the plan default.
             # CuMesh may have chosen a larger effective budget during recovery.
             repair_budget = original.get("triangles", step.get("triangles"))
-            if step["stage"] == "part" and original.get("files", {}).get("remesh"):
+            if original.get("files", {}).get("remesh"):
                 report = read(Path(original["files"]["remesh"]))
-                repair_budget = report.get("effective_triangle_budget", repair_budget)
+                from ..adapters.pixelartistry.budget_policy import accepted_cap
+                repair_budget = accepted_cap(report, repair_budget)
             step = {
                 **step,
                 "triangles": repair_budget,

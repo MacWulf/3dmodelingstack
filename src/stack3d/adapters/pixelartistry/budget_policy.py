@@ -32,6 +32,18 @@ def resolve_budget(part, backend, requested=None, maximum=None):
     return target, maximum
 
 
+def accepted_cap(report, fallback=None):
+    """One backend-aware final triangle contract for export and scoped repairs."""
+    target = report.get("effective_triangle_budget", report.get("target_triangles", fallback))
+    if type(target) is not int or target < 1:
+        raise ValueError("Invalid triangle budget evidence")
+    cap = target * 105 // 100 if report.get("backend") == "wtivo" else target
+    recorded = report.get("final_triangle_limit", cap)
+    if type(recorded) is not int or recorded != cap:
+        raise ValueError("Inconsistent final triangle budget evidence")
+    return cap
+
+
 def trial_budgets(target, maximum):
     # At most two additional simplifications of the same dense mesh.
     return sorted({target, min(2 * target, maximum), maximum})
@@ -56,3 +68,24 @@ def improves(old, new):
     if new.get("surface_max") is not None and old.get("surface_max") is not None and new["surface_max"] > old["surface_max"] * 1.05 + 1e-6:
         return False
     return any(old[k] > 0 and new[k] <= .75 * old[k] for k in ("surface_p95", "intersection_fraction"))
+
+
+def select_candidate(high, target, maximum, simplify, measure):
+    """Keep the best validated candidate; recovery never authorizes approval."""
+    chosen = None
+    attempts = []
+    for budget in trial_budgets(target, maximum):
+        if chosen is not None and not severe(chosen[1]):
+            break
+        try:
+            low = simplify(high, budget)
+            stats = measure(high, low, budget, surface=maximum > target)
+        except Exception as exc:
+            if chosen is None:
+                raise
+            attempts.append({"budget": budget, "error": type(exc).__name__})
+            break
+        attempts.append(stats)
+        if chosen is None or improves(chosen[1], stats):
+            chosen = (low, stats)
+    return *chosen, attempts

@@ -12,7 +12,8 @@ def register(mcp, root):
         saved = store.status(root)
         if any(
             t["state"] in plan.ACTIVE
-            or (q["mode"] == "running" and t["state"] in ("queued", "review"))
+            or t["state"] == "review"
+            or (q["mode"] == "running" and t["state"] == "queued")
             for q in saved["queues"].values()
             for t in q["tasks"]
         ):
@@ -37,7 +38,7 @@ def register(mcp, root):
 
     def edit(name, op, **kw):
         q = plan.edit(root, name, op, **kw)
-        if q["mode"] == "running" or any(t["state"] in plan.ACTIVE for t in q["tasks"]):
+        if q["mode"] == "running" or any(t["state"] in plan.ACTIVE | {"review"} for t in q["tasks"]):
             scheduler.wake(root)
         return q
 

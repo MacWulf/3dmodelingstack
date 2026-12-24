@@ -68,3 +68,15 @@ class BudgetPolicyTests(unittest.TestCase):
                 attempt=result['last_attempt']
                 self.assertEqual((attempt['triangles'],attempt['max_triangle_budget']),(8500,17000))
                 self.assertEqual(Stage(root,Path(work),flow.load(root,job),'part',{}, {},lambda args:None).budget_args(),['-TriangleBudget',8500,'-MaxTriangleBudget',17000])
+
+    def test_failed_recovery_keeps_valid_measured_candidate(self):
+        from stack3d.adapters.pixelartistry.budget_policy import select_candidate
+        from unittest.mock import Mock
+        stats=dict(budget=4500,surface_p95=.07,intersection_fraction=.26,boundary_length=17)
+        simplify=Mock(side_effect=['valid', RuntimeError('invalid trial')])
+        measure=Mock(return_value=stats)
+        low, selected, attempts=select_candidate('high',4500,19000,simplify,measure)
+        self.assertEqual((low,selected),('valid',stats))
+        self.assertEqual(attempts,[stats,{'budget':9000,'error':'RuntimeError'}])
+        with self.assertRaises(RuntimeError):
+            select_candidate('high',4500,19000,Mock(side_effect=RuntimeError('first trial failed')),measure)

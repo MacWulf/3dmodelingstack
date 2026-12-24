@@ -113,6 +113,8 @@ def prepare(root, path, s, inputs, component):
             )
         check_files(prior)
     records = {}
+    # Front is always observed and visited first. All observed reference
+    # dimensions must match; inferred proposals can be normalized to that basis.
     size = None
     height = None
     for name in ANGLES:
@@ -125,17 +127,21 @@ def prepare(root, path, s, inputs, component):
             continue
         key = "reference_" + name
         dst = path / (key + ".png")
-        shutil.copyfile(src, dst)
+        original_hash = digest(src)
+        origin = ref.origin if ref else "inferred"
+        with Image.open(src) as original:
+            if original.format != "PNG" or original.width != original.height or original.width > 4096:
+                raise ValueError("Use square PNGs up to 4096 pixels")
+            original_size = original.size
+            if size and original_size != size:
+                if origin == "observed":
+                    raise ValueError("Use matching observed square PNGs")
+                original.resize(size, Image.Resampling.LANCZOS).save(dst, format="PNG")
+            else:
+                shutil.copyfile(src, dst)
+            size = size or original_size
         files[key] = dst
         with Image.open(dst) as im:
-            if (
-                im.format != "PNG"
-                or im.width != im.height
-                or im.width > 4096
-                or (size and im.size != size)
-            ):
-                raise ValueError("Use matching square PNGs up to 4096 pixels")
-            size = im.size
             im.load()
             silhouette = mask(im)
             if silhouette:
@@ -148,7 +154,11 @@ def prepare(root, path, s, inputs, component):
                     raise ValueError("Inconsistent scale or vertical registration")
                 height = height or (top, bottom)
         records[name] = dict(
-            origin=ref.origin if ref else "inferred",
+            origin=origin,
+            original_sha256=original_hash,
+            original_size=list(original_size),
+            normalized_size=list(size),
+            resampled=original_size != size,
             angle=ANGLES[name],
             landmarks=ref.landmarks if ref else {},
             sha256=digest(dst),
