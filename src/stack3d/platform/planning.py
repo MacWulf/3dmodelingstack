@@ -1,7 +1,7 @@
 """Build a pinned sequence of stages without changing the workspace."""
 
 import shutil
-from ..adapters.pixelartistry.recipes import BUDGETS, quality as resolve_quality
+from ..adapters.pixelartistry.recipes import BUDGETS, quality as resolve_quality, resolve_budget
 from .catalog import BUILTIN, catalog, defaults, fingerprint, gpu, missing, tools
 
 CHECKS = {
@@ -197,6 +197,8 @@ def plan(
                 options["wtivo_cpu_limit"] = cfg.get("wtivo_cpu_limit", 8)
             if stage == "generate":
                 options["triangles"] = BUDGETS["body"]
+            if stage in ("generate", "part"):
+                options["triangles"], options["max_triangle_budget"] = resolve_budget(part or "body", options["remesh_backend"])
         if name == "import-part":
             required = ["file"]
         if stage == "rig" and fallback and name == "blender-humanoid":

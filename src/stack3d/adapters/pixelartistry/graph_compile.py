@@ -1,4 +1,4 @@
-def substitute_remesh(data, backend, target, report_name, resolution=1024, wtivo_cpu_limit=8):
+def substitute_remesh(data, backend, target, report_name, resolution=1024, wtivo_cpu_limit=8, max_target=None):
     """Replace only pinned geometry stages; retain UV, bake, texture and export."""
     nodes = {n['id']: n for n in data['nodes']}
     expected = {327: 'WTiVoNativeMeshToMesh', 328: 'LODTailorTheMeshTrimmer', 335: 'LODTailorTheMeshTrimmer', 333: 'MeshToFile3D', 337: 'UnwrapMesh', 342: 'WTiVoFastMergeByDistance'}
@@ -17,7 +17,7 @@ def substitute_remesh(data, backend, target, report_name, resolution=1024, wtivo
         v[6] = wtivo_cpu_limit
         nodes[335]['widgets_values'][1] = target
     else:
-        node.update(type='Stack3DRemesh', title='Stack3D geometry reconstruction and optimization', properties={'Node name for S&R': 'Stack3DRemesh'}, widgets_values=[backend, 1024, target, report_name], outputs=[{'name': 'dense_mesh', 'type': 'MESH', 'links': []}, {'name': 'optimized_mesh', 'type': 'MESH', 'links': []}])
+        node.update(type='Stack3DRemesh', title='Stack3D geometry reconstruction and optimization', properties={'Node name for S&R': 'Stack3DRemesh'}, widgets_values=[backend, 1024, target, report_name, max_target if max_target is not None else target], outputs=[{'name': 'dense_mesh', 'type': 'MESH', 'links': []}, {'name': 'optimized_mesh', 'type': 'MESH', 'links': []}])
     # Fast Merge also translated Bake Forger's legacy file wrapper. Keep a
     # byte-preserving File3D bridge, not its adaptive geometry mutation.
     incoming = [l for l in data['links'] if l[3] == 342]
@@ -117,11 +117,14 @@ def record_final_budget(evidence, asset):
     from pathlib import Path
     evidence = Path(evidence)
     record = json.loads(evidence.read_text(encoding="utf-8"))
-    target = record["target_triangles"]
+    target = record.get("effective_triangle_budget", record["target_triangles"])
+    nominal = record["target_triangles"]
+    if not nominal <= target <= record.get("max_triangle_budget", nominal):
+        raise RuntimeError("Invalid effective triangle budget evidence")
     actual = glb_triangle_count(asset)
     # The pinned legacy LODTailor explicitly uses a 1.05 tolerance.
     maximum = target * 105 // 100 if record["backend"] == "wtivo" else target
-    record.update(final_triangles=actual, final_triangle_limit=maximum, above_nominal_budget=actual > target)
+    record.update(final_triangles=actual, final_triangle_limit=maximum, above_nominal_budget=actual > nominal)
     evidence.write_text(json.dumps(record, indent=2), encoding="utf-8")
     if actual > maximum:
         raise RuntimeError(f"Final asset exceeds triangle limit: {actual} > {maximum}")

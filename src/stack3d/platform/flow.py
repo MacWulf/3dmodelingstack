@@ -13,6 +13,7 @@ from stack3d.quality.export_quality import glb_document
 from ..storage import atomic
 from . import dispatch
 from .queue import branches
+from ..adapters.pixelartistry.budget_policy import resolve_budget
 from .planning import CHECKS, TEMPLATES, plan, prompts
 from .evidence import (
     anatomy_input,
@@ -176,6 +177,9 @@ def status(root, job):
             for k in current["required"]
             if k in TEMPLATES
         }
+        if current["stage"] in ("generate", "part") and current["component"] == "pixelartistry":
+            target, maximum = resolve_budget(current.get("part", "body"), current.get("remesh_backend", "cumesh"))
+            result["input_suggestions"] = {**result.get("input_suggestions", {}), "triangle_budget": target, "max_triangle_budget": maximum}
         if current["stage"] == "prepare" and any(
             step["stage"] == "part" for step in s["plan"]
         ):
@@ -440,7 +444,10 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
             variation = inputs.get("variation", 0)
             if type(variation) is not int or not 0 <= variation <= 9999:
                 raise ValueError("Use variation 0 to 9999")
-            step = {**step, "variation": variation}
+            target, maximum = resolve_budget(step.get("part", "body"), step.get("remesh_backend", "cumesh"), inputs.get("triangle_budget"), inputs.get("max_triangle_budget"))
+            step = {**step, "variation": variation, "triangles": target, "max_triangle_budget": maximum}
+        elif "triangle_budget" in inputs or "max_triangle_budget" in inputs:
+            raise ValueError("Triangle budgets apply only to PixelArtistry generate and part stages")
         n = len(s["history"]) + 1
         path = work / f"v{n:03}"
         path.mkdir(exist_ok=True)
