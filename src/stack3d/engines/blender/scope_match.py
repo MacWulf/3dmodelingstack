@@ -36,6 +36,26 @@ def bucket(corners):
     return tuple(math.floor(sum(c[0][i] for c in corners)/(3*POSITION_TOLERANCE)) for i in range(3))
 
 
+def orientation(corners):
+    """Independent geometric winding, not possibly authored shading normals.
+
+    Scale the edges first so area is judged relative to triangle size. Reject
+    collinear or numerically unprovable triangles rather than accepting an
+    arbitrary correspondence solely because corners fall within tolerances.
+    """
+    a,b,c=(row[0] for row in corners)
+    u=tuple(y-x for x,y in zip(a,b)); v=tuple(y-x for x,y in zip(a,c))
+    scale=max(abs(x) for x in (*u,*v))
+    if not math.isfinite(scale) or scale==0:
+        raise ValueError("Degenerate or unprovable outside triangle orientation")
+    u=tuple(x/scale for x in u); v=tuple(x/scale for x in v)
+    cross=(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
+    norm=math.hypot(*cross)
+    if not math.isfinite(norm) or norm<=1e-12:
+        raise ValueError("Degenerate or unprovable outside triangle orientation")
+    return tuple(x/norm for x in cross)
+
+
 def pair_faces(old,new,corner_key,signature,*,prefer=None,source_signature=None):
     """Yield source, aligned candidate and original candidate face.
 
@@ -47,6 +67,8 @@ def pair_faces(old,new,corner_key,signature,*,prefer=None,source_signature=None)
         raise ValueError("Outside triangle count changed")
     old_keys=[tuple(corner_key(c) for c in row) for row in old]
     new_keys=[tuple(corner_key(c) for c in row) for row in new]
+    old_orientations=[orientation(row) for row in old_keys]
+    new_orientations=[orientation(row) for row in new_keys]
     bins=defaultdict(list); old_bins=defaultdict(list)
     for i,keys in enumerate(new_keys): bins[bucket(keys)].append(i)
     if source_signature:
@@ -56,13 +78,15 @@ def pair_faces(old,new,corner_key,signature,*,prefer=None,source_signature=None)
         base=bucket(keys)
         for delta in NEIGHBORS:
             yield from lookup.get(tuple(x+y for x,y in zip(base,delta)),())
-    def offsets(left,right):
+    def offsets(left,right,left_direction,right_direction):
+        if math.fsum(x*y for x,y in zip(left_direction,right_direction))<=1e-12:
+            return []
         return [k for k in range(3) if all(corner_equal(a,right[(j+k)%3]) for j,a in enumerate(left))]
     for i,row in enumerate(old):
         keys=old_keys[i]; matches=[]
         for j in nearby(keys,bins):
             if j in used: continue
-            for k in offsets(keys,new_keys[j]):
+            for k in offsets(keys,new_keys[j],old_orientations[i],new_orientations[j]):
                 aligned=new[j][k:]+new[j][:k]
                 matches.append((j,aligned))
         if not matches:
@@ -76,7 +100,7 @@ def pair_faces(old,new,corner_key,signature,*,prefer=None,source_signature=None)
         if len(matches)>1:
             if source_signature:
                 for j in nearby(keys,old_bins):
-                    for k in offsets(keys,old_keys[j]):
+                    for k in offsets(keys,old_keys[j],old_orientations[i],old_orientations[j]):
                         aligned=old[j][k:]+old[j][:k]
                         if source_signature(row)!=source_signature(aligned):
                             raise ValueError("Ambiguous source faces cannot be transferred")

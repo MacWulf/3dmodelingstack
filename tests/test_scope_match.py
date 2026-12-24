@@ -36,3 +36,17 @@ class ScopeMatchTests(unittest.TestCase):
         # An exact geometric/semantic match is stronger than an approximate
         # neighboring face, and remains deterministic for dense geometry.
         self.assertEqual(len(match([a,b],[b,a])),2)
+
+    def test_short_edge_swap_cannot_reverse_winding_inside_tolerance(self):
+        def thin(positions):
+            # Equal authored normals/UVs must not mask geometric winding.
+            return tuple((p,(),(0.,0.,1.),(),"m") for p in positions)
+        a=thin(((0.,0.,0.),(5e-6,0.,0.),(0.,1.,0.)))
+        reversed_edge=(a[1],a[0],a[2])
+        with self.assertRaisesRegex(ValueError,"oriented geometry"):
+            match([a],[reversed_edge])
+        nearby=thin(((1e-7,1e-7,0.),(5.1e-6,1e-7,0.),(0.,1.0000001,0.)))
+        self.assertEqual(len(match([a],[nearby])),1)
+        degenerate=thin(((0.,0.,0.),(5e-6,0.,0.),(1.,0.,0.)))
+        with self.assertRaisesRegex(ValueError,"Degenerate or unprovable"):
+            match([degenerate],[degenerate])
