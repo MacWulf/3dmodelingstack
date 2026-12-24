@@ -66,7 +66,7 @@ class IntegratedRepairs(unittest.TestCase):
 
     def test_multiview_strategy_never_silently_claims_native_synthesis(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp); cli.init(root); path=root/'candidate'; path.mkdir()
+            root=Path(tmp).resolve(); cli.init(root); path=root/'candidate'; path.mkdir()
             for k in ('front','side'):
                 im=Image.new('RGBA',(64,64)); ImageDraw.Draw(im).rectangle((10,10,50,50),fill='red'); im.save(root/'imports'/f'{k}.png')
             views={'reason':'depth', 'strategy':'auto', 'images':{k:{'file':k+'.png','origin':'observed','landmarks':{'center':[.5,.5]}} for k in ('front','side')}}
