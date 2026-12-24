@@ -10,6 +10,8 @@ from .catalog import BASE, VERSION, digest, doctor, read, select, settings
 
 
 def register(mcp, root):
+    from .queue.api import register as register_queue
+    register_queue(mcp, root)
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=True, destructiveHint=False,
         idempotentHint=True, openWorldHint=False,
@@ -21,15 +23,17 @@ def register(mcp, root):
             "generators": components.GENERATORS,
             "ornament_recipe": "get_guidance(ornaments), get_guidance(part-assembly)",
             "character_planner": "plan_components",
+            "part_repair": {"manual": "repair_asset", "queue": "queue_repair", "guidance": "part-assembly"},
+            "multiview": {"input": "views", "strategies": ["auto", "review", "synthesis"], "guidance": "part-assembly"},
             "routing": {"tool": "recommend_tools", "goals": routing.GOALS},
             "sources": list(planning.ROUTES),
             "targets": list(planning.TARGETS),
             "optional": sorted(planning.EXTRAS),
             "parts": sorted(planning.BUDGETS.keys() - {"body"}),
             "quality": ["auto", "preview", "standard", "high", "production"],
-            "remesh": {"default": "cumesh", "selected": settings(root)["remesh_backend"], "alternatives": ["cgal", "wtivo"], "wtivo_cpu_limit": settings(root)["wtivo_cpu_limit"], "body_triangle_budget": planning.BUDGETS["body"], "configuration": "operator-owned workspace/settings.json; create a new project to switch"},
+            "remesh": {"default": "cumesh", "selected": settings(root)["remesh_backend"], "alternatives": ["cgal", "wtivo"], "wtivo_cpu_limit": settings(root)["wtivo_cpu_limit"], "body_triangle_budget": planning.BUDGETS["body"], "component_triangle_defaults": planning.BUDGETS, "per_step_inputs": ["triangle_budget", "max_triangle_budget"], "adaptive_backend": "cumesh", "configuration": "operator-owned workspace/settings.json; create a new project to switch"},
             "imports": str(root / "imports"),
-            "workflow": "check_environment, inspect_reference and plan_components for new characters or plan_workflow, create_project, explicit user brief approval, approve_project, run_next_step. Poll get_status. Inspect get_evidence then review_step. Repeat until export_project.",
+            "workflow": "check_environment, inspect_reference and plan_components for new characters or plan_workflow, create_project, explicit user brief approval, approve_project, queue_create, queue_plan, queue_resume, queue_wait or manual run_next_step and get_status. Inspect get_evidence then review_step. Repeat until export_project.",
             "templates": list(planning.TEMPLATES),
             "skills": [
                 p.parent.name
@@ -229,7 +233,7 @@ def register(mcp, root):
         idempotentHint=False, openWorldHint=False,
     ))
     def run_next_step(job: str, inputs: dict | None = None) -> dict:
-        """Start one worker. Supply named JSON objects from get_status. Optional edited FBX, ready part and dense GLB are imports filenames. High-confidence bundled anatomy suggestions can supply the default walk bone_map and split plane. Manual input overrides the suggestion; custom clips need a bone_map. Use variation 1-9999 for a fresh PixelArtistry candidate."""
+        """Start one worker. Supply named JSON objects from get_status. Optional edited FBX, ready part and dense GLB are imports filenames. High-confidence bundled anatomy suggestions can supply the default walk bone_map and split plane. Manual input overrides the suggestion; custom clips need a bone_map. Use variation 1-9999 for a fresh PixelArtistry candidate. PixelArtistry generate/part accepts integer triangle_budget and max_triangle_budget (100-500000). Explicit target alone is fixed. With CuMesh, a higher maximum allows bounded measured retries."""
         return flow.start(root, job, inputs)
 
     @mcp.tool(annotations=ToolAnnotations(
@@ -237,7 +241,7 @@ def register(mcp, root):
         idempotentHint=False, openWorldHint=False,
     ))
     def repair_asset(job: str, options: dict) -> dict:
-        """Try Blender repair of a rejected generated mesh. Options include method and target_triangles."""
+        """Repair a rejected generated body or part. Body options include method and target_triangles; parts accept scoped patch or validated replacement import (bounds, joins, tolerance, file)."""
         return flow.start(root, job, repair=options)
 
     @mcp.tool(annotations=ToolAnnotations(
@@ -310,9 +314,9 @@ def register(mcp, root):
         readOnlyHint=False, destructiveHint=True,
         idempotentHint=False, openWorldHint=False,
     ))
-    def review_step(job: str, attempt: int, decision: str, findings: str) -> dict:
+    def review_step(job: str, attempt: int, decision: str, findings: str, views:dict|None=None) -> dict:
         """After actual inspection choose approve, revise or stop for the pending attempt."""
-        return flow.review(root, job, attempt, decision, findings)
+        return flow.review(root, job, attempt, decision, findings, views=views)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True,
@@ -325,6 +329,7 @@ def register(mcp, root):
         findings: str,
         defects: list[str] | None = None,
         explore: bool = False,
+        views:dict|None=None,
     ) -> dict:
         """After reviewing all four images, rate identity, silhouette, surface, fit (0-100). Defects or any score below 80 require revision unless a better passing candidate exists. Explore to request another variant while retaining this one."""
         return flow.review(
@@ -336,6 +341,7 @@ def register(mcp, root):
             scores=scores,
             defects=defects,
             explore=explore,
+            views=views,
         )
 
     @mcp.tool(annotations=ToolAnnotations(

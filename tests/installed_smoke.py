@@ -29,6 +29,11 @@ async def main(home):
             tools = {t.name for t in (await client.list_tools()).tools}
             assert {
                 "get_status",
+                "queue_plan",
+                "queue_resume",
+                "queue_wait",
+                "queue_abort",
+                "queue_repair",
                 "recommend_tools",
                 "inspect_reference",
                 "plan_components",
@@ -41,16 +46,27 @@ async def main(home):
                 "compare_components",
                 "export_project",
             } <= tools
+            created = await client.call_tool("queue_create", {"name":"installed"})
+            assert not created.isError and json.loads(created.content[0].text)["mode"] == "paused"
             caps = await client.call_tool("get_capabilities", {})
             info = caps.structuredContent or json.loads(caps.content[0].text)
             assert not caps.isError and info["remesh"]["selected"] == "cumesh"
             assert info["remesh"]["body_triangle_budget"] == 19000
+            assert info["remesh"]["per_step_inputs"] == ["triangle_budget", "max_triangle_budget"]
+            assert info["part_repair"]["queue"] == "queue_repair"
+            assert info["multiview"]["input"] == "views"
+            plan = await client.call_tool("plan_workflow", {"source":"image", "target":"animated", "parts":["head"], "quality":"high"})
+            assert not plan.isError
+            body = next(s for s in plan.structuredContent["result"] if s["stage"] == "generate")
+            head = next(s for s in plan.structuredContent["result"] if s["stage"] == "part")
+            assert (body["triangles"], body["max_triangle_budget"]) == (19000,19000)
+            assert (head["triangles"], head["max_triangle_budget"]) == (4500,19000)
             for topic in ("character-guide", "baseline", "secondary-physics-guide", "fit"):
                 response = await client.call_tool("get_guidance", {"topic": topic})
                 assert not response.isError and response.content[0].text, topic
             for name in skills:
                 response = await client.call_tool("get_guidance", {"topic": name})
-                assert not response.isError and name in response.content[0].text
+                assert not response.isError and name in response.content[0].text, (name, response.content[0].text[:300])
             plan = await client.call_tool(
                 "plan_workflow",
                 {

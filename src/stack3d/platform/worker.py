@@ -9,11 +9,13 @@ import time
 import traceback
 from pathlib import Path
 
-from filelock import FileLock
+import psutil
+from filelock import FileLock, ReadWriteLock
 
 from ..blender import Blender
 from ..storage import atomic
-from . import dispatch
+from . import dispatch, multiview, part_repair
+from .queue.runtime import heartbeat
 from .stages import Stage
 from .catalog import (
     BASE,
@@ -60,7 +62,7 @@ def run(argv):
     )
 
 
-def adapter(spec, path, s, inputs):
+def adapter(spec, path, s, inputs, view_set=None):
     result = path / OUTPUT[spec["stage"]]
     request = path / "brief.json"
     previous = s["history"][:-1]
@@ -89,6 +91,11 @@ def adapter(spec, path, s, inputs):
             "notes": previous[-1].get("findings", "") if previous else "",
         },
     )
+    if view_set:
+        brief=read(request)
+        brief["references"]=[str(path/f"reference_{key}.png") for key in view_set["views"]]
+        brief["reference_set"]=view_set
+        atomic(request,brief)
     run(
         [
             x.replace("{brief}", str(request)).replace("{output}", str(result))
@@ -111,16 +118,25 @@ def execute(root, path, s):
     for previous in s["history"][:-1]:
         if previous["decision"] == "approve":
             check_files(previous)
-    if stage == "repair":
-        rejected = next(
-            a
-            for a in reversed(s["history"])
-            if a["decision"] == "revise" and a["index"] == s["index"]
-        )
+    inputs=params["inputs"]
+    component=catalog(root).get(a["component"],{})
+    refs,view_set=multiview.prepare(root,path,s,inputs,component)
+    if a.get("repair_source") and stage=="part":
+        original=s["history"][a["repair_source"]-1]
+        check_files(original)
+        files=part_repair.execute(root,path,a,original,params["repair"],cfg["blender"],run)
+    elif stage == "repair":
+        rejected = s["history"][a["repair_source"] - 1]
         check_files(rejected)
-        Blender(cfg["blender"]).repair(
-            rejected["files"]["asset"], path, params["repair"]
-        )
+        options = dict(params["repair"])
+        cap = a.get("triangles")
+        from ..adapters.pixelartistry.budget_policy import body_repair_target
+        options["target_triangles"] = body_repair_target(options.get("target_triangles"), cap)
+        Blender(cfg["blender"]).repair(rejected["files"]["asset"], path, options)
+        if cap is not None:
+            from ..adapters.pixelartistry.graph_compile import glb_triangle_count
+            if glb_triangle_count(path / "asset.glb") > cap:
+                raise ValueError("Repair output exceeds accepted source triangle limit")
         files = {"asset": path / "asset.glb", "technical": path / "technical.json"}
     else:
         component = catalog(root)[a["component"]]
@@ -132,9 +148,10 @@ def execute(root, path, s):
         if component.get("builtin"):
             files = Stage(root, path, s, stage, params["inputs"], cfg, run).execute()
         else:
-            files = adapter(component, path, s, params["inputs"])
+            files = adapter(component, path, s, inputs,view_set)
             if stage == "part":
                 files = {"piece": files["asset"]}
+    files.update(refs)
     for p in files.values():
         if (
             not p.resolve(strict=True).is_relative_to(path.resolve())
@@ -211,9 +228,9 @@ def execute(root, path, s):
     subject = files.get("piece", files.get("asset"))
     if (
         subject is not None
-        and cfg["previews"]
+        and (cfg["previews"] or refs or a.get("repair_source"))
         and shutil.which(cfg["blender"])
-        and stage != "repair"
+        and (stage != "repair" or refs)
     ):
         run(
             [
@@ -236,6 +253,11 @@ def execute(root, path, s):
         p = path / (view + ".png")
         if p.is_file():
             files[view] = p
+    if refs or ("patch" in files):
+        if not multiview.ANGLES.keys()<=files.keys():
+            raise ValueError("Four rendered views required")
+        if refs:
+            multiview.compare(path,files)
     return {k: str(p) for k, p in files.items()}
 
 
@@ -251,10 +273,13 @@ def work_once(root, job, n, token=None):
             ):
                 return
             a = s["history"][-1]
-            a.update(worker_entered=time.time(), pid=os.getpid())
+            a.update(worker_entered=time.time(), pid=os.getpid(), birth=psutil.Process().create_time())
             atomic(work / "project.json", s)
         try:
-            with FileLock(str(root / "compute.lock"), timeout=14400):
+            gate = ReadWriteLock(root / "compute.sqlite3", timeout=14400, is_singleton=False)
+            queued = a.get("queue_token")
+            pulse = heartbeat(work / f"v{n:03}") if queued else contextlib.nullcontext()
+            with pulse, (gate.read_lock() if queued else gate.write_lock()):
                 started = time.monotonic()
                 files = execute(root, work / f"v{n:03}", s)
                 a["compute_seconds"] = round(time.monotonic() - started, 2)

@@ -12,6 +12,8 @@ from stack3d.quality.export_quality import glb_document
 
 from ..storage import atomic
 from . import dispatch
+from .queue import branches
+from ..adapters.pixelartistry.budget_policy import resolve_budget
 from .planning import CHECKS, TEMPLATES, plan, prompts
 from .evidence import (
     anatomy_input,
@@ -122,7 +124,7 @@ def create(
 def status(root, job):
     s = reconcile(root, job)
     current = s["plan"][s["index"]] if s["index"] < len(s["plan"]) else None
-    last = s["history"][-1] if s["history"] else None
+    last = branches.latest(s,s["index"]) or (s["history"][-1] if s["history"] else None)
     action = {
         "draft": "approve_project",
         "ready": "run_next_step",
@@ -154,7 +156,8 @@ def status(root, job):
         last_attempt=last,
         asset=current_asset(s),
         attempts=len(s["history"]),
-        remaining=len(s["plan"]) - s["index"],
+        remaining=len(s["plan"]) - len(branches.approved(s)),
+        pending_reviews=[a["attempt"] for a in s["history"] if a["decision"]=="pending" and a.get("files")],
     )
     if s["status"] == "review" and last and last.get("automatic_inputs_used"):
         check_files(last)
@@ -174,6 +177,9 @@ def status(root, job):
             for k in current["required"]
             if k in TEMPLATES
         }
+        if current["stage"] in ("generate", "part") and current["component"] == "pixelartistry":
+            target, maximum = resolve_budget(current.get("part", "body"), current.get("remesh_backend", "cumesh"))
+            result["input_suggestions"] = {**result.get("input_suggestions", {}), "triangle_budget": target, "max_triangle_budget": maximum}
         if current["stage"] == "prepare" and any(
             step["stage"] == "part" for step in s["plan"]
         ):
@@ -223,7 +229,8 @@ def reopen_part(root, job, attempt, part, findings, recrop=False):
         s = load(root, job)
         if (
             s["status"] not in ("review", "failed", "revise")
-            or len(s["history"]) != attempt
+            or not 1 <= attempt <= len(s["history"])
+            or branches.latest(s,s["index"]) != s["history"][attempt-1]
             or not findings.strip()
             or s["plan"][s["index"]]["stage"] not in ("assemble", "part")
         ):
@@ -249,7 +256,7 @@ def reopen_part(root, job, attempt, part, findings, recrop=False):
             ) >= s["max_attempts"]:
                 raise ValueError("Attempt limit for dependent stage")
         if s["status"] == "review":
-            s["history"][-1].update(decision="revise", findings=findings)
+            s["history"][attempt-1].update(decision="revise", findings=findings)
         if current["stage"] == "assemble":
             s["resume_assembly"] = end
         for a in s["history"]:
@@ -265,21 +272,28 @@ def reopen_part(root, job, attempt, part, findings, recrop=False):
 
 
 def review(
-    root, job, attempt, decision, findings, *, scores=None, explore=False, defects=None
+    root, job, attempt, decision, findings, *, scores=None, explore=False, defects=None, views=None
 ):
     work = folder(root, job)
     with lock(work):
         s = load(root, job)
+        if 1 <= attempt <= len(s["history"]) and s["status"] in ("review","ready","revise","failed"):
+            candidate = s["history"][attempt - 1]
+            if candidate["decision"] == "pending" and candidate.get("queue_token"):
+                branches.focus(s,candidate["index"])
         if (
             s["status"] != "review"
-            or len(s["history"]) != attempt
+            or not 1 <= attempt <= len(s["history"])
+            or branches.latest(s,s["index"]) != s["history"][attempt-1]
             or decision not in ("approve", "revise", "stop")
             or not findings.strip()
         ):
             raise ValueError(
                 "Review the pending attempt number with findings and approve, revise or stop"
             )
-        a = s["history"][-1]
+        a = s["history"][attempt-1]
+        if views is not None:
+            a["view_findings"]=views
         if scores is not None:
             if a["stage"] not in (
                 "generate",
@@ -311,9 +325,25 @@ def review(
                 and x["decision"] in ("pending", "revise")
                 and x.get("inputs_from") == a.get("inputs_from")
                 and x.get("scores")
+                and x.get("digests",{}).get("reference_set")==a.get("digests",{}).get("reference_set")
+                and x.get("repair_source")==a.get("repair_source")
                 and not x["defects"]
                 and min(x["scores"].values()) >= 80
             ]
+            from .multiview import approval_gate
+            def eligible_for_approval(candidate):
+                try:
+                    check_files(candidate)
+                    approval_gate(candidate)
+                    return not automatic_review_block(candidate)
+                except (ValueError, OSError):
+                    return False
+            # A scored exploration may retain an incomplete candidate but never
+            # rank it above a fully inspected passing candidate.
+            if not explore or exhausted(s):
+                eligible = [x for x in eligible if eligible_for_approval(x)]
+                if not eligible and min(scores.values()) >= 80 and not a["defects"]:
+                    approval_gate(a)
             decision = "revise"
             if eligible and (not explore or exhausted(s)):
                 winner = max(
@@ -331,14 +361,17 @@ def review(
                     findings = winner["findings"]
         if decision == "approve":
             check_files(a)
+            from .multiview import approval_gate
+            approval_gate(a)
             block = automatic_review_block(a)
             if block:
                 raise ValueError(block)
             if a["stage"] == "part" and "resume_assembly" in s:
                 s["index"] = s.pop("resume_assembly")
+                s["status"] = "ready"
             else:
-                s["index"] += 1
-            s["status"] = "complete" if s["index"] == len(s["plan"]) else "ready"
+                a["decision"] = "approve"
+                branches.advance(s)
         else:
             s["status"] = "stopped" if decision == "stop" or exhausted(s) else "revise"
         a.update(decision=decision, findings=findings)
@@ -352,24 +385,47 @@ def fail(s, error):
     s["status"] = "stopped" if exhausted(s) else "failed"
 
 
-def start(root, job, inputs=None, repair=None, *, sync=False):
+def repair_source(s, index, attempt=None):
+    """Immutable rejected generation; retry authorization is a separate attempt."""
+    stage = s["plan"][index]["stage"]
+    return next((a for a in reversed(s["history"])
+                 if a["index"] == index and a["stage"] == stage
+                 and not a.get("repair_source") and a["decision"] == "revise"
+                 and (attempt is None or a["attempt"] == attempt)), None)
+
+
+def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
     work = folder(root, job)
     inputs = dict(inputs or {})
     reconcile(root, job)
     with lock(work):
         s = load(root, job)
-        if s["status"] not in ("ready", "revise", "failed"):
+        if claim:
+            if len(s["history"]) != claim["before"]:
+                raise ValueError("Project changed after reservation")
+            branches.select(s,claim["index"])
+        if s["status"] not in ("ready", "revise", "failed") or exhausted(s):
             raise ValueError("Check get_status before advancing")
         step = s["plan"][s["index"]]
         if repair is not None:
-            if step["stage"] != "generate" or not any(
-                a["decision"] == "revise" and a["index"] == s["index"]
-                for a in s["history"]
-            ):
-                raise ValueError("Repair requires a rejected unrigged generation")
+            original = repair_source(s, s["index"], claim.get("repair_source") if claim else None)
+            if step["stage"] not in ("generate","part") or not original:
+                raise ValueError("Repair requires a rejected unrigged generation or part")
+            if claim and branches.latest(s,s["index"])["attempt"]!=claim["repair_after"]:
+                raise ValueError("Stale repair request")
+            check_files(original)
+            # Keep the actual rejected component's budget, not the plan default.
+            # CuMesh may have chosen a larger effective budget during recovery.
+            repair_budget = original.get("triangles", step.get("triangles"))
+            if original.get("files", {}).get("remesh"):
+                report = read(Path(original["files"]["remesh"]))
+                from ..adapters.pixelartistry.budget_policy import accepted_cap
+                repair_budget = accepted_cap(report, repair_budget)
             step = {
                 **step,
-                "stage": "repair",
+                "triangles": repair_budget,
+                "repair_source":original["attempt"],
+                "stage": "part" if step["stage"]=="part" else "repair",
                 "component": "blender-repair",
                 "required": [],
                 "checks": CHECKS["repair"],
@@ -401,7 +457,7 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
         if step["stage"] == "ornaments":
             from .ornaments import validate
             inputs["ornaments"] = validate(inputs["ornaments"], s.get("components"))
-        if step["stage"] != "repair":
+        if repair is None:
             spec = catalog(root).get(step["component"])
             if not spec or fingerprint(spec) != step["fingerprint"]:
                 raise ValueError("Restore the pinned adapter or create a new project")
@@ -417,7 +473,10 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
             variation = inputs.get("variation", 0)
             if type(variation) is not int or not 0 <= variation <= 9999:
                 raise ValueError("Use variation 0 to 9999")
-            step = {**step, "variation": variation}
+            target, maximum = resolve_budget(step.get("part", "body"), step.get("remesh_backend", "cumesh"), inputs.get("triangle_budget"), inputs.get("max_triangle_budget"))
+            step = {**step, "variation": variation, "triangles": target, "max_triangle_budget": maximum}
+        elif "triangle_budget" in inputs or "max_triangle_budget" in inputs:
+            raise ValueError("Triangle budgets apply only to PixelArtistry generate and part stages")
         n = len(s["history"]) + 1
         path = work / f"v{n:03}"
         path.mkdir(exist_ok=True)
@@ -433,8 +492,13 @@ def start(root, job, inputs=None, repair=None, *, sync=False):
                 p["attempt"]
                 for p in s["history"]
                 if p["decision"] == "approve" and p["index"] < s["index"]
+                and (not step.get("part") or p.get("part") in (None,step["part"]))
             ],
         }
+        if claim:
+            a["queue_token"] = claim["token"]
+        if repair is not None:
+            a["repair_options"]=repair
         if automatic:
             a["automatic_inputs_used"] = automatic
         atomic(path / "inputs.json", {"inputs": inputs, "repair": repair})

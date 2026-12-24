@@ -21,6 +21,7 @@ def main():
     p.add_argument('--comfy',type=Path, default=Path(sys.executable).parents[2]/'ComfyUI')
     args = p.parse_args()
     path = Path(__file__).resolve().parents[2] / 'src/stack3d/adapters/pixelartistry/remesh_node.py'
+    sys.path.insert(0, str(path.parent))
     spec = importlib.util.spec_from_file_location('stack3d_native_remesh',path)
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     obj = trimesh.creation.icosphere(subdivisions=4, radius=.5)

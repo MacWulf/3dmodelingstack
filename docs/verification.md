@@ -11,6 +11,12 @@ python tests/distribution_smoke.py
 
 The offline suite covers project recovery, adapter selection, MCP requests and annotations, geometry validation, motion policy, PartCrafter export and remesh graph routing and backend selection. Windows runs the Task Scheduler checks. The installer check verifies the ZIP checksum, installs outside the checkout, starts the generated stdio plugin, checks guidance and tools, updates the installation, then uninstalls while preserving an import.
 
+## Queue integration
+
+Run `python tests/queue_control_smoke.py` from the installed development environment. The test starts two slow local adapters in a temporary workspace. It terminates only the disposable scheduler, rebuilds the MCP server to recover ownership, checks the active attempt and heartbeat, edits pending work, cancels one worker and aborts the other. The adapters are fixtures.
+
+With Blender on PATH, run `python tests/queue_smoke.py`. The test builds a textured beacon, starts the queue over stdio and disconnects. After reconnect it rejects the first material edit, retries, approves the second edit and verifies automatic progression through GLB validation and export. The three review decisions are scripted. This test exercises real Blender and detached workers. GPU inference, host-driven visual review and release acceptance require separate runs.
+
 ## Native checks
 
 With Blender and Godot on PATH, run the following from the installed development environment. The secondary motion check requires Bash and Godot 4.8.
@@ -43,3 +49,11 @@ For the optional browser check, install Python Playwright in the development env
 Run `python tests/native/hybrid_smoke.py <workspace>/three-0.180.0.tgz` with Blender and Node.js available. This offline test imports a synthetic host and replacement hand, performs mirrored cuts, fits all six generator types, revises the recipe, rigs the named parts, checks rigid motion at 33 samples and verifies the exported GLB. The fixture does not test image inference or certify visual quality.
 
 For the installed worker gate, use a fresh disposable installation and run `python tests/native/hybrid_mcp_smoke.py <installed-home> <three-archive> <chromium-executable> <blender-executable>` with Node and Python Playwright available. This calls the actual installed stdio server, tests the calibrated geometry tool, runs real worker attempts including a recipe revision and recovery from an invalid carrier name, checks rigid bindings during 33 animation samples, exports the finished project and loads it with Chromium offline. On Windows the worker needs the normal Task Scheduler permissions described in installation.md. The test deliberately uses synthetic fixtures, not a model-quality benchmark.
+
+### Marcelline GPU validation, 2026-12-24
+
+Windows, RTX 4080 Laptop GPU, Blender 5.2.3 and Godot 4.7.2. Started from 9e21ede with the original reference, isolated custom rig, explicit walk mapping, coherent head split and High CuMesh route. A separate cancellation trial terminated the preparation worker. In the main run all seven queue items completed in 1,400 seconds. Six project reviews passed, three candidates were rejected and one repair worker failed. The connected agent inspected rendered views and samples and submitted the decisions. No user prompts were required. The agent invoked four repair attempts outside queue dispatch through MCP and updated the queued walk from measured sole positions.
+
+The first generated GLB had 146 open edges and 102 non-manifold edges after welding. The first repair exposed an unavailable Blender node. A voxel-only attempt produced a visibly fragmented mesh. The two-stage repair yielded one closed 18,500-triangle component. A smaller bake cage did not remove minor skirt texture marks. Technical approval excludes final art acceptance.
+
+The split GLB has 18,652 triangles, two skinned primitives and a 1.25-second loop. The seam test measured 76 pairs over 33 poses with zero gap. A 61-sample Blender readback found zero unweighted vertices and zero loop gap. Godot preserved the clip over 151 poses and 23 joints. No terrain traversal or normal-map validation. The repair code changed during this run. Scheduler readback was corrected after completion and rechecked against the saved project without re-running inference. This is diagnostic evidence, not an uninterrupted release test on a single revision.

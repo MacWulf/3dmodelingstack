@@ -26,7 +26,7 @@ class RemeshTests(unittest.TestCase):
             self.assertEqual(nodes[342]["type"], "Stack3DBakedFile")
             self.assertEqual(nodes[342]["inputs"][0]["name"], "file")
             self.assertEqual(nodes[327]['type'], 'Stack3DRemesh')
-            self.assertEqual(nodes[327]['widgets_values'], [backend,1024,19000,'body'])
+            self.assertEqual(nodes[327]['widgets_values'], [backend,1024,19000,'body',19000])
             self.assertIn([3,327,0,333,0,'MESH'], data['links'])
             self.assertIn([5,327,1,337,0,'MESH'], data['links'])
             self.assertIn([6,333,0,341,0,'FILE_3D_GLB'], data['links'])

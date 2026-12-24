@@ -1,19 +1,11 @@
 """Shared recipe identifiers for the MCP planner and the isolated model venv."""
 
 # Body uses the reviewed 19k triangle budget; separate parts have their own budgets.
-BUDGETS = {
-    "body": 19000,
-    "head": 4500,
-    "loincloth": 2000,
-    "arm": 2200,
-    "leg": 2200,
-    "glasses": 1600,
-    "hand": 2400,
-    "foot": 1800,
-    "hair": 2800,
-    "garment": 3000,
-    "accessory": 1500,
-}
+try:
+    from .budget_policy import BUDGETS, resolve_budget
+except ImportError:  # standalone adapter process
+    from budget_policy import BUDGETS, resolve_budget
+
 PROFILES = {
     "preview": (4, 1024),
     "standard": (12, 2048),

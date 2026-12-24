@@ -50,3 +50,9 @@ responsibility; do not auto-accept candidates or assume mesh operations
 produce deterministic creative quality. See [test results](verification.md).
 
 The standalone repair command uses the explicit `--blender` override first, then the Blender path in the selected workspace settings, then system discovery. Select a trusted workspace with `--workspace` or `ASSET_WORKSPACE`. The default is the checkout’s `workspace` directory.
+
+### Repeated project repairs
+
+For a rejected generation, each `repair_asset` attempt uses the most recent rejected **generation** at the same project index. A rejected repair never becomes the source of the next bake. Inspect the new candidate separately. After approval, the scheduler records the winning attempt number even when it differs from the original queue dispatch.
+
+For a fragmented voxel reconstruction, `{"method":"solid_voxel","depth":9,"voxel_fraction":0.004,"target_triangles":18500,"texture_size":2048,"cage_fraction":0.0015,"ray_fraction":0.007}` is an opt-in example. The geometry copy is welded, solid-remeshed and resampled onto a voxel grid before decimation. Baking samples the untouched textured source. Thin features may merge, and a watertight mesh can still have texture transfer defects. Check every view and the exported GLB.

@@ -135,14 +135,60 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
                     await self.check_assets(call, new_asset)
                     await self.check_remote(call, new_asset, remote, provider)
                     await self.check_projects(call)
+                    with patch("stack3d.platform.queue.scheduler.wake"):
+                        await self.check_queue(call)
                     self.assertEqual(
                         covered,
                         set(tools),
                         "Every published tool needs a behavioural protocol test",
                     )
 
+    async def check_queue(self, call):
+        job = (
+            await call(
+                "create_project",
+                dict(
+                    source_file="mesh.glb", source="mesh", target="mesh", brief="verify"
+                ),
+            )
+        )["id"]
+        await call("approve_project", {"job": job})
+        q = {"name": "demo"}
+        item = {"job": job, "index": 0, "id": "verify"}
+        task = {**q, "task": "verify"}
+        self.assertEqual((await call("queue_create", q))["mode"], "paused")
+        await call("queue_plan", {**q, "job": job})
+        await call("queue_clear", q)
+        await call("queue_add", {**q, "item": item})
+        await call("queue_remove", task)
+        await call("queue_add_batch", {**q, "items": [item]})
+        await call(
+            "queue_insert",
+            {**q, "item": dict(item, index=1, id="export"), "position": 0},
+        )
+        await call("queue_move", {**task, "position": 0})
+        await call("queue_update", {**task, "changes": {"priority": 1}})
+        await call("queue_pause", task)
+        await call("queue_resume", task)
+        await call("queue_cancel", task)
+        await call("queue_repair",{**task,"attempt":1,"options":{}},reject="rejected")
+        await call("queue_retry", task)
+        await call("queue_resume", q)
+        await call("queue_stop", q)
+        await call("queue_abort", q)
+        state = await call("queue_status", q)
+        self.assertEqual(state["queues"]["demo"]["mode"], "stopped")
+        self.assertTrue((await call("queue_history", q))["events"])
+        self.assertEqual(
+            (await call("queue_wait", {**q, "after": state["cursor"], "timeout": 0}))[
+                "events"
+            ],
+            [],
+        )
+
     def check_annotations(self, tools):
         readonly = {
+            "queue_status", "queue_history", "queue_wait",
             "asset_status",
             "eligible_providers",
             "remote_operation_status",

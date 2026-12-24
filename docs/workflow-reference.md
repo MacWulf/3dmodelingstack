@@ -92,3 +92,64 @@ See the [verification guide](verification.md) for developer tests and release ch
 ## General asset API scope
 
 The static workflow supports persistent workflow, provider adapter interface, local generator wrapper, imports, version history, visual evidence transport, optional technical limits, Blender processing/export and native engine smoke. Static mesh reconstruction and base color/metallic-roughness rebaking are implemented as reviewable repair candidates. Automatic creative sculpt/animation-ready retopology, general-purpose PBR baking, rig creation, animation synthesis, collision generation and engine performance testing are **not implemented**. Existing material/UV/rig/animation data are imported/exported rather than invented. The architecture leaves these as separate future adapters. See [architecture](architecture.md).
+
+## Continuous execution
+
+Use this route for approved projects created with `create_project`. The separate static asset and remote provider APIs are outside the queue. Each queue is local to one workspace. Project stages and adapter versions stay pinned. Editing a queue cannot add an unplanned character part to an approved brief.
+
+### Start and observe
+
+1. After brief approval, call `approve_project`. Use `queue_create({"name":"build"})` once. It starts paused.
+2. Call `queue_plan({"name":"build","job":"<project UUID>","inputs":{"0":{"file":"hand.glb"}}})` for a project whose first step imports a hand. Omit inputs for steps without parameters. The tool appends unapproved indices plus final export. IDs use `<project UUID>:<index>`. Add other projects the same way.
+3. Call `queue_resume({"name":"build"})`. Inspect `queue_status` for task states, blockers, attempt numbers, scheduler and worker heartbeats. Use `queue_history` for the event log. Pass the snapshot cursor to `queue_wait` and advance to each returned cursor. Each call returns at most 100 events or times out after 0–60 seconds. Process all events. An empty batch means the wait expired.
+4. For a review, use `get_evidence` with the specific job and attempt. Inspect required views or playback, then use `review_step` or `score_candidate`. One project has one writer. If another part is running, submit the decision after that worker finishes. Other projects may run concurrently. Approval unlocks eligible successors. Export rechecks approved evidence automatically. A rejected or failed attempt requires inspection and explicit `queue_retry` within the project budget. Pausing or stopping admission does not stop reconciliation of existing review decisions.
+5. The host agent must be connected to make visual decisions. MCP cannot wake a closed chat. The scheduler keeps working independently and saves review events. Reopening the MCP server restarts dispatch for running queues. Use `queue_resume` after a scheduler failure in an open session. Interrupted reservations fail closed. Retry creates a fresh attempt and retains the old directory.
+
+### Edit without interrupting active work
+
+Use `queue_add` or `queue_insert` with an item like the following. Use `queue_add_batch` with an items array for an atomic edit.
+
+~~~json
+{"id":"head","job":"<project UUID>","index":2,"inputs":{},"priority":5,
+ "depends":["camera-check"],"resources":{"cpu":4,"ram_mib":4096,"gpu":1,"vram_mib":8192},
+ "timeout_seconds":3600}
+~~~
+
+The example assumes an existing camera-check task. Explicit dependencies must reference IDs in the same queue. Cycles, missing IDs and simultaneous ownership by multiple queues are rejected. The pinned project also enforces upstream approvals. Separate parts may run out of order after the base is approved. Assembly waits for every required part. Higher priority wins. Ties use queue creation order then list order. Positions and project indices are zero-based.
+
+Use `queue_move` to reorder, `queue_update` to replace individual fields (including the entire inputs object), and `queue_remove` to delete an inactive task after resolving dependants. Use `queue_clear` to clear waiting and paused tasks. All operations take name, and individual controls take task ID as task.
+
+| Control | Effect |
+|---|---|
+| queue_pause / queue_resume | Suspend new admissions or resume. Optional task targets one waiting item. |
+| queue_stop | Mark stopped and let active attempts drain. Resume explicitly. |
+| queue_cancel | Cancel one pending task or terminate its owned worker and descendants. |
+| queue_abort | Stop admission and request cancellation of all owned active attempts in this queue. |
+| queue_retry | Requeue a failed or cancelled task. A stopped project needs a new plan. |
+
+Cancellation is asynchronous. Wait for the terminal state. A worker that finishes first keeps its review. Pause and stop preserve pending work. Neither freezes a running generator mid-inference.
+
+### Runtime limits
+
+SQLite WAL stores the workspace snapshot and event log. An OS lock selects one scheduler. A persisted claim token links each dispatch to its project attempt. Worker locks and process creation times protect recovery and cancellation. The scheduler checks project state about every 400 ms and the MCP wait checks the local event log every 150 ms. No scheduled client status polling is required.
+
+CPU and memory values are admission reservations, not hardware enforcement. Defaults are one logical CPU and 512 MiB RAM. Set realistic estimates for heavy adapters. Known GPU routes and adapter VRAM minima reserve one exclusive GPU slot. This version targets a single NVIDIA GPU per workspace. Manual project workers take an exclusive compute lock. Separate installations do not share reservations. A zero task timeout adds no queue deadline. Backend and OS timeouts still apply. Keep workspace data local and trusted. Drain workers before upgrading.
+For PixelArtistry generate and part stages, `run_next_step` and queued task inputs accept optional input keys triangle_budget and max_triangle_budget. The first is a per-component nominal target; the latter is a CuMesh-only recovery ceiling. An explicit target alone is fixed. Defaults and selected budgets are recorded in the status, attempt and remesh evidence. See the character guide for bounded measured retry thresholds.
+
+
+### Scoped component repairs and re-imports
+
+Reject the exact part attempt with `review_step(..., decision="revise")` before repairing. For a manually managed project use `repair_asset(job, options)`; for an active queue use `queue_repair(name, task, attempt, options)` (or pre-plan a bounded `repairs` list with `queue_update`). Do not start a parallel manual worker for a queued project. The queue retains the same task and downstream dependencies, and a rejected repair can be retried from the immutable rejected original. The queue pins that source separately from the latest authorization attempt, so a failed repair can be retried without regenerating the source. Scope checks compare oriented faces, material/texture bindings, UVs, colors and corner normals outside the edit. The actual GLB bytes are also checked for outside tangent vectors, handedness and texture sampler/UV bindings; internal Blender patches preserve the original outside tangent basis and sampler declarations rather than dropping them. Unknown rendering extensions, custom attributes, unsupported material graphs and ambiguous tangent frames fail closed. Oriented triangle correspondence uses bounded numerical tolerances for geometry, UVs, colors and effective normals rather than rounded hash equality; ambiguous matches and reversed winding are refused independently of authored shading normals. Degenerate or numerically unprovable triangles outside the requested scope are rejected before patching; expand the scope to include the defect or regenerate, never silently delete untouched geometry. Missing normals are compared as effective flat normals. Mixed explicit/implicit tangent primitives retain their original outside accessor presence, splitting only output index groups when needed. Existing zero tangents are reported as visual-review advisories, not repaired or approved automatically.
+
+Options for a static part:
+- `method`: `patch` (local removal, smoothing or color change) or `import` (an edited replacement GLB in the workspace imports folder).
+- `bounds`: two world-space `[x,y,z]` corners identifying the edit. `joins`: one or more measured attachment landmarks outside the bounds; `tolerance`: positive world-space distance, at most 0.01.
+- For `patch`, specify `remove`, `smooth` (0–20 iterations), or `color` (linear RGB floats in [0,1]). For `import`, specify only `file` and the bounds/joins/tolerance.
+
+Repairs use the rejected original's selected triangle budget. They fail closed on changed unrelated triangles, UVs or materials, displaced attachments, a non-static part, invalid topology or a missing imported asset. They produce an auditable separate attempt with the original digest, patch report and four renders. A rejected candidate is never assembled. Record explicit geometry and texture findings for front, side, back and three-quarter views, joins and unverified regions before approval. The operation does not guarantee every possible defect can be repaired; a new generation or a separately edited part may be needed. Whole-body repair is a different API and has different options.
+
+### Multi-view references
+
+Set `views` in the input of an individual generate or part step (including queued input). Its `images` object maps `front`, `side`, `back`, and `threequarter` to `{file, origin, landmarks}`. `file` is a PNG in imports; `origin` is `observed` or `inferred`; landmark coordinates are normalized image coordinates in [0,1]. Supply matching observed square images (max 4096 pixels), upright orthographic framing and common labeled landmarks. Inferred proposals can be resampled to the observed front resolution; the original and normalized dimensions and hashes are retained. Front is required and must be observed. Mark occluded details and do not treat inferred views as ground truth. Optional `infer_from` can supply missing views from a rejected aligned attempt of that exact stage.
+
+`strategy: auto` uses synthesis only with an explicitly multiview-capable registered adapter; otherwise references support visual comparison only. `strategy: synthesis` requires that adapter and at least two views. The built-in PixelArtistry/TRELLIS.2 single-image route does not magically become a native multi-view generator. `strategy: review` is valid for comparing any supported generator's renders. `reason` is required. Review the `reference_set` and `view_report` evidence. Silhouette IoU and pixel error are measured only on suitable alpha masks and do not replace visual assessment or prove occluded geometry. Approve only after inspecting all four renders and separately recording findings as above. The same references and original digest are carried into a targeted repair.
