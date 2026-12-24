@@ -96,4 +96,3 @@ if __name__=="__main__":
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             test(Path(tmp))
-
