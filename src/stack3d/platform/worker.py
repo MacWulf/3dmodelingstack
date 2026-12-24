@@ -14,7 +14,7 @@ from filelock import FileLock, ReadWriteLock
 
 from ..blender import Blender
 from ..storage import atomic
-from . import dispatch
+from . import dispatch, multiview, part_repair
 from .queue.runtime import heartbeat
 from .stages import Stage
 from .catalog import (
@@ -62,7 +62,7 @@ def run(argv):
     )
 
 
-def adapter(spec, path, s, inputs):
+def adapter(spec, path, s, inputs, view_set=None):
     result = path / OUTPUT[spec["stage"]]
     request = path / "brief.json"
     previous = s["history"][:-1]
@@ -91,6 +91,11 @@ def adapter(spec, path, s, inputs):
             "notes": previous[-1].get("findings", "") if previous else "",
         },
     )
+    if view_set:
+        brief=read(request)
+        brief["references"]=[str(path/f"reference_{key}.png") for key in view_set["views"]]
+        brief["reference_set"]=view_set
+        atomic(request,brief)
     run(
         [
             x.replace("{brief}", str(request)).replace("{output}", str(result))
@@ -113,7 +118,14 @@ def execute(root, path, s):
     for previous in s["history"][:-1]:
         if previous["decision"] == "approve":
             check_files(previous)
-    if stage == "repair":
+    inputs=params["inputs"]
+    component=catalog(root).get(a["component"],{})
+    refs,view_set=multiview.prepare(root,path,s,inputs,component)
+    if a.get("repair_source") and stage=="part":
+        original=s["history"][a["repair_source"]-1]
+        check_files(original)
+        files=part_repair.execute(root,path,a,original,params["repair"],cfg["blender"],run)
+    elif stage == "repair":
         rejected = next(
             a
             for a in reversed(s["history"])
@@ -135,9 +147,10 @@ def execute(root, path, s):
         if component.get("builtin"):
             files = Stage(root, path, s, stage, params["inputs"], cfg, run).execute()
         else:
-            files = adapter(component, path, s, params["inputs"])
+            files = adapter(component, path, s, inputs,view_set)
             if stage == "part":
                 files = {"piece": files["asset"]}
+    files.update(refs)
     for p in files.values():
         if (
             not p.resolve(strict=True).is_relative_to(path.resolve())
@@ -214,9 +227,9 @@ def execute(root, path, s):
     subject = files.get("piece", files.get("asset"))
     if (
         subject is not None
-        and cfg["previews"]
+        and (cfg["previews"] or refs or a.get("repair_source"))
         and shutil.which(cfg["blender"])
-        and stage != "repair"
+        and (stage != "repair" or refs)
     ):
         run(
             [
@@ -239,6 +252,11 @@ def execute(root, path, s):
         p = path / (view + ".png")
         if p.is_file():
             files[view] = p
+    if refs or ("patch" in files):
+        if not multiview.ANGLES.keys()<=files.keys():
+            raise ValueError("Four rendered views required")
+        if refs:
+            multiview.compare(path,files)
     return {k: str(p) for k, p in files.items()}
 
 

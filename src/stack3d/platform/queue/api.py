@@ -112,9 +112,16 @@ def register(mcp, root):
         return edit(name, "clear")
 
     @mcp.tool(annotations=write)
-    def queue_retry(name: str, task: str) -> dict:
+    def queue_repair(name: str, task: str, attempt: int, options: dict) -> dict:
+        """Queue a Blender repair or scoped part import after review_step revise. Retry the same task and keep dependencies."""
+        return edit(
+            name, "repair", task=task, changes={"attempt": attempt, "options": options}
+        )
+
+    @mcp.tool(annotations=write)
+    def queue_retry(name: str, task: str, regenerate: bool = False) -> dict:
         """Requeue failed or cancelled work within the project attempt budget."""
-        return edit(name, "retry", task=task)
+        return edit(name, "retry", task=task, changes={"regenerate": regenerate})
 
     @mcp.tool(annotations=read)
     def queue_status(name: str | None = None) -> dict:

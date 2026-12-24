@@ -171,6 +171,7 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
         await call("queue_pause", task)
         await call("queue_resume", task)
         await call("queue_cancel", task)
+        await call("queue_repair",{**task,"attempt":1,"options":{}},reject="rejected")
         await call("queue_retry", task)
         await call("queue_resume", q)
         await call("queue_stop", q)

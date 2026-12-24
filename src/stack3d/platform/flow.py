@@ -268,7 +268,7 @@ def reopen_part(root, job, attempt, part, findings, recrop=False):
 
 
 def review(
-    root, job, attempt, decision, findings, *, scores=None, explore=False, defects=None
+    root, job, attempt, decision, findings, *, scores=None, explore=False, defects=None, views=None
 ):
     work = folder(root, job)
     with lock(work):
@@ -288,6 +288,8 @@ def review(
                 "Review the pending attempt number with findings and approve, revise or stop"
             )
         a = s["history"][attempt-1]
+        if views is not None:
+            a["view_findings"]=views
         if scores is not None:
             if a["stage"] not in (
                 "generate",
@@ -319,6 +321,8 @@ def review(
                 and x["decision"] in ("pending", "revise")
                 and x.get("inputs_from") == a.get("inputs_from")
                 and x.get("scores")
+                and x.get("digests",{}).get("reference_set")==a.get("digests",{}).get("reference_set")
+                and x.get("repair_source")==a.get("repair_source")
                 and not x["defects"]
                 and min(x["scores"].values()) >= 80
             ]
@@ -339,6 +343,8 @@ def review(
                     findings = winner["findings"]
         if decision == "approve":
             check_files(a)
+            from .multiview import approval_gate
+            approval_gate(a)
             block = automatic_review_block(a)
             if block:
                 raise ValueError(block)
@@ -375,14 +381,18 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
             raise ValueError("Check get_status before advancing")
         step = s["plan"][s["index"]]
         if repair is not None:
-            if step["stage"] != "generate" or not any(
-                a["decision"] == "revise" and a["index"] == s["index"]
-                for a in s["history"]
-            ):
-                raise ValueError("Repair requires a rejected unrigged generation")
+            original=next((x for x in reversed(s["history"]) if x["index"]==s["index"]
+                       and x["stage"]==step["stage"] and not x.get("repair_source")
+                       and x["decision"]=="revise"),None)
+            if step["stage"] not in ("generate","part") or not original:
+                raise ValueError("Repair requires a rejected unrigged generation or part")
+            if claim and branches.latest(s,s["index"])["attempt"]!=claim["repair_after"]:
+                raise ValueError("Stale repair request")
+            check_files(original)
             step = {
                 **step,
-                "stage": "repair",
+                "repair_source":original["attempt"],
+                "stage": "part" if step["stage"]=="part" else "repair",
                 "component": "blender-repair",
                 "required": [],
                 "checks": CHECKS["repair"],
@@ -414,7 +424,7 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
         if step["stage"] == "ornaments":
             from .ornaments import validate
             inputs["ornaments"] = validate(inputs["ornaments"], s.get("components"))
-        if step["stage"] != "repair":
+        if repair is None:
             spec = catalog(root).get(step["component"])
             if not spec or fingerprint(spec) != step["fingerprint"]:
                 raise ValueError("Restore the pinned adapter or create a new project")
@@ -451,6 +461,8 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
         }
         if claim:
             a["queue_token"] = claim["token"]
+        if repair is not None:
+            a["repair_options"]=repair
         if automatic:
             a["automatic_inputs_used"] = automatic
         atomic(path / "inputs.json", {"inputs": inputs, "repair": repair})

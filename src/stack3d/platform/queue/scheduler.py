@@ -25,6 +25,8 @@ def change(event, name, t, state, reason=None, **extra):
             reason=reason,
             attempt=t.get("attempt"),
             token=t.get("token"),
+            operation="repair" if t.get("repair") is not None else t.get("stage"),
+            repair_after=t.get("repair_after"),
         )
 
 
@@ -70,6 +72,19 @@ def reconcile(root, name, t, event, s):
         return
     t["attempt"] = a["attempt"]
     decision = a["decision"]
+    cursor = t.get("repair_cursor", 0)
+    if (
+        decision == "revise"
+        and s["status"] != "stopped"
+        and cursor < len(t.get("repairs", []))
+    ):
+        t.update(
+            repair=t["repairs"][cursor],
+            repair_cursor=cursor + 1,
+            repair_after=a["attempt"],
+        )
+        change(event, name, t, "queued", "Rejected. Next planned repair")
+        return
     if decision == "pending" and a.get("files"):
         change(event, name, t, "review", a.get("checks"))
     elif decision == "pending":
@@ -184,7 +199,9 @@ def launch(root, name, task):
         if task["stage"] == "export":
             result = flow.export(root, task["job"])
         else:
-            flow.start(root, task["job"], task["inputs"], claim=task)
+            flow.start(
+                root, task["job"], task["inputs"], repair=task.get("repair"), claim=task
+            )
             return
     except Exception as exc:  # noqa: BLE001 - contain a single project failure
         # A dispatch may already have persisted the attempt. Reconcile by token.

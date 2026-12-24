@@ -31,6 +31,7 @@ class Task(BaseModel):
     priority: int = 0
     resources: Resources = Field(default_factory=Resources)
     timeout_seconds: Count = 0
+    repairs: list[dict] = Field(default_factory=list, max_length=15)
 
 
 def prerequisites(plan, index):
@@ -51,6 +52,8 @@ def prepare(root, data):
     if i > len(s["plan"]) or s["status"] in ("draft", "stopped"):
         raise ValueError("Use an approved project and valid step index")
     step = (s["plan"] + [{"stage": "export", "component": "export"}])[i]
+    if t["repairs"] and step["stage"] not in ("generate", "part"):
+        raise ValueError("Repair plans require a generation or part")
     spec = catalog.catalog(root).get(step["component"], {})
     r = t["resources"]
     minimum = int(spec.get("min_vram_gb", 0) * 1024)
@@ -133,7 +136,34 @@ def edit(root, name, op, task=None, items=None, position=None, changes=None):
             if not t:
                 raise ValueError("Unknown task")
             current = t["state"]
-            if op == "cancel" and current in ACTIVE:
+            if op == "repair":
+                if current not in ("failed", "review", "queued", "running", "starting") or t["stage"] not in (
+                    "part",
+                    "generate",
+                ):
+                    raise ValueError("Select rejected generation or part")
+                s = flow.load(root, t["job"])
+                prior = next(
+                    (x for x in reversed(s["history"]) if x["index"] == t["index"]),
+                    None,
+                )
+                if (
+                    not prior
+                    or prior["attempt"] != changes["attempt"]
+                    or prior["decision"] not in ("revise", "failed")
+                    or s["status"] == "stopped"
+                    or prior.get("queue_token") != t.get("token")
+                ):
+                    raise ValueError(
+                        "Review and reject the current attempt before repair"
+                    )
+                t.update(
+                    state="queued",
+                    reason=None,
+                    repair=changes["options"],
+                    repair_after=prior["attempt"],
+                )
+            elif op == "cancel" and current in ACTIVE:
                 t["state"] = "cancelling"
             elif current not in EDITABLE:
                 raise ValueError("Active work or evidence is immutable")
@@ -155,11 +185,17 @@ def edit(root, name, op, task=None, items=None, position=None, changes=None):
                 "resources",
                 "depends",
                 "timeout_seconds",
+                "repairs",
             }:
                 spec = {k: t[k] for k in Task.model_fields}
                 t.update(prepare(root, {**spec, **changes}))
+                if "repairs" in changes:
+                    t["repair_cursor"] = 0
                 t["state"] = current
             elif op == "retry" and current in ("failed", "cancelled"):
+                if changes and changes.get("regenerate"):
+                    t.pop("repair", None)
+                    t.pop("repair_after", None)
                 t.update(state="queued", reason=None)
             elif op == "pause" and current == "queued":
                 t["state"] = "paused"

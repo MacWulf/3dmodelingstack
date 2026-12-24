@@ -312,9 +312,9 @@ def register(mcp, root):
         readOnlyHint=False, destructiveHint=True,
         idempotentHint=False, openWorldHint=False,
     ))
-    def review_step(job: str, attempt: int, decision: str, findings: str) -> dict:
+    def review_step(job: str, attempt: int, decision: str, findings: str, views:dict|None=None) -> dict:
         """After actual inspection choose approve, revise or stop for the pending attempt."""
-        return flow.review(root, job, attempt, decision, findings)
+        return flow.review(root, job, attempt, decision, findings, views=views)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True,
@@ -327,6 +327,7 @@ def register(mcp, root):
         findings: str,
         defects: list[str] | None = None,
         explore: bool = False,
+        views:dict|None=None,
     ) -> dict:
         """After reviewing all four images, rate identity, silhouette, surface, fit (0-100). Defects or any score below 80 require revision unless a better passing candidate exists. Explore to request another variant while retaining this one."""
         return flow.review(
@@ -338,6 +339,7 @@ def register(mcp, root):
             scores=scores,
             defects=defects,
             explore=explore,
+            views=views,
         )
 
     @mcp.tool(annotations=ToolAnnotations(
