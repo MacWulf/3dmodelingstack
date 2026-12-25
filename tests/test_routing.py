@@ -119,6 +119,8 @@ class Routing(unittest.TestCase):
         self.assertEqual(route["mode"], "manual-opt-in")
         self.assertFalse(route["automatic_download"])
         self.assertFalse(route["automatic_execution"])
+        for key in ("ardy_adapter", "ardy_setup", "ardy_requirements", "soma_clip_adapter"):
+            self.assertTrue(Path(route["motion_routes"][key]).is_file())
         self.assertTrue(Path(route["optional_proxy_skin"]["script"]).is_file())
         self.assertEqual(set(self.root.rglob("*")), before)
         with patch.object(flow, "validate_glb", return_value={}):

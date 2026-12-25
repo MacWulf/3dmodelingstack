@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import sys
 from stack3d.blender import find_blender
+from stack3d.platform.stages import Stage
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -39,13 +40,16 @@ def run():
         for kind in ("insect", "bird"):
             src = folder / f"fixture-{kind}.glb"
             out = folder / kind
-            call(
-                ROOT / "src/stack3d/engines/blender/correct-ground-contact.py",
-                src,
-                src.with_suffix(".json"),
-                out,
+            out.mkdir()
+            stage = Stage(
+                folder, out, {"source": "animated", "file": src, "history": []},
+                "ground", {"ground": json.loads(src.with_suffix(".json").read_text())},
+                {"blender": blender},
+                lambda cmd: subprocess.run(cmd, check=True, timeout=240),
             )
-            result = json.loads((out / "report.json").read_text())
+            files = stage.ground()
+            assert json.loads(files["deformation"].read_text())["samples"] == 33
+            result = json.loads(files["ground"].read_text())
             assert result["status"] == "review", result
             row = result["attempts"][-1]
             assert row["reimport"]["pass"] and row["reimport"]["support_samples"] > 0
@@ -54,6 +58,18 @@ def run():
             if kind == "bird":
                 assert row["metrics"]["after"]["swing_max_height_pct"] > 30
             print("PASS", kind, row["reimport"])
+        # A second short window lies between base-rate keys. Do not lose it
+        # merely because another foot already has valid support samples.
+        spec = src.with_suffix(".json")
+        cfg = json.loads(spec.read_text())
+        foot = next(iter(cfg["chains"]))
+        cfg["support_windows"][foot] = [[1.625, 1.75], [2.019, 2.023]]
+        spec.write_text(json.dumps(cfg))
+        out = folder / "short-window"
+        call(ROOT / "src/stack3d/engines/blender/correct-ground-contact.py", src, spec, out)
+        result = json.loads((out / "report.json").read_text())
+        assert "skipped" in result["attempts"][0] and result["status"] == "review", result
+        print("PASS short support window", result["attempts"][-1]["factor"])
 
 
 if __name__ == "__main__":

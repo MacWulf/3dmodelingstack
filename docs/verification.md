@@ -123,3 +123,22 @@ flagged 146 stretched edges (maximum 6.91x); hands and texture art still need
 refinement. The normal-map lighting advisory remains. No test assets are
 published. The scope is technical workflow readiness for independent review,
 not final art or universal animal-motion acceptance.
+
+### Motion review regression on Windows
+
+A clean Python 3.11 CPU install with torch 2.7.1, torchvision 0.22.1 and
+the corrected ARDY requirements passed dependency checks. The pinned
+kmd-encode Q8 runtime and local SOMA30 checkpoint produced 120 frames from
+one prompt through the integrated encoder option. On an existing human rig
+and reviewed map, the native animate and ground handlers passed 2,030/2,030
+support measurements with zero sampled penetration. The 33-pose deformation
+check found 146 edges above 2x before correction and 149 afterward (peak
+6.91x). Keep visual acceptance open and inspect the rig before delivery.
+
+The Blender 5.2.3 ground smoke now exercises the stage and deformation report.
+It also verifies automatic rate escalation for a short explicit contact that
+falls between keys. The SOMA smoke checks preservation of an existing
+companion map. The proxy fixture and fractional-key Blender/Godot 4.7.2
+comparison passed, as did 180 unit tests and the ZIP install/update/uninstall
+smoke. These checks do not cover a fresh image-to-export GPU run, interactive
+host decisions or final visual acceptance.

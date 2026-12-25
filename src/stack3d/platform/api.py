@@ -35,7 +35,7 @@ def register(mcp, root):
             "quality": ["auto", "preview", "standard", "high", "production"],
             "remesh": {"default": "cumesh", "selected": settings(root)["remesh_backend"], "alternatives": ["cgal", "wtivo"], "wtivo_cpu_limit": settings(root)["wtivo_cpu_limit"], "body_triangle_budget": planning.BUDGETS["body"], "component_triangle_defaults": planning.BUDGETS, "per_step_inputs": ["triangle_budget", "max_triangle_budget"], "adaptive_backend": "cumesh", "configuration": "operator-owned workspace/settings.json; create a new project to switch"},
             "imports": str(root / "imports"),
-            "workflow": "check_environment, inspect_reference and plan_components for new characters or plan_workflow, create_project, explicit user brief approval, approve_project, queue_create, queue_plan, queue_resume, queue_wait or manual run_next_step and get_status. Inspect get_evidence then review_step. Repeat until export_project.",
+            "workflow": "check_environment, inspect_reference and plan_components for new characters or plan_workflow, create_project, confirm draft matches authorized brief, approve_project, queue_create, queue_plan, queue_resume, queue_wait or manual run_next_step and get_status. Agent inspects evidence and playback, then review_step. Queue includes export. Ask user for final visual acceptance.",
             "templates": list(planning.TEMPLATES),
             "skills": [
                 p.parent.name
@@ -223,7 +223,7 @@ def register(mcp, root):
         idempotentHint=False, openWorldHint=False,
     ))
     def approve_project(job: str) -> dict:
-        """Record explicit user approval of the project brief."""
+        """Confirm the draft matches the user-authorized brief. Ask only if scope is unresolved."""
         return flow.approve(root, job)
 
     @mcp.tool(annotations=ToolAnnotations(

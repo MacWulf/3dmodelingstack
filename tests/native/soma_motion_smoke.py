@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 def run():
     blender = sys.argv[1] if len(sys.argv) > 1 else find_blender()
 
-    def call(script, *args):
-        subprocess.run(
+    def call(script, *args, check=True):
+        return subprocess.run(
             [
                 blender,
                 "-b",
@@ -31,7 +31,7 @@ def run():
                 "--",
                 *map(str, args),
             ],
-            check=True,
+            check=check,
             timeout=120,
         )
 
@@ -84,6 +84,12 @@ def run():
         assert len(data["frames"]) == 2 and all(
             abs(f["pelvis_displacement_by_height"][2]) < 1e-6 for f in data["frames"]
         ), data
+        companion = clip.with_suffix(".bone-map.json")
+        clip.unlink()
+        companion.write_text("protected")
+        proc = call(ROOT / "src/stack3d/engines/blender/soma-motion-to-clip.py",
+                    rig, folder / "source.npz", mapping, clip, check=False)
+        assert proc.returncode and not clip.exists() and companion.read_text() == "protected"
         print("PASS: source absolute hip height is not counted twice")
 
 

@@ -383,7 +383,9 @@ class Stage:
         candidate = Path(result["candidate"]).resolve(strict=True)
         if not candidate.is_relative_to(output.resolve()):
             raise ValueError("Invalid ground correction output")
-        return {"asset": candidate, "ground": report}
+        deformation = self.path / "deformation.json"
+        self.blender("check_motion.py", candidate, deformation)
+        return {"asset": candidate, "ground": report, "deformation": deformation}
 
     def joint(self):
         report = self.path / "report.json"

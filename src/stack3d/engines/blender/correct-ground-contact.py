@@ -5,11 +5,9 @@ reimport checks are required. The source remains untouched.
 """
 
 import argparse
-import functools
 import itertools
 import json
 import math
-import operator
 import sys
 from pathlib import Path
 
@@ -42,6 +40,11 @@ def load(path):
         raise ValueError("Expected an active imported action")
     if any(o.animation_data for o in sc.objects if o != arm):
         raise ValueError("Non-armature animation is not supported")
+    # This bake records pose channels only. Dropping object motion would
+    # silently freeze horizontal travel even if the height audit passed.
+    if any(not curve.data_path.startswith("pose.bones[")
+           for curve in action_curves(arm.animation_data.action)):
+        raise ValueError("Bake armature object animation into the root bone before correction")
     return sc, arm, meshes
 
 
@@ -254,6 +257,29 @@ def action_curves(action):
     ]
 
 
+class UnsampledSupport(ValueError):
+    """Retry at a higher sample density before solving IK."""
+
+
+def explicit_support(cfg, seconds):
+    keys = list(cfg["chains"])
+    contact = np.zeros((len(seconds), len(keys)), dtype=bool)
+    windows = cfg.get("support_windows")
+    if not isinstance(windows, dict) or not any(windows.values()):
+        raise ValueError("Provide landing/support intervals or leave flight unmodified")
+    for foot, ranges in windows.items():
+        if foot not in keys:
+            raise ValueError("Invalid support foot")
+        for start, end in ranges:
+            if not 0 <= start <= end <= seconds[-1] + 1e-6:
+                raise ValueError("Invalid support window")
+            mask = (seconds >= start - 1e-6) & (seconds <= end + 1e-6)
+            if not mask.any():
+                raise UnsampledSupport(f"No key in {foot} support window [{start}, {end}]")
+            contact[:, keys.index(foot)] |= mask
+    return contact
+
+
 def solve(src, cfg, dst, factor):
     sc, a, meshes = load(src)
     m = meshes[0]
@@ -278,50 +304,30 @@ def solve(src, cfg, dst, factor):
     if intervals > 4000:
         raise ValueError("Clip exceeds correction sample budget; split the motion")
     fs = np.linspace(b0, b1, intervals + 1)
+    if mode == "explicit":
+        contact = explicit_support(cfg, (fs - b0) / source_fps)
     outframes = np.arange(len(fs))
     target_fps = intervals * source_fps / (b1 - b0)
     for b in a.pose.bones:
         b.rotation_mode = "QUATERNION"
     regions = contact_regions(a, m, chains, h)
     helpers = [NativeChain(a, ft, ch) for ft, ch in chains.items()]
-    keys = list(chains)
     bases = []
     before = []
-    orient_before = []
     for f in fs:
         sc.frame_set(math.floor(f), subframe=f % 1)
         update()
         bases.append(pose_save(a))
         before.append(metrics(a, m, regions, chains, floor, h))
-        orient_before.append(
-            {b.name: world(a, b).to_quaternion() for b in a.pose.bones}
-        )
     raw = np.array([x[1] for x in before])
     speed = np.abs(np.gradient(raw, axis=0))
     depth = raw - floor
     # Contact classification is independent of root travel. Preserve swing; for walk at least lowest foot is a support, for stand all feet are intended support.
     if mode == "stand":
         contact = np.ones(raw.shape, bool)
-    else:
+    elif mode == "walk":
         contact = (depth < 0.018 * h) & (speed < 0.014 * h / factor)
-        if mode == "walk":
-            contact[np.arange(len(fs)), np.argmin(depth, axis=1)] = True
-    # For flight/landing the intent is explicitly time-keyed; never clamp airborne legs down.
-    if mode == "explicit":
-        contact[:] = False
-        for foot, ranges in cfg["support_windows"].items():
-            if foot not in chains:
-                raise ValueError("Invalid support foot")
-            for start, end in ranges:
-                if not 0 <= start <= end <= (b1 - b0) / source_fps + 1e-6:
-                    raise ValueError("Invalid support window")
-                contact[:, keys.index(foot)] |= (
-                    (fs - b0) / source_fps >= start - 1e-6
-                ) & ((fs - b0) / source_fps <= end + 1e-6)
-    if not contact.any():
-        raise ValueError(
-            "No support samples: leave flight unmodified or specify landing"
-        )
+        contact[np.arange(len(fs)), np.argmin(depth, axis=1)] = True
     a.animation_data_clear()
     for action in list(bpy.data.actions):
         bpy.data.actions.remove(action)
@@ -330,16 +336,12 @@ def solve(src, cfg, dst, factor):
     max_shift = []
     goal_errors = []
     root_changes = []
-    angular_changes = []
     # Preserve original root translation; only allow small vertical support correction for residual body penetration.
 
     for i, f in enumerate(fs):
         sc.frame_set(int(i))
         pose_set(a, bases[i])
         target_pos = [pos(a, hh.foot).copy() for hh in helpers]
-        np.where(
-            contact[i], -depth[i] + 0.0007 * h, np.maximum(0, -depth[i] + 0.0007 * h)
-        )
         # Recompute actual skinned mesh and refine end targets. No forced horizontal travel.
         root0 = pos(a, root).copy()
         err = 0.0
@@ -412,18 +414,6 @@ def solve(src, cfg, dst, factor):
         )
         goal_errors.append(err)
         root_changes.append((pos(a, root) - root0).length)
-        angular_changes.extend(
-            [
-                math.degrees(
-                    world(a, a.pose.bones[n])
-                    .to_quaternion()
-                    .rotation_difference(orient_before[i][n])
-                    .angle
-                )
-                % 360
-                for n in set(functools.reduce(operator.iadd, chains.values(), []))
-            ]
-        )
         if i % 30 == 0:
             print("SOLVED", i, len(fs), flush=True)
     for hh in helpers:
@@ -454,8 +444,6 @@ def solve(src, cfg, dst, factor):
     def report(seq):
         z = np.array([x[0] for x in seq])
         feet = np.array([x[1] for x in seq])
-        np.array([x[2] for x in seq])
-        np.array([x[3] for x in seq])
         return {
             "whole_mesh_worst_penetration_pct": 100 * max(0, floor - z.min()) / h,
             "frames_below_0p3pct": int(np.sum(z < floor - 0.003 * h)),
@@ -523,7 +511,7 @@ def solve(src, cfg, dst, factor):
     return r, contact, floor, h
 
 
-def audit_export(path, cfg, expected, floor, h):
+def audit_export(path, cfg, expected, floor, h, source_duration):
     sc, a, meshes = load(path)
     m = meshes[0]
     chains = cfg["chains"]
@@ -536,6 +524,11 @@ def audit_export(path, cfg, expected, floor, h):
     error = 0.0
     total = 0
     passed = 0
+    windows = None
+    if cfg["mode"] == "explicit":
+        # Windows describe the source timeline. Export rounding must not
+        # invalidate the last window or move a stance boundary by one key.
+        windows = explicit_support(cfg, np.linspace(0, source_duration, 4 * (n - 1) + 1))
     for i in range(n):
         for fraction in (0, 0.25, 0.5, 0.75) if i < n - 1 else (0,):
             f = f0 + (f1 - f0) * (i + fraction) / (n - 1)
@@ -544,7 +537,10 @@ def audit_export(path, cfg, expected, floor, h):
             z, feet, _, _ = metrics(a, m, regions, chains, floor, h)
             if not math.isfinite(z) or not np.isfinite(feet).all():
                 raise ValueError("Nonfinite exported pose")
-            active = expected[i] if fraction == 0 else expected[i] & expected[i + 1]
+            if windows is not None:
+                active = windows[4 * i + int(4 * fraction)]
+            else:
+                active = expected[i] if fraction == 0 else expected[i] & expected[i + 1]
             delta = np.abs(feet[active] - floor) / h
             worst = max(worst, (floor - z) / h)
             error = max(error, float(np.max(delta)) if len(delta) else 0)
@@ -584,8 +580,19 @@ def main():
     reports = []
     for factor in factors:
         dst = args.output / f"rate-{factor}"
-        result, contact, floor, h = solve(str(args.asset), cfg, dst, factor)
-        qa = audit_export(dst / "corrected.glb", cfg, contact, floor, h)
+        try:
+            result, contact, floor, h = solve(str(args.asset), cfg, dst, factor)
+        except UnsampledSupport as exc:
+            reports.append({"factor": factor, "skipped": str(exc)})
+            (args.output / "report.json").write_text(json.dumps(
+                {"status": "failed", "attempts": reports, "candidate": None}, indent=2
+            ), encoding="utf-8")
+            if factor == factors[-1]:
+                raise
+            continue
+        qa = audit_export(
+            dst / "corrected.glb", cfg, contact, floor, h, result["source_duration_s"]
+        )
         qa["duration_delta_s"] = abs(qa["duration_s"] - result["source_duration_s"])
         # Large corrections are never an automatic acceptance; preserve candidate for inspection.
         qa["pass"] = bool(

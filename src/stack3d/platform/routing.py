@@ -86,6 +86,9 @@ def recommend(
             "reason": "Plan anatomy-aware motion, reference timing, support contacts and review before baking.",
             "motion_routes": {
                 "humanoid": ["ardy", "kimodo.cpp (fallback)"],
+                "blender": catalog.tools(root)["blender"],
+                "ardy_setup": str(catalog.BASE / "adapters/ardy/README.md"),
+                "ardy_requirements": str(catalog.BASE / "adapters/ardy/requirements-windows.txt"),
                 "ardy_adapter": str(catalog.BASE / "adapters/ardy/generate.py"),
                 "soma_clip_adapter": str(catalog.BASE / "engines/blender/soma-motion-to-clip.py"),
                 "nonhuman": ["reference/key poses", "mocapanything-v2 (candidate)", "unimate (optional local layer)"],

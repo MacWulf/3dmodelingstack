@@ -15,7 +15,8 @@ from mathutils import Matrix, Quaternion, Vector
 
 def main():
     source, raw, mapping, output = map(Path, sys.argv[sys.argv.index("--") + 1 :])
-    if output.exists():
+    companion = output.with_suffix(".bone-map.json")
+    if output.exists() or companion.exists():
         raise ValueError("Use a new motion output")
     cfg = json.loads(mapping.read_text(encoding="utf-8-sig"))
     with np.load(raw, allow_pickle=False) as data:
@@ -94,6 +95,8 @@ def main():
     scale = (root_z - min(zs)) / source_hip_height
     # Retarget tool expects world deltas, and displacement normalized by target height.
     channel = {name: ("pelvis" if name == pelvis else name) for name in mapping}
+    if len(set(channel.values())) != len(channel):
+        raise ValueError("Reserved pelvis channel collides with another target bone")
     frames = []
     roots = joints[:, 0] @ np.array(C).T
     for i, (G, P) in enumerate(zip(g, roots)):
@@ -123,7 +126,7 @@ def main():
         ),
         encoding="utf-8",
     )
-    output.with_suffix(".bone-map.json").write_text(
+    companion.write_text(
         json.dumps({"map": channel}), encoding="utf-8"
     )
 

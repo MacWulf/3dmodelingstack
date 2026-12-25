@@ -5,6 +5,19 @@ This route is intentionally separate from default character generation. It does 
 download weights, generate a motion, change the asset or approve a revision.
 It is an agent workflow, not a promise of universal text-to-AAA animation.
 
+## Run without unnecessary pauses
+
+The recommendation is read-only. Once authorized, the host agent executes the
+selected route. Reuse an existing animated GLB for contact repair and skip
+motion generation. For a static rig, inspect anatomy, generate the requested
+motion and pass **parsed JSON objects** for both motion and bone_map to the
+animate step. Never let a missing custom clip trigger the bundled sample walk.
+For queued work, read the plan indices and use queue_update before approving
+the preceding step if inputs depend on its evidence. Inspect get_evidence for
+the exact attempt and actual playback before review_step. Continue independently
+when the brief is met. Ask about ambiguous intent, required download approvals
+and final visual acceptance. Keep the prior asset on regressions.
+
 ## Agent chooses the technique; install only when needed
 
 Choose the workflow per requested action, rig/anatomy, available reference,
@@ -26,13 +39,16 @@ disk and the actual requested action.
   SOMA30 weights [ARDY-SOMA-RP-30FPS-Horizon60](https://huggingface.co/nvidia/ARDY-SOMA-RP-30FPS-Horizon60),
   revision `244215084b22fcd29ab743017330e87411fe168a`, NVIDIA Open Model license.
   Model files approximately 769 MB; Python/PyTorch and text encoder separate.
-  See the bundled adapters/ardy/README.md and requirements-windows.txt for
-  the native runtime and exact tested dependency versions.
+  The recommendation returns motion_routes.ardy_setup, ardy_requirements,
+  ardy_adapter, soma_clip_adapter and blender paths. Read setup before installing.
   Follow upstream native install in an isolated compatible Python runtime.
   Use an explicit checkpoint directory; never download at inference time.
 - Use the supplied local adapter `adapters/ardy/generate.py` with that runtime:
-  `--checkpoints-dir <parent-of-model-folder> --embedding <prompt.f32> --prompt "<same prompt>" --duration 4 --device cuda --output <new.npz>`.
-  Build `kmd-encode` from the pinned Kimodo.cpp repository via CMake; invoke
+  `--checkpoints-dir <parent-of-model-folder> --encoder <kmd-encode> --encoder-model <encoder.gguf> --prompt "A person walks forward at a relaxed pace." --duration 4 --device cuda --output <new.npz>`.
+  This encodes the exact prompt in temporary files and runs inference in one
+  call. Use CPU when CUDA is unavailable (default cpu). For an existing verified
+  embedding replace both encoder flags with `--embedding <prompt.f32>`.
+  Build `kmd-encode` from pinned Kimodo.cpp. For a separate embedding run
   `kmd-encode <encoder.gguf> <prompt.txt> <prompt.f32>` (tokenizer next to GGUF).
   Supply 4096 little-endian float32 LLM2Vec embedding values from the actual
   selected prompt (Kimodo.cpp compatible LLM2Vec, not Llama Guard or plain
@@ -40,11 +56,24 @@ disk and the actual requested action.
   encoder and generation CLI; retain SOMA30 data rather than 77-joint expansion.
   For multi-action clips use upstream constraint JSON with `--constraints`
   and independently inspect timing, poses and root path.
+- [Pinned upstream generation settings](https://github.com/nv-tlabs/ardy/blob/e706e27acc88070918308a10922b8f7174d0825e/scripts/generate.py)
+  use 5 seconds and the full checkpoint schedule. This adapter defaults to
+  4 seconds (120 frames), accepts 0.5–20 seconds, rounds to 30 fps, and uses
+  seed 42 for repeatability. Match the brief or reference duration. Keep all
+  10 steps for this checkpoint. Use fewer only for a speed trial. Guidance
+  is 2.0 for text and 2.0 for supplied constraints. Unlike upstream SOMA
+  defaults this path skips native postprocessing and retains 30 joints.
+  Check contacts independently. Constraints use zero-based frame indices.
 - Review actual source and target skeleton axes and joint hierarchy. Run
-  `blender -b --factory-startup --python-exit-code 1 --python soma-motion-to-clip.py -- <static-rig.glb> <motion.npz> <reviewed-map.json> <clip.json>`.
+  `blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python soma-motion-to-clip.py -- <static-rig.glb> <motion.npz> <reviewed-map.json> <clip.json>`.
   Map target bone names to official SOMA30 names, with one Hips mapping;
   `segment_alignment` maps parent to adjacent mapped target child. Explicitly
   choose `facing_degrees` if needed and `root_travel` true only if requested.
+  Example map fragment (extend to the actual moving joints):
+  `{"map":{"Root":"Hips","Thigh.L":"LeftLeg","Calf.L":"LeftShin"},"segment_alignment":{"Thigh.L":"Calf.L"},"facing_degrees":0,"root_travel":false,"source_floor_z":0}`.
+  Upstream +Z becomes Blender -Y. Rotate around Blender Z to match the
+  actual forward axis. Keep the source floor at zero unless measured otherwise.
+  Set root travel for world displacement, leave it off for engine-driven motion.
   Pass the resulting clip and companion bone-map JSON as the existing
   retarget stage's inputs.motion and inputs.bone_map. Review actual deformation.
 - Kimodo.cpp [upstream](https://github.com/localai-org/kimodo.cpp) revision
@@ -58,7 +87,8 @@ Select the optional `ground` extra in the character workflow, after motion
 generation/retargeting and before coherent split and export. For an existing
 animated GLB, create a project with source=animated, target=animated,
 extras=["ground"]. The durable worker produces a new review candidate. The
-input must be a single animated skinned GLB with no morphs. Use a single continuous skinned
+input must be a single animated skinned GLB with no morphs. Use one
+armature and one action. Bake object motion into the root bone first. Use a single continuous skinned
 body before splitting or separately handling garments. Supply reviewed
 `inputs.ground` with exact bone names, e.g.:
 
@@ -77,9 +107,16 @@ Walk infers support from height/speed and needs visual stance review.
 The solver uses real skinned mesh heights, native Blender IK, actual
 head-to-head lengths, bounded vertical body correction and preserves
 non-support motion as far as feasible. Horizontal travel is separate.
-It tries increasing sample densities only if reimport fails. Reimport
+Start with [1,2,4,8]. Increase density automatically on failed QA or a
+missed explicit interval. Each window must contain a key. The 4,000-interval
+budget applies per rate. Use 1–16 independent chains and a separate body root. Reimport
 checks full skinned mesh penetration and support patches at keys and
 quarter/half/three-quarter intervals (0.3% body height tolerance).
+Reimport must preserve triangle/material counts and duration within half
+a source frame. Also require segment length change below 0.01% of height,
+root shift at most 8% and 95th-percentile bend change at most 15 degrees.
+These are Stack3D thresholds. Compare deformation.json before and after
+correction, inspect unweighted vertices and edges stretched over 2x.
 A report status of review means a technical candidate, never approval.
 Inspect motion, body/limb angles, silhouette and materials; reject visibly
 worse results. No universal animal gait guarantee, no uneven terrain
@@ -160,7 +197,7 @@ Run with a self-contained, **static** GLB containing one mesh and one armature:
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python <proxy_skin.py> -- <input.glb> <new-candidate.glb> <voxel-fraction>
 ```
 
-A voxel fraction relative to the longest dimension (start at 0.009) is explicitly
+A voxel fraction relative to the longest dimension (allowed 0.003–0.02, start at 0.009) is explicitly
 selected. Smaller fractions cost more; use the least coarse proxy that retains
 all relevant limbs. If heat fails or any vertex has no valid deform weights, fail
 rather than invent a fallback. No fixed topology or character template is used.
