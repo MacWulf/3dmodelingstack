@@ -23,7 +23,7 @@ ASSETS = {
         "Use the engine for asset import evidence. Character physics needs the physics extra.",
     ),
 }
-GOALS = [*planning.TARGETS, "preview", "low-poly", *ASSETS]
+GOALS = [*planning.TARGETS, "preview", "low-poly", "motion-design", *ASSETS]
 
 
 def recommend(
@@ -69,6 +69,27 @@ def recommend(
             "guidance": {"topic": "low-poly-guide"},
             "reason": "Direct low-poly image-to-mesh generation; not high-poly decimation.",
             "note": "Check the local runtime and weights. If missing, ask before downloading. Review geometry, then import the accepted GLB; normal character defaults are unchanged.",
+        }
+    if goal == "motion-design":
+        if path.suffix.lower() != ".glb":
+            raise ValueError("Motion design requires a rigged GLB")
+        document = flow.validate_glb(path)
+        if not document.get("skins"):
+            raise ValueError("Rig and review the GLB before motion design")
+        return {
+            "mode": "manual-opt-in",
+            "input": source_file,
+            "automatic_download": False,
+            "automatic_execution": False,
+            "tools": ["get_guidance", "preview_glb", "recommend_tools"],
+            "guidance": {"topic": "motion-design-guide"},
+            "reason": "Plan anatomy-aware key poses, reference timing, support contacts and review before baking.",
+            "optional_proxy_skin": {
+                "script": str(catalog.BASE / "engines/blender/proxy_skin.py"),
+                "blender": catalog.tools(root)["blender"],
+                "requires": "Static single-mesh skinned GLB; explicit review of severe skinning defects.",
+            },
+            "note": "The existing character defaults are unchanged. Motion generation, retargeting and deformation review are distinct.",
         }
     if goal == "preview":
         if path.suffix.lower() != ".glb":

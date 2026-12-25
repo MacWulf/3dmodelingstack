@@ -26,6 +26,7 @@ def register(mcp, root):
             "part_repair": {"manual": "repair_asset", "queue": "queue_repair", "guidance": "part-assembly"},
             "multiview": {"input": "views", "strategies": ["auto", "review", "synthesis"], "guidance": "part-assembly"},
             "routing": {"tool": "recommend_tools", "goals": routing.GOALS},
+            "motion_design": {"goal": "motion-design", "guidance": "motion-design-guide", "automatic_download": False, "manual_opt_in": True},
             "low_poly": {"component": "meshaxiom", "goal": "low-poly", "guidance": "low-poly-guide", "automatic_download": False, "manual_opt_in": True},
             "sources": list(planning.ROUTES),
             "targets": list(planning.TARGETS),
@@ -116,7 +117,7 @@ def register(mcp, root):
                         extras: list[str] | None = None, parts: list[str] | None = None,
                         quality: str = "auto", overrides: dict[str, str] | None = None,
                         prefer: dict[str, list[str]] | None = None) -> dict:
-        """Route new work. Goals: preview, mesh, rigged, animated, low-poly, prop, repair, godot.
+        """Route new work. Goals: preview, mesh, rigged, animated, low-poly, motion-design, prop, repair, godot.
         Supply an import for preview or character goals. Prefer maps stages to desired
         manifest traits. For low-poly follow the returned guidance; no project is created or downloaded. For standard plans use returned arguments with the first tool, adding a project brief."""
         return routing.recommend(root, goal, source_file, extras, parts, quality, overrides, prefer)
@@ -133,13 +134,15 @@ def register(mcp, root):
         idempotentHint=True, openWorldHint=False,
     ))
     def get_guidance(topic: str) -> str:
-        """Read one bundled skill by name, template by key, or a bundled guide (character-guide, secondary-physics-guide, low-poly-guide) offline."""
+        """Read one bundled skill by name, template by key, or a bundled guide (character-guide, secondary-physics-guide, low-poly-guide, motion-design-guide) offline."""
         if topic in planning.TEMPLATES:
             path = BASE / "resources/templates" / (planning.TEMPLATES[topic] + ".template.json")
         elif topic in ("baseline", "character-guide", "secondary-physics-guide"):
             path = BASE / (
                 "guides/character.md" if topic != "secondary-physics-guide" else "guides/secondary-physics.md"
             )
+        elif topic == "motion-design-guide":
+            path = BASE / "guides/motion-design.md"
         elif topic == "low-poly-guide":
             path = BASE / "guides/low-poly.md"
         else:
