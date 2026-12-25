@@ -394,6 +394,10 @@ def repair_source(s, index, attempt=None):
                  and (attempt is None or a["attempt"] == attempt)), None)
 
 
+class MissingInputs(ValueError):
+    """The host can supply these before reserving a worker attempt."""
+
+
 def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
     work = folder(root, job)
     inputs = dict(inputs or {})
@@ -436,7 +440,7 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
             and step["component"] == "retarget"
             and not inputs.get("bone_map")
         ):
-            raise ValueError("Supply the custom clip bone_map")
+            raise MissingInputs("Supply the custom clip bone_map")
         automatic = []
         if repair is None:
             auto_key, proposal = anatomy_input(s, step)
@@ -449,7 +453,7 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
                 automatic.append(auto_key)
         if set(step["required"]) - inputs.keys():
             extra = " " + proposal["reason"] if repair is None and proposal else ""
-            raise ValueError("Supply inputs: " + str(step["required"]) + "." + extra)
+            raise MissingInputs("Supply inputs: " + str(sorted(set(step["required"]) - inputs.keys())) + "." + extra)
         if s["stack"] != VERSION or s["settings"] != fingerprint(settings(root)):
             raise ValueError(
                 "Runtime changed. Restore the pinned version/settings or start a new project"
@@ -497,6 +501,7 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
         }
         if claim:
             a["queue_token"] = claim["token"]
+            a["require_review"] = claim.get("require_review", True)
         if repair is not None:
             a["repair_options"]=repair
         if automatic:

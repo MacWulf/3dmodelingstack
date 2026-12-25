@@ -149,6 +149,59 @@ class Queue(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Changed evidence"):
                 flow.review(self.root, job, 3, "approve", "Synthetic approval")
 
+    def test_waiting_input_does_not_consume_attempt_or_block_another_export(self):
+        missing = self.project(parts=["hand"])
+        first = plan.expand(self.root, missing, {})
+        self.edit("add", items=first + plan.expand(self.root, self.job, {}))
+        self.edit("resume")
+        real = scheduler.launch
+
+        def sync(root, name, task):
+            if task["stage"] == "export" or not task["inputs"] and task["job"] == missing:
+                return real(root, name, task)
+            flow.start(root, task["job"], task["inputs"], claim=task, sync=True)
+
+        with patch.object(scheduler, "launch", side_effect=sync):
+            for _ in range(5):
+                scheduler.tick(self.root)
+            tasks = self.state()
+            self.assertIn("file", tasks[0]["waiting_inputs"])
+            self.assertEqual(flow.load(self.root, missing)["history"], [])
+            self.assertEqual([t["state"] for t in tasks[-2:]], ["done", "done"])
+            self.assertIn("verified", tasks[-2]["automatic_report"])
+            self.edit("update", task=first[0]["id"], changes={"inputs": {"file": "item.glb"}})
+            scheduler.tick(self.root)
+            scheduler.tick(self.root)
+            self.assertEqual(self.state()[0]["state"], "review")
+            self.assertEqual(len(flow.load(self.root, missing)["history"]), 1)
+
+    def test_explicit_report_review_holds_export(self):
+        tasks = plan.expand(self.root, self.job, {})
+        self.edit("add", items=tasks)
+        self.edit("update", task=tasks[0]["id"], changes={"require_review": True})
+        self.edit("resume")
+        def sync(root, name, task):
+            flow.start(root, self.job, task["inputs"], claim=task, sync=True)
+        with patch.object(scheduler, "launch", side_effect=sync):
+            scheduler.tick(self.root)
+            scheduler.tick(self.root)
+        self.assertEqual([t["state"] for t in self.state()], ["review", "queued"])
+
+    def test_non_mutating_reports_only(self):
+        from stack3d.platform.queue.reports import passing_report
+        s = {"history": []}
+        self.assertIsNone(passing_report(s, "ground", {"status": "review"}))
+        self.assertIsNone(passing_report(s, "joint", {"status": "review"}))
+        self.assertTrue(passing_report(s, "joint", {"status": "keep", "source": [1]}))
+        contact = {"contacts": {"surface": "flat",
+                    "limits": {"slide_speed": .01, "hover": .01, "penetration": .01},
+                    "windows": [{"contact": "left", "floor_y": 0,
+                                 "samples": [[0,0,0,0], [1,0,0,0]]}]}}
+        self.assertTrue(passing_report(s, "contacts", contact))
+        contact["contacts"]["windows"][0]["samples"][1][1] = 2
+        self.assertIsNone(passing_report(s, "contacts", contact))
+        self.assertIsNone(passing_report(s, "contacts", {}))
+
     def test_routing_limits(self):
         request = {"cpu": 1, "ram_mib": 1, "gpu": 1, "vram_mib": 4}
         limits = {

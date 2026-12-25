@@ -49,7 +49,7 @@ def register(mcp, root):
 
     @mcp.tool(annotations=write)
     def queue_plan(name: str, job: str, inputs: dict[str, dict] | None = None) -> dict:
-        """Append all unapproved stages plus export. Key inputs by zero-based plan index."""
+        """Append remaining stages and export. Key inputs by zero-based index. Passing built-in verify, joint and contacts reports advance automatically. For a manual gate set require_review via queue_update before resume."""
         return edit(name, "add", items=plan.expand(root, job, inputs or {}))
 
     @mcp.tool(annotations=write)
@@ -74,7 +74,7 @@ def register(mcp, root):
 
     @mcp.tool(annotations=write)
     def queue_update(name: str, task: str, changes: dict) -> dict:
-        """Replace inputs, resources, priority, timeout_seconds, depends or a bounded repairs list on an inactive task."""
+        """Replace inputs, require_review, resources, priority, timeout_seconds, depends or repairs on an inactive task. Supply waiting_inputs via changes.inputs without retry."""
         return edit(name, "update", task=task, changes=changes)
 
     @mcp.tool(annotations=write)

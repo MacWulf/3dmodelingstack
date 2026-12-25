@@ -15,7 +15,7 @@ The offline suite covers project recovery, adapter selection, MCP requests and a
 
 Run `python tests/queue_control_smoke.py` from the installed development environment. The test starts two slow local adapters in a temporary workspace. It terminates only the disposable scheduler, rebuilds the MCP server to recover ownership, checks the active attempt and heartbeat, edits pending work, cancels one worker and aborts the other. The adapters are fixtures.
 
-With Blender on PATH, run `python tests/queue_smoke.py`. The test builds a textured beacon, starts the queue over stdio and disconnects. After reconnect it rejects the first material edit, retries, approves the second edit and verifies automatic progression through GLB validation and export. The three review decisions are scripted. This test exercises real Blender and detached workers. GPU inference, host-driven visual review and release acceptance require separate runs.
+With Blender on PATH, run `python tests/queue_smoke.py`. The test builds a textured beacon, starts the queue over stdio and disconnects. After reconnect it rejects the first material edit, retries, approves the second edit and verifies automatic progression through GLB validation and export. The two material decisions are scripted. Passing verification advances to export without a third review. This test exercises real Blender and detached workers. GPU inference, host-driven visual review and release acceptance require separate runs.
 
 ## Native checks
 
@@ -142,3 +142,15 @@ companion map. The proxy fixture and fractional-key Blender/Godot 4.7.2
 comparison passed, as did 180 unit tests and the ZIP install/update/uninstall
 smoke. These checks do not cover a fresh image-to-export GPU run, interactive
 host decisions or final visual acceptance.
+
+### Queue continuation regression
+
+On Windows, two jobs used the same animated GLB over MCP stdio with a
+detached scheduler. One waited for ground inputs without creating an
+attempt. The independent job verified and exported while the client was
+disconnected. On reconnect, queue_update supplied the chains and started
+correction without queue_retry. The new GLB waited for agent inspection.
+Its hash matched the previously inspected take, with 2,028/2,028 support
+samples passing and 56 stretched edges still flagged. After review, verify
+and export completed without further intervention. All five tasks finished.
+This test starts with animated input and does not cover queued image inference.

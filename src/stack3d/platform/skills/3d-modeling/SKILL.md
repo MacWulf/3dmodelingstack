@@ -3,7 +3,7 @@ name: 3d-modeling
 description: Plan, create or resume local 3D assets with the stack3d MCP. Use for 3D model requests, local model changes and project recovery.
 ---
 
-Start with get_capabilities, check_environment and list_projects. Resume an existing project with get_status. For a new character, inspect_reference on the imported image, then get_guidance("part-assembly") and plan_components. You own visual identification. Inventory the hands, head, joints, garments, jewellery, repeated trim and any other important features. Decide which need dedicated detail and which have regular geometry. Handle measurements and recipe authoring yourself. Give the user a short summary of proposed separations and costs with the brief. For other tasks call recommend_tools with the desired outcome. Use plan_workflow to inspect hypothetical plans. Before planning inspect the reference for small accessories, hands, facial detail and seam covers. Read get_guidance("part-assembly") when these matter. Include parts at project creation. Report the chosen quality, estimated work per part and any fallback_reasons. For props/buildings use create_asset, approve_asset, eligible_providers, generate_version, get_preview and submit_review. Ask only for missing requirements. Treat a clear user instruction authorizing this exact scope as the approved brief. Inspect the evidence yourself after each step. Never authorize payment or silently substitute a lower-quality model. Load other topics through get_guidance only as needed.
+Start with get_capabilities, check_environment and list_projects. Resume an existing project with get_status. For a new character, inspect_reference on the imported image, then get_guidance("part-assembly") and plan_components. You own visual identification. Inventory the hands, head, joints, garments, jewellery, repeated trim and any other important features. Decide which need dedicated detail and which have regular geometry. Handle measurements and recipe authoring yourself. Give the user a short summary of proposed separations and costs with the brief. For other tasks call recommend_tools with the desired outcome. Use plan_workflow to inspect hypothetical plans. Before planning inspect the reference for small accessories, hands, facial detail and seam covers. Read get_guidance("part-assembly") when these matter. Include parts at project creation. Report the chosen quality, estimated work per part and any fallback_reasons. For props/buildings use create_asset, approve_asset, eligible_providers, generate_version, get_preview and submit_review. Ask only for missing requirements. Treat a clear user instruction authorizing this exact scope as the approved brief. Inspect evidence where a decision is needed. Never authorize payment or silently substitute a lower-quality model. Load other topics through get_guidance only as needed.
 
 ## Who makes each decision
 
@@ -17,6 +17,18 @@ within scope and the attempt budget. If blocked, preserve the last accepted
 asset and explain the specific decision needed. Never approve unseen work.
 Present the verified export with playback and remaining limitations to the user.
 Technical approval never records the user's final visual acceptance.
+
+## Keep the queue running
+
+Choose only checks relevant to the request. Do not pause a queue to inspect
+one result. Process all events, including independent jobs and sibling parts.
+Passing built-in verify, joint keep and within-limit contact reports advance
+to done with automatic_report. Do not request review_step for a done task.
+Carry any normal-map advisory into final visual review. Use require_review
+only for an explicit extra gate. For waiting_inputs, supply complete task
+inputs with queue_update. No queue_retry is needed. Inspect actual changes
+and unresolved warnings promptly, then continue without asking the user
+to approve routine work.
 
 ## Goal-driven orchestration and on-demand provisioning
 

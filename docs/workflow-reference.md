@@ -97,6 +97,28 @@ The static workflow supports persistent workflow, provider adapter interface, lo
 
 Use this route for approved projects created with `create_project`. The separate static asset and remote provider APIs are outside the queue. Each queue is local to one workspace. Project stages and adapter versions stay pinned. Editing a queue cannot add an unplanned character part to an approved brief.
 
+### Keep eligible work moving
+
+Use only checks relevant to the brief. New queue tasks automatically complete
+successful built-in, report-only operations. This includes GLB verification
+(with required Godot preservation if split), a joint result of `keep` and
+contact measurements within supplied limits. The done event and attempt carry
+`automatic_report`. Normal-map lighting advisories stay visible for final
+review. Unmeasured optional properties remain unassessed. Technical export
+does not record user acceptance. Manual runs and older saved tasks retain
+their existing review gates.
+
+To request an extra gate on a queued check before dispatch, use
+`queue_update(name="build", task="<job>:<index>", changes={"require_review":true})`.
+A raised verification error still fails the task. Uncertain joint or contact
+results and asset changes still require agent inspection. Continue unrelated
+projects and independent parts while a review is pending.
+
+When a queued task shows `waiting_inputs`, supply its complete input object
+through `queue_update` with `changes={"inputs":{...}}`. A running queue picks
+it up automatically. No attempt has been consumed and no retry is needed.
+Do not pause the entire queue to resolve one task.
+
 ### Start and observe
 
 1. After brief approval, call `approve_project`. Use `queue_create({"name":"build"})` once. It starts paused.

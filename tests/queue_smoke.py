@@ -111,7 +111,7 @@ bpy.ops.export_scene.gltf(filepath=sys.argv[-1],export_apply=True)
         raise AssertionError((store.status(root), flow.load(root, job)))
     async with connect(root) as call:
         cursor = 0
-        for expected in ["review", "failed", "review", "review", "done"]:
+        for expected in ["review", "failed", "review", "done"]:
             for _ in range(30):
                 events = await call("queue_wait", name="main", after=cursor, timeout=1)
                 cursor = events["cursor"]
@@ -129,7 +129,7 @@ bpy.ops.export_scene.gltf(filepath=sys.argv[-1],export_apply=True)
                 await call(
                     "get_evidence",
                     job=job,
-                    key="verify" if n == 3 else "metrics",
+                    key="metrics",
                     attempt=n,
                 )
                 await call(
@@ -141,7 +141,9 @@ bpy.ops.export_scene.gltf(filepath=sys.argv[-1],export_apply=True)
                 )
             if expected == "failed":
                 await call("queue_retry", name="main", task=job + ":0")
-        assert len(flow.load(root, job)["history"]) == 3
+        history = flow.load(root, job)["history"]
+        assert len(history) == 3 and history[-1]["automatic_report"]
+        assert history[-1]["stage"] == "verify"
         assert (await call("export_project", job=job))["asset"]
     print("PASS disconnect, rejection, retry, export", time.monotonic() - start)
 

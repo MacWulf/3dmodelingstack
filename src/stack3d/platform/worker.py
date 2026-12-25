@@ -16,6 +16,7 @@ from ..blender import Blender
 from ..storage import atomic
 from . import dispatch, multiview, part_repair
 from .queue.runtime import heartbeat
+from .queue.reports import complete_report
 from .stages import Stage
 from .catalog import (
     BASE,
@@ -287,6 +288,7 @@ def work_once(root, job, n, token=None):
                     files=files, digests={k: digest(Path(v)) for k, v in files.items()}
                 )
             s["status"] = "review"
+            complete_report(s, a)
         except Exception as exc:  # noqa: BLE001 - record backend errors at the worker boundary
             traceback.print_exc()
             fail(s, exc)
