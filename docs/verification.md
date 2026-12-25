@@ -90,3 +90,36 @@ timeout (POST /prompt, previously 10 seconds). The revised explicit
 requests and does not retry potentially queued submissions. The full
 image-to-animation release gate requires a complete run on one pinned
 build, with every visual review and native export verified.
+
+### Fresh reference / native Windows continuation
+
+A fresh simple human reference was prepared and generated with TRELLIS.2, CuMesh
+and UltraTex on the RTX 4080 Laptop GPU. The resulting textured body had 17,738
+triangles. Native UniRig predicted 52 bones and skin weights; a fresh ARDY
+walking clip was mapped to those reviewed bones. The ground stage, using the
+explicit left/right leg support chains, passed 2,034/2,034 reimported support
+samples at factor 4 (1,525 time samples), zero sampled mesh penetration and
+0.004168 s duration difference. The coherent neck split retained 75 seam pairs
+at 33 poses with zero gap.
+
+The first native Godot verification rejected the split: Blender's forced
+integer-frame resampling changed duration by 0.012501 s and joint rotations by
+15.527 degrees. The geometry-only split now exports imported animation keys
+without forced resampling. The same corrected source in a freshly installed
+rebuilt ZIP completed split, verify and MCP export: 17,816 triangles, two
+skinned primitives, PBR textures, 52 joints, 478 native Godot poses, zero
+duration difference, maximum rotation difference 0.000125 degrees and
+translation difference 0.000000135 asset units. The new
+`tests/native/split_animation_smoke.py` reproduces fractional-key preservation
+with generated geometry and real Blender/Godot. The full 180-test suite passed
+against the source tree again. The final package's clean-install self-test passed.
+
+These are staged real native end-to-end diagnostics: image generation ran in
+an isolated earlier runtime with the cold acknowledgement fix, then rigging,
+motion, contact, and split ran through installed 0.11.0 MCP, with the final
+split/verify rerun in a rebuilt clean 0.11.0 ZIP. An uninterrupted image-to-export
+run from a single final pinned release is not claimed. The deformation report
+flagged 146 stretched edges (maximum 6.91x); hands and texture art still need
+refinement. The normal-map lighting advisory remains. No test assets are
+published. The scope is technical workflow readiness for independent review,
+not final art or universal animal-motion acceptance.
