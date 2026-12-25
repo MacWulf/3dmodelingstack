@@ -14,7 +14,11 @@ def api(port, route, payload=None):
     data=json.dumps(payload).encode('utf-8') if payload is not None else None
     r=urllib.request.Request(url,data,{'Content-Type':'application/json'} if data else {})
     try:
-        with urllib.request.urlopen(r,timeout=10) as f:return json.load(f)
+        # Comfy validates the complete graph before acknowledging POST /prompt.
+        # A cold large graph may exceed the read-only polling timeout.
+        # Do not retry an uncertain submission (the isolated server may already have queued it).
+        timeout=120 if route=="/prompt" and data is not None else 10
+        with urllib.request.urlopen(r,timeout=timeout) as f:return json.load(f)
     except urllib.error.HTTPError as e:
         if e.code < 500: raise RuntimeError(e.read().decode("utf-8","replace")[:2000]) from e
         raise

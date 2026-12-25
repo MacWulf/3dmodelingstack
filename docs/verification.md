@@ -57,3 +57,36 @@ Windows, RTX 4080 Laptop GPU, Blender 5.2.3 and Godot 4.7.2. Started from 9e21ed
 The first generated GLB had 146 open edges and 102 non-manifold edges after welding. The first repair exposed an unavailable Blender node. A voxel-only attempt produced a visibly fragmented mesh. The two-stage repair yielded one closed 18,500-triangle component. A smaller bake cage did not remove minor skirt texture marks. Technical approval excludes final art acceptance.
 
 The split GLB has 18,652 triangles, two skinned primitives and a 1.25-second loop. The seam test measured 76 pairs over 33 poses with zero gap. A 61-sample Blender readback found zero unweighted vertices and zero loop gap. Godot preserved the clip over 151 poses and 23 joints. No terrain traversal or normal-map validation. The repair code changed during this run. Scheduler readback was corrected after completion and rechecked against the saved project without re-running inference. This is diagnostic evidence, not an uninterrupted release test on a single revision.
+
+## Native ground contact
+
+Run `python tests/native/ground_contact_smoke.py <blender-executable>` for two procedural regression fixtures (six-legged support and winged landing). The fixtures test explicit chains, airborne windows, preserved triangle/material counts, bounded timing and interpolated mesh contact. They are not real animal motion benchmarks. Run an actual animated import through the installed MCP `extras=["ground"]`, inspect every review step, and verify export/engine import independently. For a human, generate a fresh ARDY prompt with the local encoder, retarget using the actual joint map and confirm deformation and ground contact.
+
+### Motion-design regression, 2026-12-25 (Windows)
+
+RTX 4080 Laptop GPU, Blender 5.2.3, Godot 4.7.2. The selected ARDY SOMA30
+checkpoint completed real 120-frame inference on CUDA. A newly encoded
+walking prompt using the native Q8 Kimodo.cpp LLM2Vec encoder also generated
+120 ARDY frames on CPU. The converter's absolute hip-height regression
+rejects double-counting the neutral-rest floor offset. The clean-install
+ZIP verification passed; 180 Python tests passed. Native procedural insect
+support and bird landing fixtures passed 749/749 and 170/170 intended
+support samples, respectively, including quarter-frame checks; these are
+technical stress fixtures, not biological examples.
+
+An existing textured quadruped clip completed the installed MCP ground
+stage and export. Reimport of the corrected GLB measured 3,187/3,187
+support samples within 0.3% body height and maximum sampled penetration
+0.116% (under 1 mm for that model); Godot loaded 32 joints and sampled 226
+poses. This is native animation-stage E2E, not new image inference. The
+direct MCP subprocess trial stalled on Windows; the shipped correction
+uses the existing persistent project worker. No test assets or weights
+are included. The renderer reported a normal-map tangent advisory; keep
+visual texture review separate.
+
+The fresh-reference diagnostic uncovered a cold Comfy graph acknowledgement
+timeout (POST /prompt, previously 10 seconds). The revised explicit
+120-second acknowledgement budget is separate from the 10-second polling
+requests and does not retry potentially queued submissions. The full
+image-to-animation release gate requires a complete run on one pinned
+build, with every visual review and native export verified.

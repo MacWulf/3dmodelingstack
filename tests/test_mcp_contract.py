@@ -143,6 +143,8 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(motion["automatic_execution"])
                     motion_guide = await call("get_guidance", motion["guidance"])
                     self.assertIn("world-space contacts", motion_guide)
+                    self.assertEqual(motion["motion_routes"]["contacts"]["extra"],"ground")
+                    self.assertIn("ardy",motion["motion_routes"]["humanoid"])
 
                     route = await call("recommend_tools", {"goal": "preview", "source_file": "mesh.glb"})
                     self.assertEqual(route["tools"], ["preview_glb"])

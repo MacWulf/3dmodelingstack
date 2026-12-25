@@ -127,6 +127,18 @@ class Routing(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "rigged"):
             routing.recommend(self.root, "motion-design", "ref.png")
 
+    def test_ground_correction_is_optional_and_precedes_split(self):
+        with patch.object(flow, "validate_glb", return_value={"skins":[{}],"animations":[{}]}):
+            normal = routing.recommend(self.root, "animated", "model.glb")
+            fixed = routing.recommend(self.root, "animated", "model.glb", extras=["ground","split"])
+        self.assertEqual([x["stage"] for x in normal["steps"]], ["verify"])
+        self.assertEqual([x["stage"] for x in fixed["steps"]], ["ground","split","verify"])
+        self.assertEqual(fixed["steps"][0]["required"], ["ground"])
+        self.assertEqual(fixed["steps"][0]["component"], "blender-ground-contact")
+        self.assertNotIn("ground", catalog.defaults(self.root)["active"])
+        with self.assertRaisesRegex(ValueError,"single intact"):
+            routing.recommend(self.root,"animated","ref.png",extras=["ground","finish"])
+
     def test_skip_existing_work(self):
         with patch.object(
             flow, "validate_glb", return_value={"skins": [{}], "animations": [{}]}

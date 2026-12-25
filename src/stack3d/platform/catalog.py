@@ -30,6 +30,7 @@ BUILTIN = {
     "verify": "export-check",
     "physics": "godot-secondary",
     "contacts": "contact-check",
+    "ground": "blender-ground-contact",
     "joint": "joint-check",
     "detail": "normal-detail",
 }
@@ -223,7 +224,7 @@ def missing(spec, cfg, gpus, root=None):
         return errors
     if spec["id"] == "import-part":
         return []
-    if spec["id"] == "blender-humanoid" or stage in ("assemble", "finish", "cloth"):
+    if spec["id"] == "blender-humanoid" or stage in ("assemble", "finish", "cloth", "ground"):
         return [] if shutil.which(cfg["blender"]) else ["Blender"]
     if stage not in ("verify", "animate", "split") and not shutil.which(
         "powershell.exe"

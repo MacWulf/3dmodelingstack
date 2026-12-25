@@ -10,14 +10,82 @@ It is an agent workflow, not a promise of universal text-to-AAA animation.
 Choose the workflow per requested action, rig/anatomy, available reference,
 required contact precision and desired naturalness. The reference/contact route
 and learned motion are complementary, not compulsory sequential stages.
-For a suitable humanoid, the separately provisioned Kimodo.cpp route is a
-candidate for learned gestures or whole-body motion; for other skeletons,
-UniMate can be evaluated for natural motion details. Either may be combined with
-reviewed key poses or local Blender animation layers when appropriate. Do not
-assume that every action needs both models. Check local availability and licenses
-first; install/download an optional model or tool only after selecting it for an
-actual task, subject to required approval. Do not add optional model weights to
-core provisioning.
+For human-like characters, prefer ARDY-SOMA with a reviewed human skeleton;
+Kimodo.cpp motion is an optional fallback, not a simultaneous requirement.
+Keep the shared LLM2Vec text encoder independently from the motion weights.
+For nonhumanoids select reference-driven key poses/retargeting first; evaluate
+MoCapAnything V2 when suitable motion footage exists and UniMate for reviewed
+local motion layers (e.g. ears/head). They are not universal text-to-AAA routes.
+Only provision the selected backend after checking local availability, license,
+disk and the actual requested action.
+
+## ARDY humanoid motion route (opt-in)
+
+- Upstream [ARDY](https://github.com/nv-tlabs/ardy) revision
+  `e706e27acc88070918308a10922b8f7174d0825e` (Apache-2.0 code).
+  SOMA30 weights [ARDY-SOMA-RP-30FPS-Horizon60](https://huggingface.co/nvidia/ARDY-SOMA-RP-30FPS-Horizon60),
+  revision `244215084b22fcd29ab743017330e87411fe168a`, NVIDIA Open Model license.
+  Model files approximately 769 MB; Python/PyTorch and text encoder separate.
+  See the bundled adapters/ardy/README.md and requirements-windows.txt for
+  the native runtime and exact tested dependency versions.
+  Follow upstream native install in an isolated compatible Python runtime.
+  Use an explicit checkpoint directory; never download at inference time.
+- Use the supplied local adapter `adapters/ardy/generate.py` with that runtime:
+  `--checkpoints-dir <parent-of-model-folder> --embedding <prompt.f32> --prompt "<same prompt>" --duration 4 --device cuda --output <new.npz>`.
+  Build `kmd-encode` from the pinned Kimodo.cpp repository via CMake; invoke
+  `kmd-encode <encoder.gguf> <prompt.txt> <prompt.f32>` (tokenizer next to GGUF).
+  Supply 4096 little-endian float32 LLM2Vec embedding values from the actual
+  selected prompt (Kimodo.cpp compatible LLM2Vec, not Llama Guard or plain
+  Llama chat embeddings). Alternatively use upstream ARDY's official text
+  encoder and generation CLI; retain SOMA30 data rather than 77-joint expansion.
+  For multi-action clips use upstream constraint JSON with `--constraints`
+  and independently inspect timing, poses and root path.
+- Review actual source and target skeleton axes and joint hierarchy. Run
+  `blender -b --factory-startup --python-exit-code 1 --python soma-motion-to-clip.py -- <static-rig.glb> <motion.npz> <reviewed-map.json> <clip.json>`.
+  Map target bone names to official SOMA30 names, with one Hips mapping;
+  `segment_alignment` maps parent to adjacent mapped target child. Explicitly
+  choose `facing_degrees` if needed and `root_travel` true only if requested.
+  Pass the resulting clip and companion bone-map JSON as the existing
+  retarget stage's inputs.motion and inputs.bone_map. Review actual deformation.
+- Kimodo.cpp [upstream](https://github.com/localai-org/kimodo.cpp) revision
+  `75ed52d2d3ec767a9bac79d11060b65d99f61a89`: separately provision motion
+  checkpoint only for a selected fallback. Keep its encoder if ARDY uses it.
+  Do not assume a motion's human benchmark applies to nonhuman rigs.
+
+## Ground contact (flat surface; opt-in corrective stage)
+
+Select the optional `ground` extra in the character workflow, after motion
+generation/retargeting and before coherent split and export. For an existing
+animated GLB, create a project with source=animated, target=animated,
+extras=["ground"]. The durable worker produces a new review candidate. The
+input must be a single animated skinned GLB with no morphs. Use a single continuous skinned
+body before splitting or separately handling garments. Supply reviewed
+`inputs.ground` with exact bone names, e.g.:
+
+```json
+{"chains":{"hoof.L":["upper.L","lower.L"],"hoof.R":["upper.R","lower.R"]},
+ "mode":"walk","sample_factors":[1,2,4,8]}
+```
+
+Chains contain 2–8 directly adjacent nonzero bone segments and a separate
+end bone as the key. Independent chains must not overlap. For standing use
+`mode:"stand"`; for jumping, flying or landing use `mode:"explicit"`
+with `support_windows:{"hoof.L":[[0.0,0.2],[1.0,1.3]]}` (seconds relative to
+clip start); never classify an aerial clip as walking. Optional `floor_z`
+is Blender world Z; otherwise the lowest rest surface is the ground.
+Walk infers support from height/speed and needs visual stance review.
+The solver uses real skinned mesh heights, native Blender IK, actual
+head-to-head lengths, bounded vertical body correction and preserves
+non-support motion as far as feasible. Horizontal travel is separate.
+It tries increasing sample densities only if reimport fails. Reimport
+checks full skinned mesh penetration and support patches at keys and
+quarter/half/three-quarter intervals (0.3% body height tolerance).
+A report status of review means a technical candidate, never approval.
+Inspect motion, body/limb angles, silhouette and materials; reject visibly
+worse results. No universal animal gait guarantee, no uneven terrain
+raycast or continuous-time proof. If unsupported or no candidate passes,
+keep the unmodified source and revise motion. Approve only after actual visual review; the normal verification/export stage
+then consumes the approved candidate.
 
 ## Choose a route by the action and anatomy
 
@@ -70,8 +138,7 @@ core provisioning.
   access. Do not make it the default or silently download it.
 - [MoCapAnything V2](https://github.com/phongdaot/MocapAnything) is a candidate
   for video-to-motion across rigs, not text-to-motion; custom-rig preprocessing
-  requires a base and reference action. See upstream instructions. The released
-  CUDA inference path has not been validated by Stack3D.
+  requires a base and reference action. See upstream instructions. Pinned revision `c99fb22c2f6001958c73c197065322b98ca0b93b`. Six official demo-rig CPU inference/export tests succeeded (bird and dragon promising, ant walking rejected); native Windows CUDA and unseen custom-rig quality remain unverified. Use the upstream reference action and rig preprocessing, preserve source timing and validate contact separately.
 
 Neither a licensed reference clip nor a model output is a substitute for
 checking the actual target mesh. Do not bundle third-party source footage,

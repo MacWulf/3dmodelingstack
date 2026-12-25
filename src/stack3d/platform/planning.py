@@ -18,6 +18,7 @@ CHECKS = {
     "rig": "Inspect joint placement, weights, elbows, knees and shoulders in representative poses.",
     "animate": "Inspect playback, joint mapping, scale, timing, contacts and deformation.",
     "split": "Check the seam report, weights, shading and silhouette during motion.",
+    "ground": "Review corrected ground contact, actual deformed mesh and exported inter-key samples.",
     "contacts": "Report only. Compare sliding, hovering and penetration against intended contact windows.",
     "joint": "Report only. Inspect bend deformation and intersections.",
     "physics": "Report only. Compare synchronized on/off playback, clipping and settling. Effects stay in Godot.",
@@ -34,6 +35,7 @@ REQUIRED = {
     "animate": ["bone_map"],
     "split": ["plane"],
     "contacts": ["contacts"],
+    "ground": ["ground"],
     "joint": ["joint"],
     "physics": ["scene"],
     "detail": ["dense", "ray_distance"],
@@ -50,11 +52,12 @@ TEMPLATES = {
     "plane": "plane",
     "joint": "joint",
     "contacts": "contact",
+    "ground": "ground",
     "physics": "secondary-motion",
 }
 ROUTES = {"image": 0, "mesh": 1, "rigged": 2, "animated": 3}
 TARGETS = {"mesh": 1, "rigged": 2, "animated": 3}
-EXTRAS = {"ornaments", "cloth", "finish", "detail", "split", "contacts", "joint", "physics"}
+EXTRAS = {"ornaments", "cloth", "finish", "detail", "split", "contacts", "joint", "physics", "ground"}
 AUTO_INPUT = {("animate", "retarget"): "bone_map", ("split", "coherent"): "plane"}
 
 
@@ -112,9 +115,13 @@ def plan(
         raise ValueError(
             "Motion checks require animated output. Normal baking requires an unrigged mesh."
         )
+    if "ground" in extras and (parts or {"finish", "ornaments", "cloth"} & extras):
+        raise ValueError("Ground correction needs a single intact skinned body without morphs")
     selected = {**BUILTIN, **defaults(root)["active"], **(overrides or {})}
     if source == "image" and "ornaments" in extras and selected["generate"] != "pixelartistry":
         raise ValueError("Image ornaments require PixelArtistry's reviewed clean-reference preparation; use a clean mesh for another generator")
+    if "ground" in extras and selected["ground"]!="blender-ground-contact":
+        raise ValueError("Ground correction requires the built-in audited Blender stage")
     cat = catalog(root)
     cfg = tools(root)
     gpus = gpu()
@@ -159,7 +166,7 @@ def plan(
     if target == "animated" and source != "animated":
         stages.append("animate")
     stages.extend(
-        x for x in ["split", "joint", "contacts", "cloth", "physics"] if x in extras
+        x for x in ["ground", "split", "joint", "contacts", "cloth", "physics"] if x in extras
     )
     stages.append("verify")
     if set(overrides or {}) - set(stages) or set(overrides or {}) - BUILTIN.keys() - {

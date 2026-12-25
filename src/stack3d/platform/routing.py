@@ -81,9 +81,16 @@ def recommend(
             "input": source_file,
             "automatic_download": False,
             "automatic_execution": False,
-            "tools": ["get_guidance", "preview_glb", "recommend_tools"],
+            "tools": ["get_guidance", "preview_glb", "recommend_tools", "plan_workflow", "create_project"],
             "guidance": {"topic": "motion-design-guide"},
-            "reason": "Plan anatomy-aware key poses, reference timing, support contacts and review before baking.",
+            "reason": "Plan anatomy-aware motion, reference timing, support contacts and review before baking.",
+            "motion_routes": {
+                "humanoid": ["ardy", "kimodo.cpp (fallback)"],
+                "ardy_adapter": str(catalog.BASE / "adapters/ardy/generate.py"),
+                "soma_clip_adapter": str(catalog.BASE / "engines/blender/soma-motion-to-clip.py"),
+                "nonhuman": ["reference/key poses", "mocapanything-v2 (candidate)", "unimate (optional local layer)"],
+                "contacts": {"extra": "ground", "input": "ground", "mode": "reviewed explicit chains; walk, stand or explicit support windows", "surface": "flat ground", "root_travel": "separate optional task"},
+            },
             "optional_proxy_skin": {
                 "script": str(catalog.BASE / "engines/blender/proxy_skin.py"),
                 "blender": catalog.tools(root)["blender"],

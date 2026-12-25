@@ -370,6 +370,21 @@ class Stage:
         )
         return {"asset": out}
 
+    def ground(self):
+        output = self.path / "contact"
+        self.run([self.cfg["blender"], "-b", "--factory-startup", "--disable-autoexec",
+                  "--threads", "4", "--python-exit-code", "1", "--python",
+                  BASE / "engines/blender/correct-ground-contact.py", "--",
+                  current_asset(self.state), self.spec("ground"), output])
+        report = output / "report.json"
+        result = read(report)
+        if result.get("status") != "review" or not result.get("candidate"):
+            raise ValueError("Ground correction failed geometric QA; inspect contact/report.json and revise support timing")
+        candidate = Path(result["candidate"]).resolve(strict=True)
+        if not candidate.is_relative_to(output.resolve()):
+            raise ValueError("Invalid ground correction output")
+        return {"asset": candidate, "ground": report}
+
     def joint(self):
         report = self.path / "report.json"
         self.invoke(
@@ -458,6 +473,7 @@ HANDLERS = {
     "physics": Stage.physics,
     "verify": Stage.verify,
     "contacts": Stage.joint,
+    "ground": Stage.ground,
     "skeleton": Stage.rig,
 }
 

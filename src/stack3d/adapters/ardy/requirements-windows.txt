@@ -1,0 +1,21 @@
+# Optional ARDY adapter; install only when selected for the requested motion.
+# Install matching torch/torchvision first (Windows RTX 4080 tested: cu128).
+numpy==1.26.4
+scipy==1.17.1
+hydra-core==1.3.2
+omegaconf==2.4.0
+pydantic==2.14.4
+transformers==5.8.1
+peft==0.22.0
+einops==0.8.2
+vector-quantize-pytorch==1.25.2
+huggingface_hub==1.33.0
+safetensors==0.8.0
+gradio_client==2.7.2
+tqdm==4.70.2
+packaging==26.4
+tokenizers==0.22.2
+accelerate==1.16.0
+httpx==0.28.1
+einx==0.4.3
+frozendict==2.5.1

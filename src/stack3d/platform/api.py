@@ -26,7 +26,7 @@ def register(mcp, root):
             "part_repair": {"manual": "repair_asset", "queue": "queue_repair", "guidance": "part-assembly"},
             "multiview": {"input": "views", "strategies": ["auto", "review", "synthesis"], "guidance": "part-assembly"},
             "routing": {"tool": "recommend_tools", "goals": routing.GOALS},
-            "motion_design": {"goal": "motion-design", "guidance": "motion-design-guide", "automatic_download": False, "manual_opt_in": True},
+            "motion_design": {"goal": "motion-design", "guidance": "motion-design-guide", "automatic_download": False, "manual_opt_in": True, "ground_contact": {"extra": "ground", "input": "ground"}},
             "low_poly": {"component": "meshaxiom", "goal": "low-poly", "guidance": "low-poly-guide", "automatic_download": False, "manual_opt_in": True},
             "sources": list(planning.ROUTES),
             "targets": list(planning.TARGETS),
