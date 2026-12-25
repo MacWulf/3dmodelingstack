@@ -16,6 +16,7 @@ from ..blender import Blender
 from ..storage import atomic
 from . import dispatch, multiview, part_repair
 from .queue.runtime import heartbeat
+from .queue.reports import complete_report
 from .stages import Stage
 from .catalog import (
     BASE,
@@ -165,16 +166,16 @@ def execute(root, path, s):
             doc = validate_glb(p)
             if stage == "part" and (doc.get("skins") or doc.get("animations")):
                 raise ValueError("Parts must be static")
-            if stage in ("rig", "animate", "split") and not doc.get("skins"):
+            if stage in ("rig", "animate", "ground", "split") and not doc.get("skins"):
                 raise ValueError("Expected skinned output")
-            if stage == "animate" and not doc.get("animations"):
+            if stage in ("animate", "ground") and not doc.get("animations"):
                 raise ValueError("Expected motion")
     if "asset" in files and files["asset"].with_suffix(".blend").is_file():
         files["blend"] = files["asset"].with_suffix(".blend")
     if stage == "split":
         files["before_split"] = Path(current_asset(s))
     if (
-        stage in ("rig", "animate")
+        stage in ("rig", "animate", "ground")
         and "asset" in files
         and shutil.which(cfg["blender"])
     ):
@@ -287,6 +288,7 @@ def work_once(root, job, n, token=None):
                     files=files, digests={k: digest(Path(v)) for k, v in files.items()}
                 )
             s["status"] = "review"
+            complete_report(s, a)
         except Exception as exc:  # noqa: BLE001 - record backend errors at the worker boundary
             traceback.print_exc()
             fail(s, exc)

@@ -22,9 +22,9 @@ Pass the same options to plan_workflow and create_project. For a registered loca
 
 1. Call get_capabilities, check_environment and plan_workflow. Existing projects are discoverable via list_projects.
 2. Place an authorized image or GLB in the reported imports directory. Call create_project with a brief, source_file, source (image, mesh, rigged, animated) and target (mesh, rigged, animated). Request extras explicitly. Use [local component overrides](components.md) to trial a different model.
-3. After the user approves the brief, call approve_project. Use run_next_step and poll get_status. Each step reports the required inputs, available templates, expected checks, attempt number and evidence. Use get_guidance for the installed instructions.
+3. If the draft matches the authorized request, call approve_project without asking twice. Use the durable queue for continuous work. Only for manual execution use run_next_step and poll get_status. Each step reports the required inputs, available templates, expected checks, attempt number and evidence. Use get_guidance for the installed instructions.
 4. Inspect the evidence with get_evidence. Call review_step with approve, revise or stop and real findings. A rejected generation can be repaired with repair_asset. An interrupted worker can be marked failed with recover_project. Successful evidence stays intact.
-5. Call export_project after the verification review. The return value identifies deliverables on disk. Optional Godot physics belongs to the project scene.
+5. The queue exports after verification review. For manual execution call export_project. Present playback to the user for final visual acceptance. The return value identifies deliverables on disk. Optional Godot physics belongs to the project scene.
 
 The coherent route uses PixelArtistry, TRELLIS.2, UltraTex and Blender retargeting. Automatic planning uses UniRig when available and a reviewable Blender biped template when prerequisites are missing. Explicit choices stay pinned. The split extra separates a weighted head and runs the native Godot motion comparison. The native Windows GPU setup is separate from the core installer. See the [character guide](../src/stack3d/guides/character.md) for runtime prerequisites and test limits. CPU drafts, SkinTokens and PartCrafter are advanced manual routes. Public plugin distribution and an empty-machine Windows installation have not been verified.
 
@@ -96,6 +96,28 @@ The static workflow supports persistent workflow, provider adapter interface, lo
 ## Continuous execution
 
 Use this route for approved projects created with `create_project`. The separate static asset and remote provider APIs are outside the queue. Each queue is local to one workspace. Project stages and adapter versions stay pinned. Editing a queue cannot add an unplanned character part to an approved brief.
+
+### Keep eligible work moving
+
+Use only checks relevant to the brief. New queue tasks automatically complete
+successful built-in, report-only operations. This includes GLB verification
+(with required Godot preservation if split), a joint result of `keep` and
+contact measurements within supplied limits. The done event and attempt carry
+`automatic_report`. Normal-map lighting advisories stay visible for final
+review. Unmeasured optional properties remain unassessed. Technical export
+does not record user acceptance. Manual runs and older saved tasks retain
+their existing review gates.
+
+To request an extra gate on a queued check before dispatch, use
+`queue_update(name="build", task="<job>:<index>", changes={"require_review":true})`.
+A raised verification error still fails the task. Uncertain joint or contact
+results and asset changes still require agent inspection. Continue unrelated
+projects and independent parts while a review is pending.
+
+When a queued task shows `waiting_inputs`, supply its complete input object
+through `queue_update` with `changes={"inputs":{...}}`. A running queue picks
+it up automatically. No attempt has been consumed and no retry is needed.
+Do not pause the entire queue to resolve one task.
 
 ### Start and observe
 

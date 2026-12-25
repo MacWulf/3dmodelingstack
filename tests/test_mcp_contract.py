@@ -136,6 +136,18 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
                     guide = await call("get_guidance", low["guidance"])
                     self.assertIn("Provisioning is manual", guide)
                     self.assertTrue((await call("get_capabilities"))["low_poly"]["manual_opt_in"])
+                    self.assertTrue((await call("get_capabilities"))["motion_design"]["manual_opt_in"])
+                    with patch.object(flow, "validate_glb", return_value={"skins": [{}]}):
+                        motion = await call("recommend_tools", {"goal": "motion-design", "source_file": "mesh.glb"})
+                    self.assertFalse(motion["automatic_download"])
+                    self.assertFalse(motion["automatic_execution"])
+                    motion_guide = await call("get_guidance", motion["guidance"])
+                    self.assertIn("world-space contacts", motion_guide)
+                    self.assertIn("--encoder-model", motion_guide)
+                    self.assertIn("final visual acceptance", motion_guide)
+                    self.assertEqual(motion["motion_routes"]["contacts"]["extra"],"ground")
+                    self.assertIn("ardy",motion["motion_routes"]["humanoid"])
+
                     route = await call("recommend_tools", {"goal": "preview", "source_file": "mesh.glb"})
                     self.assertEqual(route["tools"], ["preview_glb"])
                     await call("preview_glb", route["arguments"], reject="provision threejs")

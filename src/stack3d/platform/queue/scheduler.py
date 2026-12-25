@@ -25,6 +25,7 @@ def change(event, name, t, state, reason=None, **extra):
             reason=reason,
             attempt=t.get("attempt"),
             token=t.get("token"),
+            automatic_report=t.get("automatic_report"),
             operation="repair" if t.get("repair") is not None else t.get("stage"),
             repair_after=t.get("repair_after"),
         )
@@ -51,6 +52,7 @@ def reconcile(root, name, t, event, s):
                     attempt=winner["attempt"],
                     token=winner.get("queue_token"),
                     approved_stage=winner["stage"],
+                    automatic_report=winner.get("automatic_report"),
                 )
             return
         if t["state"] == "done":
@@ -138,7 +140,7 @@ def blocker(t, s, items, active, limits):
     previous = branches.latest(s, t["index"])
     if previous and previous["decision"] == "pending":
         return f"Review attempt {previous['attempt']}"
-    return runtime.shortage(t["resources"], active, limits)
+    return t.get("waiting_inputs") or runtime.shortage(t["resources"], active, limits)
 
 
 def tick(root):
@@ -209,6 +211,15 @@ def launch(root, name, task):
                 repair=task.get("repair"), claim=task
             )
             return
+    except flow.MissingInputs as exc:
+        # Keep the task editable. Do not repeatedly reserve or require retry.
+        with transaction(root) as (state, event):
+            t = next(t for t in state["queues"][name]["tasks"] if t.get("token") == task["token"])
+            if t["state"] == "cancelling":
+                change(event, name, t, "cancelled")
+            else:
+                change(event, name, t, "queued", str(exc), waiting_inputs=str(exc))
+        return
     except Exception as exc:  # noqa: BLE001 - contain a single project failure
         # A dispatch may already have persisted the attempt. Reconcile by token.
         try:

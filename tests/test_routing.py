@@ -111,6 +111,36 @@ class Routing(unittest.TestCase):
         plan = routing.recommend(self.root, "mesh", "ref.png")
         self.assertEqual(plan["steps"][0]["component"], "pixelartistry")
 
+    def test_motion_design_is_manual_and_requires_a_rig(self):
+        before = set(self.root.rglob("*"))
+        with patch.object(flow, "validate_glb", return_value={"skins": [{}]}):
+            route = routing.recommend(self.root, "motion-design", "model.glb")
+        self.assertEqual(route["guidance"], {"topic": "motion-design-guide"})
+        self.assertEqual(route["mode"], "manual-opt-in")
+        self.assertFalse(route["automatic_download"])
+        self.assertFalse(route["automatic_execution"])
+        for key in ("ardy_adapter", "ardy_setup", "ardy_requirements", "soma_clip_adapter"):
+            self.assertTrue(Path(route["motion_routes"][key]).is_file())
+        self.assertTrue(Path(route["optional_proxy_skin"]["script"]).is_file())
+        self.assertEqual(set(self.root.rglob("*")), before)
+        with patch.object(flow, "validate_glb", return_value={}):
+            with self.assertRaisesRegex(ValueError, "Rig"):
+                routing.recommend(self.root, "motion-design", "model.glb")
+        with self.assertRaisesRegex(ValueError, "rigged"):
+            routing.recommend(self.root, "motion-design", "ref.png")
+
+    def test_ground_correction_is_optional_and_precedes_split(self):
+        with patch.object(flow, "validate_glb", return_value={"skins":[{}],"animations":[{}]}):
+            normal = routing.recommend(self.root, "animated", "model.glb")
+            fixed = routing.recommend(self.root, "animated", "model.glb", extras=["ground","split"])
+        self.assertEqual([x["stage"] for x in normal["steps"]], ["verify"])
+        self.assertEqual([x["stage"] for x in fixed["steps"]], ["ground","split","verify"])
+        self.assertEqual(fixed["steps"][0]["required"], ["ground"])
+        self.assertEqual(fixed["steps"][0]["component"], "blender-ground-contact")
+        self.assertNotIn("ground", catalog.defaults(self.root)["active"])
+        with self.assertRaisesRegex(ValueError,"single intact"):
+            routing.recommend(self.root,"animated","ref.png",extras=["ground","finish"])
+
     def test_skip_existing_work(self):
         with patch.object(
             flow, "validate_glb", return_value={"skins": [{}], "animations": [{}]}

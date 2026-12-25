@@ -15,7 +15,7 @@ The offline suite covers project recovery, adapter selection, MCP requests and a
 
 Run `python tests/queue_control_smoke.py` from the installed development environment. The test starts two slow local adapters in a temporary workspace. It terminates only the disposable scheduler, rebuilds the MCP server to recover ownership, checks the active attempt and heartbeat, edits pending work, cancels one worker and aborts the other. The adapters are fixtures.
 
-With Blender on PATH, run `python tests/queue_smoke.py`. The test builds a textured beacon, starts the queue over stdio and disconnects. After reconnect it rejects the first material edit, retries, approves the second edit and verifies automatic progression through GLB validation and export. The three review decisions are scripted. This test exercises real Blender and detached workers. GPU inference, host-driven visual review and release acceptance require separate runs.
+With Blender on PATH, run `python tests/queue_smoke.py`. The test builds a textured beacon, starts the queue over stdio and disconnects. After reconnect it rejects the first material edit, retries, approves the second edit and verifies automatic progression through GLB validation and export. The two material decisions are scripted. Passing verification advances to export without a third review. This test exercises real Blender and detached workers. GPU inference, host-driven visual review and release acceptance require separate runs.
 
 ## Native checks
 
@@ -57,3 +57,124 @@ Windows, RTX 4080 Laptop GPU, Blender 5.2.3 and Godot 4.7.2. Started from 9e21ed
 The first generated GLB had 146 open edges and 102 non-manifold edges after welding. The first repair exposed an unavailable Blender node. A voxel-only attempt produced a visibly fragmented mesh. The two-stage repair yielded one closed 18,500-triangle component. A smaller bake cage did not remove minor skirt texture marks. Technical approval excludes final art acceptance.
 
 The split GLB has 18,652 triangles, two skinned primitives and a 1.25-second loop. The seam test measured 76 pairs over 33 poses with zero gap. A 61-sample Blender readback found zero unweighted vertices and zero loop gap. Godot preserved the clip over 151 poses and 23 joints. No terrain traversal or normal-map validation. The repair code changed during this run. Scheduler readback was corrected after completion and rechecked against the saved project without re-running inference. This is diagnostic evidence, not an uninterrupted release test on a single revision.
+
+## Native ground contact
+
+Run `python tests/native/ground_contact_smoke.py <blender-executable>` for two procedural regression fixtures (six-legged support and winged landing). The fixtures test explicit chains, airborne windows, preserved triangle/material counts, bounded timing and interpolated mesh contact. They are not real animal motion benchmarks. Run an actual animated import through the installed MCP `extras=["ground"]`, inspect every review step, and verify export/engine import independently. For a human, generate a fresh ARDY prompt with the local encoder, retarget using the actual joint map and confirm deformation and ground contact.
+
+### Motion-design regression, 2026-12-25 (Windows)
+
+RTX 4080 Laptop GPU, Blender 5.2.3, Godot 4.7.2. The selected ARDY SOMA30
+checkpoint completed real 120-frame inference on CUDA. A newly encoded
+walking prompt using the native Q8 Kimodo.cpp LLM2Vec encoder also generated
+120 ARDY frames on CPU. The converter's absolute hip-height regression
+rejects double-counting the neutral-rest floor offset. The clean-install
+ZIP verification passed; 180 Python tests passed. Native procedural insect
+support and bird landing fixtures passed 749/749 and 170/170 intended
+support samples, respectively, including quarter-frame checks; these are
+technical stress fixtures, not biological examples.
+
+An existing textured quadruped clip completed the installed MCP ground
+stage and export. Reimport of the corrected GLB measured 3,187/3,187
+support samples within 0.3% body height and maximum sampled penetration
+0.116% (under 1 mm for that model); Godot loaded 32 joints and sampled 226
+poses. This is native animation-stage E2E, not new image inference. The
+direct MCP subprocess trial stalled on Windows; the shipped correction
+uses the existing persistent project worker. No test assets or weights
+are included. The renderer reported a normal-map tangent advisory; keep
+visual texture review separate.
+
+The fresh-reference diagnostic uncovered a cold Comfy graph acknowledgement
+timeout (POST /prompt, previously 10 seconds). The revised explicit
+120-second acknowledgement budget is separate from the 10-second polling
+requests and does not retry potentially queued submissions. The full
+image-to-animation release gate requires a complete run on one pinned
+build, with every visual review and native export verified.
+
+### Fresh reference / native Windows continuation
+
+A fresh simple human reference was prepared and generated with TRELLIS.2, CuMesh
+and UltraTex on the RTX 4080 Laptop GPU. The resulting textured body had 17,738
+triangles. Native UniRig predicted 52 bones and skin weights; a fresh ARDY
+walking clip was mapped to those reviewed bones. The ground stage, using the
+explicit left/right leg support chains, passed 2,034/2,034 reimported support
+samples at factor 4 (1,525 time samples), zero sampled mesh penetration and
+0.004168 s duration difference. The coherent neck split retained 75 seam pairs
+at 33 poses with zero gap.
+
+The first native Godot verification rejected the split: Blender's forced
+integer-frame resampling changed duration by 0.012501 s and joint rotations by
+15.527 degrees. The geometry-only split now exports imported animation keys
+without forced resampling. The same corrected source in a freshly installed
+rebuilt ZIP completed split, verify and MCP export: 17,816 triangles, two
+skinned primitives, PBR textures, 52 joints, 478 native Godot poses, zero
+duration difference, maximum rotation difference 0.000125 degrees and
+translation difference 0.000000135 asset units. The new
+`tests/native/split_animation_smoke.py` reproduces fractional-key preservation
+with generated geometry and real Blender/Godot. The full 180-test suite passed
+against the source tree again. The final package's clean-install self-test passed.
+
+These are staged real native end-to-end diagnostics: image generation ran in
+an isolated earlier runtime with the cold acknowledgement fix, then rigging,
+motion, contact, and split ran through installed 0.11.0 MCP, with the final
+split/verify rerun in a rebuilt clean 0.11.0 ZIP. An uninterrupted image-to-export
+run from a single final pinned release is not claimed. The deformation report
+flagged 146 stretched edges (maximum 6.91x); hands and texture art still need
+refinement. The normal-map lighting advisory remains. No test assets are
+published. The scope is technical workflow readiness for independent review,
+not final art or universal animal-motion acceptance.
+
+### Motion review regression on Windows
+
+A clean Python 3.11 CPU install with torch 2.7.1, torchvision 0.22.1 and
+the corrected ARDY requirements passed dependency checks. The pinned
+kmd-encode Q8 runtime and local SOMA30 checkpoint produced 120 frames from
+one prompt through the integrated encoder option. On an existing human rig
+and reviewed map, the native animate and ground handlers passed 2,030/2,030
+support measurements with zero sampled penetration. The 33-pose deformation
+check found 146 edges above 2x before correction and 149 afterward (peak
+6.91x). Keep visual acceptance open and inspect the rig before delivery.
+
+The Blender 5.2.3 ground smoke now exercises the stage and deformation report.
+It also verifies automatic rate escalation for a short explicit contact that
+falls between keys. The SOMA smoke checks preservation of an existing
+companion map. The proxy fixture and fractional-key Blender/Godot 4.7.2
+comparison passed, as did 180 unit tests and the ZIP install/update/uninstall
+smoke. These checks do not cover a fresh image-to-export GPU run, interactive
+host decisions or final visual acceptance.
+
+### Queue continuation regression
+
+On Windows, two jobs used the same animated GLB over MCP stdio with a
+detached scheduler. One waited for ground inputs without creating an
+attempt. The independent job verified and exported while the client was
+disconnected. On reconnect, queue_update supplied the chains and started
+correction without queue_retry. The new GLB waited for agent inspection.
+Its hash matched the previously inspected take, with 2,028/2,028 support
+samples passing and 56 stretched edges still flagged. After review, verify
+and export completed without further intervention. All five tasks finished.
+This test starts with animated input and does not cover queued image inference.
+
+### T-arm / A-leg queue validation
+
+A new full-body image ran through the Windows MCP queue on an RTX 4080
+Laptop, including Qwen, TRELLIS.2, CuMesh, UltraTex, UniRig, retarget,
+ground, split, verify and export. All nine tasks completed after review
+and revision. The host generated a 120-frame ARDY clip separately on CPU,
+reviewed the map, calculated explicit windows and supplied the neck plane.
+This was a development run starting at 9cd4aa6 with two fixes applied
+during retries. It does not certify unattended execution on a single build.
+
+The default inferred support pass incorrectly classified nearly the entire
+walk as double support. Explicit model labels on the import scene grid
+missed transition tolerances even at 8x. Using the source rate of 30 fps
+with 2x sampling preserved all 968 measured support contacts within 0.3%
+of body height. Maximum sampled penetration was 0.040%. A localized neck
+cut avoided raised thumbs. All 3,332 tested arm/hand triangles matched
+within 0.000000282 units. The seam stayed closed at 80 pairs across 33
+poses. Godot compared 478 poses on 52 joints successfully. The final take
+retains 43 stretched edges above 2x. Artistic acceptance remains open.
+
+The ground_contact_smoke and split_animation_smoke native tests include
+source cadence and raised-hand regressions. Use the latter with the Blender
+and Godot executable paths as positional arguments.

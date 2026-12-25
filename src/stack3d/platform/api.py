@@ -26,6 +26,7 @@ def register(mcp, root):
             "part_repair": {"manual": "repair_asset", "queue": "queue_repair", "guidance": "part-assembly"},
             "multiview": {"input": "views", "strategies": ["auto", "review", "synthesis"], "guidance": "part-assembly"},
             "routing": {"tool": "recommend_tools", "goals": routing.GOALS},
+            "motion_design": {"goal": "motion-design", "guidance": "motion-design-guide", "automatic_download": False, "manual_opt_in": True, "ground_contact": {"extra": "ground", "input": "ground"}},
             "low_poly": {"component": "meshaxiom", "goal": "low-poly", "guidance": "low-poly-guide", "automatic_download": False, "manual_opt_in": True},
             "sources": list(planning.ROUTES),
             "targets": list(planning.TARGETS),
@@ -34,7 +35,7 @@ def register(mcp, root):
             "quality": ["auto", "preview", "standard", "high", "production"],
             "remesh": {"default": "cumesh", "selected": settings(root)["remesh_backend"], "alternatives": ["cgal", "wtivo"], "wtivo_cpu_limit": settings(root)["wtivo_cpu_limit"], "body_triangle_budget": planning.BUDGETS["body"], "component_triangle_defaults": planning.BUDGETS, "per_step_inputs": ["triangle_budget", "max_triangle_budget"], "adaptive_backend": "cumesh", "configuration": "operator-owned workspace/settings.json; create a new project to switch"},
             "imports": str(root / "imports"),
-            "workflow": "check_environment, inspect_reference and plan_components for new characters or plan_workflow, create_project, explicit user brief approval, approve_project, queue_create, queue_plan, queue_resume, queue_wait or manual run_next_step and get_status. Inspect get_evidence then review_step. Repeat until export_project.",
+            "workflow": "check_environment, inspect_reference and plan_components for new characters or plan_workflow, create_project, confirm draft matches authorized brief, approve_project, queue_create, queue_plan, queue_resume, queue_wait or manual run_next_step and get_status. Inspect pending reviews and playback before review_step. Passing built-in report checks advance automatically. Resolve waiting_inputs via queue_update. Queue includes export. Ask user for final visual acceptance.",
             "templates": list(planning.TEMPLATES),
             "skills": [
                 p.parent.name
@@ -116,7 +117,7 @@ def register(mcp, root):
                         extras: list[str] | None = None, parts: list[str] | None = None,
                         quality: str = "auto", overrides: dict[str, str] | None = None,
                         prefer: dict[str, list[str]] | None = None) -> dict:
-        """Route new work. Goals: preview, mesh, rigged, animated, low-poly, prop, repair, godot.
+        """Route new work. Goals: preview, mesh, rigged, animated, low-poly, motion-design, prop, repair, godot.
         Supply an import for preview or character goals. Prefer maps stages to desired
         manifest traits. For low-poly follow the returned guidance; no project is created or downloaded. For standard plans use returned arguments with the first tool, adding a project brief."""
         return routing.recommend(root, goal, source_file, extras, parts, quality, overrides, prefer)
@@ -133,13 +134,15 @@ def register(mcp, root):
         idempotentHint=True, openWorldHint=False,
     ))
     def get_guidance(topic: str) -> str:
-        """Read one bundled skill by name, template by key, or a bundled guide (character-guide, secondary-physics-guide, low-poly-guide) offline."""
+        """Read one bundled skill by name, template by key, or a bundled guide (character-guide, secondary-physics-guide, low-poly-guide, motion-design-guide) offline."""
         if topic in planning.TEMPLATES:
             path = BASE / "resources/templates" / (planning.TEMPLATES[topic] + ".template.json")
         elif topic in ("baseline", "character-guide", "secondary-physics-guide"):
             path = BASE / (
                 "guides/character.md" if topic != "secondary-physics-guide" else "guides/secondary-physics.md"
             )
+        elif topic == "motion-design-guide":
+            path = BASE / "guides/motion-design.md"
         elif topic == "low-poly-guide":
             path = BASE / "guides/low-poly.md"
         else:
@@ -220,7 +223,7 @@ def register(mcp, root):
         idempotentHint=False, openWorldHint=False,
     ))
     def approve_project(job: str) -> dict:
-        """Record explicit user approval of the project brief."""
+        """Confirm the draft matches the user-authorized brief. Ask only if scope is unresolved."""
         return flow.approve(root, job)
 
     @mcp.tool(annotations=ToolAnnotations(

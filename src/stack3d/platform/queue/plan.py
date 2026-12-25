@@ -28,6 +28,7 @@ class Task(BaseModel):
     index: Count
     inputs: dict = Field(default_factory=dict)
     depends: list[Key] = Field(default_factory=list)
+    require_review: bool = False
     priority: int = 0
     resources: Resources = Field(default_factory=Resources)
     timeout_seconds: Count = 0
@@ -185,13 +186,18 @@ def edit(root, name, op, task=None, items=None, position=None, changes=None):
                 tasks.insert(position, t)
             elif op == "update" and not set(changes) - {
                 "inputs",
+                "require_review",
                 "priority",
                 "resources",
                 "depends",
                 "timeout_seconds",
                 "repairs",
             }:
-                spec = {k: t[k] for k in Task.model_fields}
+                spec = {k: t[k] for k in Task.model_fields if k in t}
+                if "require_review" not in t:
+                    spec["require_review"] = True  # Preserve older queued work.
+                if "inputs" in changes:
+                    t.pop("waiting_inputs", None)
                 t.update(prepare(root, {**spec, **changes}))
                 if "repairs" in changes:
                     t["repair_cursor"] = 0

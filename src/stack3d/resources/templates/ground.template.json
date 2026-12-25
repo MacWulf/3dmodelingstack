@@ -1,0 +1,5 @@
+{
+  "chains": {"foot.L": ["thigh.L", "shin.L"], "foot.R": ["thigh.R", "shin.R"]},
+  "mode": "walk",
+  "sample_factors": [1, 2, 4, 8]
+}
