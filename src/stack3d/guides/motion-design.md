@@ -5,6 +5,20 @@ This route is intentionally separate from default character generation. It does 
 download weights, generate a motion, change the asset or approve a revision.
 It is an agent workflow, not a promise of universal text-to-AAA animation.
 
+## Agent chooses the technique; install only when needed
+
+Choose the workflow per requested action, rig/anatomy, available reference,
+required contact precision and desired naturalness. The reference/contact route
+and learned motion are complementary, not compulsory sequential stages.
+For a suitable humanoid, the separately provisioned Kimodo.cpp route is a
+candidate for learned gestures or whole-body motion; for other skeletons,
+UniMate can be evaluated for natural motion details. Either may be combined with
+reviewed key poses or local Blender animation layers when appropriate. Do not
+assume that every action needs both models. Check local availability and licenses
+first; install/download an optional model or tool only after selecting it for an
+actual task, subject to required approval. Do not add optional model weights to
+core provisioning.
+
 ## Choose a route by the action and anatomy
 
 1. Inspect the current mesh and rest skeleton, including parent hierarchy, segment
