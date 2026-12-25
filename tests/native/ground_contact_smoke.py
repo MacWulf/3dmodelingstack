@@ -70,6 +70,19 @@ def run():
         result = json.loads((out / "report.json").read_text())
         assert "skipped" in result["attempts"][0] and result["status"] == "review", result
         print("PASS short support window", result["attempts"][-1]["factor"])
+        # The imported scene uses 24 fps. A 30 fps source label between
+        # its frames must be represented at its exact half-frame boundary.
+        cfg["source_fps"] = 30
+        cfg["sample_factors"] = [2]
+        cfg["support_windows"][foot] = [[1.75, 2.25], [2.35, 2.45]]
+        spec.write_text(json.dumps(cfg))
+        out = folder / "source-rate"
+        call(ROOT / "src/stack3d/engines/blender/correct-ground-contact.py", src, spec, out)
+        result = json.loads((out / "report.json").read_text())
+        row = result["attempts"][-1]
+        assert result["status"] == "review" and row["metrics"]["frames"] == 151, result
+        assert row["reimport"]["duration_delta_s"] < 1e-5
+        print("PASS source cadence", row["metrics"]["sample_rate"])
 
 
 if __name__ == "__main__":

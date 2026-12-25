@@ -154,3 +154,27 @@ Its hash matched the previously inspected take, with 2,028/2,028 support
 samples passing and 56 stretched edges still flagged. After review, verify
 and export completed without further intervention. All five tasks finished.
 This test starts with animated input and does not cover queued image inference.
+
+### T-arm / A-leg queue validation
+
+A new full-body image ran through the Windows MCP queue on an RTX 4080
+Laptop, including Qwen, TRELLIS.2, CuMesh, UltraTex, UniRig, retarget,
+ground, split, verify and export. All nine tasks completed after review
+and revision. The host generated a 120-frame ARDY clip separately on CPU,
+reviewed the map, calculated explicit windows and supplied the neck plane.
+This was a development run starting at 9cd4aa6 with two fixes applied
+during retries. It does not certify unattended execution on a single build.
+
+The default inferred support pass incorrectly classified nearly the entire
+walk as double support. Explicit model labels on the import scene grid
+missed transition tolerances even at 8x. Using the source rate of 30 fps
+with 2x sampling preserved all 968 measured support contacts within 0.3%
+of body height. Maximum sampled penetration was 0.040%. A localized neck
+cut avoided raised thumbs. All 3,332 tested arm/hand triangles matched
+within 0.000000282 units. The seam stayed closed at 80 pairs across 33
+poses. Godot compared 478 poses on 52 joints successfully. The final take
+retains 43 stretched edges above 2x. Artistic acceptance remains open.
+
+The ground_contact_smoke and split_animation_smoke native tests include
+source cadence and raised-hand regressions. Use the latter with the Blender
+and Godot executable paths as positional arguments.

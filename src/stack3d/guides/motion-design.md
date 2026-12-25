@@ -124,6 +124,28 @@ raycast or continuous-time proof. If unsupported or no candidate passes,
 keep the unmodified source and revise motion. Approve only after actual visual review; the normal verification/export stage
 then consumes the approved candidate.
 
+### Source timing and raised hands
+
+For known integer clip rates (1-120 fps) pass `inputs.ground.source_fps`.
+Measure duration first. It must span a whole number of source intervals.
+Otherwise omit the field and inspect timing after reimport. A 120-frame
+30 fps clip spans 119 intervals. Use 30 and factors [2,4,8] for half-frame
+stance boundaries. The Blender import scene can be set to a different rate.
+Check support duty per foot against playback. A pass against inferred
+labels can still flatten the swing phase. When available, inspect the
+model's foot contact channels, confirm order against toe/heel trajectories
+and supply explicit windows. Measure the floor from planted soles if rest
+stance differs substantially. Retain the original clip and compare both.
+
+In a T pose, thumbs can reach above the neck plane. Inspect the full rest
+mesh before splitting. If a global cut would intersect hands, measure a
+closed central neck section below the chin. Set `inputs.plane.radius` in
+Blender world units around the plane normal through the supplied point.
+Keep the entire head and hair inside this cylinder and all raised hands
+outside. A surface crossing the cylinder boundary at or above the cut is
+rejected. Omit radius for an unrestricted plane. Check head-only export,
+hand geometry, seam and animation together.
+
 ## Choose a route by the action and anatomy
 
 1. Inspect the current mesh and rest skeleton, including parent hierarchy, segment

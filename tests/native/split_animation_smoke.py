@@ -15,6 +15,14 @@ def fixture():
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))
     mesh = bpy.context.object
     bpy.ops.object.transform_apply(location=True, rotation=False, scale=True)
+    if "raised" in sys.argv:
+        # Two outlying hands crossing neck height, in the same skinned mesh.
+        for x in (-2, 2):
+            bpy.ops.mesh.primitive_cube_add(size=.25, location=(x, 0, .5))
+        for obj in sc.objects:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = mesh
+        bpy.ops.object.join()
     bpy.ops.object.armature_add(enter_editmode=True)
     rig = bpy.context.object
     bone = rig.data.edit_bones[0]
@@ -67,10 +75,27 @@ def run():
         seam = json.loads((out / "seam.json").read_text())
         assert seam["max_gap_asset_units"] < 1e-5 and seam["paired_seam_vertices"] > 2
         print("PASS fractional motion preservation", result)
+        raised = folder / "raised.glb"
+        call(__file__, "raised", "fixture", raised)
+        spec.write_text(json.dumps({"point": [0, 0, .5], "normal": [0, 0, 1], "radius": 1}))
+        out = folder / "local"
+        call(ROOT / "src/stack3d/engines/blender/split_coherent.py", raised, spec, out)
+        local = json.loads((out / "seam.json").read_text())
+        assert local["paired_seam_vertices"] == seam["paired_seam_vertices"]
+        call(__file__, "check-hands", out / "character.glb")
+        print("PASS raised hands stay on body")
 
 
 if __name__ == "__main__":
-    if "--" in sys.argv and sys.argv[-2] == "fixture":
+    if "--" in sys.argv and sys.argv[-2] == "check-hands":
+        import bpy
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=sys.argv[-1])
+        for name in ("head", "body"):
+            mesh = bpy.data.objects[name]
+            tips = [v for v in mesh.data.vertices if abs((mesh.matrix_world @ v.co).x) > 1]
+            assert bool(tips) == (name == "body")
+    elif "--" in sys.argv and sys.argv[-2] == "fixture":
         fixture()
     else:
         run()

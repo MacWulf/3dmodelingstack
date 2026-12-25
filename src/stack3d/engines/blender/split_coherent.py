@@ -30,17 +30,34 @@ def face_side(face, distance, tolerance):
     return "head" if max(ds) > tolerance else "body"
 
 
-def split(obj, point, normal, tolerance):
+def split(obj, point, normal, tolerance, radius=None):
     transform = obj.matrix_world.copy()
     local_point = transform.inverted() @ point
     local_normal = (transform.to_3x3().transposed() @ normal).normalized()
+    def inside(vertex):
+        offset = transform @ vertex.co - point
+        return radius is None or (offset - normal * normal.dot(offset)).length < radius
+
     def distance(vertex):
-        return normal.dot(transform @ vertex.co - point)
+        return normal.dot(transform @ vertex.co - point) if inside(vertex) else -1.0
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     # One cut gives both sides the same intersection coordinates and interpolation.
     local_tolerance = tolerance / max(transform.to_scale())
-    bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces],
+    # Raised hands can cross the same plane as the neck. Require a clear
+    # radial boundary above the cut so no face is torn or silently discarded.
+    geometry = [*bm.verts, *bm.edges, *bm.faces]
+    if radius is not None:
+        selected = {v for v in bm.verts if inside(v)}
+        for face in bm.faces:
+            count = sum(v in selected for v in face.verts)
+            if 0 < count < len(face.verts) and any(
+                normal.dot(transform @ v.co - point) >= -4 * tolerance for v in face.verts
+            ):
+                raise ValueError("Cut radius crosses the upper surface")
+        geometry = [*selected, *(e for e in bm.edges if all(v in selected for v in e.verts)),
+                    *(f for f in bm.faces if all(v in selected for v in f.verts))]
+    bmesh.ops.bisect_plane(bm, geom=geometry,
                           dist=local_tolerance, plane_co=local_point, plane_no=local_normal)
     side_flags = {face: face_side(face, distance, tolerance * 4) for face in bm.faces}
     seam = bm.verts.layers.int.new("split_seam_id")
@@ -140,7 +157,11 @@ def main():
     if not math.isfinite(tolerance) or tolerance <= 0 or not all(map(math.isfinite, (*point, *normal))):
         raise ValueError("Finite plane and positive tolerance are required")
     obj = load(args.source)
-    parts, pairs = split(obj, point, normal.normalized(), tolerance)
+    radius = spec.get("radius")
+    if radius is not None and (type(radius) not in (int, float)
+                               or not math.isfinite(radius) or radius <= tolerance):
+        raise ValueError("Expected a finite positive cut radius larger than tolerance")
+    parts, pairs = split(obj, point, normal.normalized(), tolerance, radius)
     report = seam_report(parts, pairs)
     if report["max_gap_asset_units"] > tolerance:
         raise ValueError(f"Seam opened beyond tolerance: {report}")

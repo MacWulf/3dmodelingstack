@@ -300,14 +300,25 @@ def solve(src, cfg, dst, factor):
     source_fps = sc.render.fps / sc.render.fps_base
     if b1 <= b0:
         raise ValueError("Empty clip")
-    intervals = math.ceil((b1 - b0) * factor)
+    # glTF stores seconds. Blender imports into its scene FPS, which can
+    # differ from the actual source cadence and miss stance transitions.
+    cadence = cfg.get("source_fps")
+    if cadence is None:
+        intervals = math.ceil((b1 - b0) * factor)
+    else:
+        if type(cadence) is not int or not 1 <= cadence <= 120:
+            raise ValueError("source_fps must be an integer in [1,120]")
+        frames = (b1 - b0) * cadence / source_fps
+        if abs(frames - round(frames)) > 1e-3 or round(frames) < 1:
+            raise ValueError("Source duration is not aligned with source_fps")
+        intervals = round(frames) * factor
     if intervals > 4000:
         raise ValueError("Clip exceeds correction sample budget; split the motion")
     fs = np.linspace(b0, b1, intervals + 1)
     if mode == "explicit":
         contact = explicit_support(cfg, (fs - b0) / source_fps)
     outframes = np.arange(len(fs))
-    target_fps = intervals * source_fps / (b1 - b0)
+    target_fps = cadence * factor if cadence else intervals * source_fps / (b1 - b0)
     for b in a.pose.bones:
         b.rotation_mode = "QUATERNION"
     regions = contact_regions(a, m, chains, h)
