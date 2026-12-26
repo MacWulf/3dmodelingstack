@@ -23,7 +23,7 @@ ASSETS = {
         "Use the engine for asset import evidence. Character physics needs the physics extra.",
     ),
 }
-GOALS = [*planning.TARGETS, "preview", "low-poly", "motion-design", *ASSETS]
+GOALS = [*planning.TARGETS, "preview", "low-poly", "motion-design", "motion-capture", *ASSETS]
 
 
 def recommend(
@@ -53,6 +53,14 @@ def recommend(
             "environment": environment,
             "missing": [] if environment[required] else [required],
         }
+    if goal == "motion-capture":
+        from ..capture import VIDEO, capabilities
+
+        if source_file:
+            flow.incoming(root, source_file, VIDEO)
+        return {**capabilities(root), "tools": ["get_guidance", "motion_capture", "preview_glb"],
+                "guidance": {"topic": "motion-capture-guide"}, "input": source_file,
+                "automatic_execution": False}
     if not source_file:
         raise ValueError("Specify a workspace import")
     path = flow.incoming(root, source_file, {".glb", ".jpg", ".jpeg", ".png", ".webp"})
@@ -85,6 +93,7 @@ def recommend(
             "guidance": {"topic": "motion-design-guide"},
             "reason": "Plan anatomy-aware motion, reference timing, support contacts and review before baking.",
             "motion_routes": {
+                "video": {"tool": "motion_capture", "guidance": "motion-capture-guide"},
                 "humanoid": ["ardy", "kimodo.cpp (fallback)"],
                 "blender": catalog.tools(root)["blender"],
                 "ardy_setup": str(catalog.BASE / "adapters/ardy/README.md"),
