@@ -99,7 +99,7 @@ class Capture(unittest.TestCase):
             request(PRIMARY, target_file="rig.glb", command=["untrusted"])
 
     def test_offline_default_and_checksum(self):
-        with tempfile.TemporaryDirectory() as temp, patch("stack3d.capture.httpx.stream") as get:
+        with tempfile.TemporaryDirectory() as temp, patch("stack3d.capture.models.httpx.stream") as get:
             root = Path(temp)
             with self.assertRaisesRegex(ValueError, "download_missing"):
                 capture.provision(root, "face", False)
