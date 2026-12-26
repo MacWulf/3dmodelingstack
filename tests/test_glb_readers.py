@@ -64,3 +64,34 @@ class GLBReaderTests(unittest.TestCase):
                                (quality,'from export_quality import glb_document; assert glb_document(sys.argv[1])["meshes"]')):
             result=subprocess.run([sys.executable,'-I','-c',f'import sys; sys.path.insert(0,{str(folder)!r}); '+action,str(path)],capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_joint_morph_trial_keeps_unrelated_binary_bytes(self):
+        from test_glb_preservation import fixture
+        source = self.root / 'morph.glb'
+        output = self.root / 'muted.glb'
+        fixture(source)
+        original = source.read_bytes()
+        glb = BinaryGLB(source)
+        channel = glb.doc['animations'][0]['channels'][0]
+        accessor = glb.doc['animations'][0]['samplers'][channel['sampler']]['output']
+        changed_offset, fmt = glb.location(accessor, 3)  # second key, selected second morph
+        quality = Path(__import__('stack3d.quality.glb_data',fromlist=['']).__file__).parent
+        result = subprocess.run([sys.executable,'-I','-c',
+            f'import sys; sys.path.insert(0,{str(quality)!r}); from pathlib import Path; '
+            'from joint_morph import mute_trial; mute_trial(Path(sys.argv[1]), Path(sys.argv[2]), '
+            '{"mesh":"A","attenuate_morph":"Smile","clip":"test"})',str(source),str(output)],
+            capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(source.read_bytes(),original)
+        expected = bytearray(original)
+        struct.pack_into(fmt,expected,changed_offset,0.)
+        self.assertEqual(output.read_bytes(),expected)
+
+    def test_standalone_generator_readers(self):
+        path = self.write(bin_payload=b'1234')
+        adapter = Path(__import__('stack3d.adapters.trellis2',fromlist=['']).__file__).parent
+        # Any separately provisioned interpreter can read headers without the
+        # Stack3D package on its Python path or loading either inference model.
+        cmd = f'import sys; sys.path.insert(0,{str(adapter)!r}); import trellis2, triposr; assert trellis2.read_glb(sys.argv[1],False)["meshes"]'
+        result=subprocess.run([sys.executable,'-I','-c',cmd,str(path)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
