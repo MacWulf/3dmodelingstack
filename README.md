@@ -6,9 +6,9 @@
 
 Stack3D is a modular, local 3D asset production toolkit for MCP-capable AI agents. It combines image-to-3D generation, mesh processing, texturing, rigging, motion design, and technical verification into a resumable workflow. The agent chooses the right tools for the asset, instead of forcing every project through the same pipeline.
 
-![Marcelline turntable preview](docs/media/marcelline-loop.gif)
+![Marcelline slow dance preview](docs/media/marcelline-loop.gif)
 
-*Marcelline, created with Stack3D from a single reference image and a single prompt.*
+*Marcelline, created with Stack3D from a single reference image and a single prompt, then animated with ARDY and refined using the motion workflow.*
 
 [Quick start](#quick-start) · [Agent setup](AGENTS.md) · [Workflow reference](docs/workflow-reference.md) · [Component catalog](docs/components.md)
 
