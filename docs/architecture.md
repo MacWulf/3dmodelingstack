@@ -6,6 +6,8 @@ The installable package is in `src/stack3d`. The server and CLI share local conf
 | --- | --- |
 | `server.py`, `platform/api.py` | Register general asset and character MCP tools with their side-effect annotations |
 | `platform/cli.py`, `platform/catalog.py` | Inspect the host, register components and pin defaults |
+| `platform/capabilities.py`, `platform/requirements.py` | Read-only registry discovery and typed, versioned project acceptance contract |
+| `quality/requirements.py` | Measure requested final-asset constraints; shared approval/export gate |
 | `platform/planning.py` | Resolve requested stages, prerequisites, overrides and review criteria |
 | `platform/flow.py`, `platform/evidence.py` | Persist project transitions and validate approved evidence |
 | `platform/dispatch.py`, `platform/worker.py` | Start a worker, acquire locks, run one attempt and record outputs |
@@ -15,6 +17,10 @@ The installable package is in `src/stack3d`. The server and CLI share local conf
 | `engines/`, `adapters/`, `quality/` | Run Blender, Godot, model integrations and evidence checks in their intended environments |
 | `resources/`, `guides/`, `platform/skills/` | Ship model pins, motion data, templates and offline instructions |
 | `diagnostics/`, `launchers/` | Provide installed self-checks and host launch scripts |
+
+## Agent-facing contract
+
+The MCP tool list is the executable API. `describe_capabilities` projects the same component and planning registries into a discoverable catalog; it neither installs nor executes anything. Optional `requirements` are normalized once, pinned with the project plan, and measured on the final GLB by the existing verifier. Manual review, queue completion and export use the same gate. A missing or failed measurement cannot be waived. Free-form briefs and independently selected registered adapters remain supported; no second workflow engine or duplicated catalog is introduced.
 
 ## Execution and recovery
 

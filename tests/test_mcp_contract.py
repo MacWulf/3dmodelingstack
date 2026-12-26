@@ -222,6 +222,7 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
             "get_preview",
             "get_reference",
             "get_capabilities",
+            "describe_capabilities",
             "check_environment",
             "list_components",
             "get_guidance",
@@ -459,6 +460,11 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
 
     async def check_projects(self, call):
         self.assertIn("image", (await call("get_capabilities"))["sources"])
+        catalog = await call("describe_capabilities", {"stage": "rig"})
+        self.assertIn("unirig", {c["id"] for c in catalog["components"]})
+        self.assertIn("max_triangles", catalog["project_requirements"]["properties"])
+        self.assertEqual((await call("describe_capabilities", {"component": "unirig"}))["components"][0]["id"], "unirig")
+        await call("describe_capabilities", {"stage": "unregistered"}, reject="Unknown workflow stage")
         self.assertIn("components", await call("check_environment"))
         self.assertTrue(await call("list_components"))
         self.assertIn(

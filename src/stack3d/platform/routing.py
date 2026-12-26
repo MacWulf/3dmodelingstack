@@ -1,6 +1,7 @@
 """Read-only task routing. Return reproducible project arguments, never change defaults."""
 
 from . import catalog, flow, planning, three
+from .requirements import normalize
 
 ASSETS = {
     "prop": (
@@ -35,12 +36,12 @@ def recommend(
     quality="auto",
     overrides=None,
     prefer=None,
-    *, component_plan=False,
+    *, component_plan=False, requirements=None,
 ):
     if goal not in GOALS:
         raise ValueError(f"Choose from {GOALS}")
     if goal not in planning.TARGETS and (
-        extras or parts or overrides or prefer or quality != "auto"
+        extras or parts or overrides or prefer or quality != "auto" or requirements is not None
     ):
         raise ValueError("Project options require a character target")
     if goal in ASSETS:
@@ -149,8 +150,12 @@ def recommend(
         "overrides": choices,
     }
 
+    req = normalize(requirements, goal)
+    if req:
+        args["requirements"] = req
+
     def plan():
-        return planning.plan(root, source, goal, extras, choices, parts, quality)
+        return planning.plan(root, source, goal, extras, choices, parts, quality, req)
 
     initial = plan()
     scheduled = {s["stage"] for s in initial} & catalog.BUILTIN.keys()

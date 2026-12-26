@@ -103,7 +103,7 @@ def classify(observations):
 
 
 def recommend(
-    root, source_file, target, observations, extras, quality, overrides, prefer
+    root, source_file, target, observations, extras, quality, overrides, prefer, requirements=None
 ):
     design = classify(observations)
     extras = list(extras or [])
@@ -114,7 +114,7 @@ def recommend(
     if target not in planning.TARGETS:
         raise ValueError("Choose a character target")
     route = routing.recommend(
-        root, target, source_file, extras, design["parts"], quality, overrides, prefer, component_plan=True
+        root, target, source_file, extras, design["parts"], quality, overrides, prefer, component_plan=True, requirements=requirements
     )
     route["arguments"]["observations"] = [
         Observation.model_validate(o).model_dump() for o in observations

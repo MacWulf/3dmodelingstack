@@ -3,6 +3,7 @@
 import shutil
 from ..adapters.pixelartistry.recipes import BUDGETS, quality as resolve_quality, resolve_budget
 from .catalog import BUILTIN, catalog, defaults, fingerprint, gpu, missing, tools
+from .requirements import normalize
 
 CHECKS = {
     "ornaments": "Inspect fit report, contact, reference silhouette, attachment and clipping before rigging.",
@@ -69,7 +70,9 @@ def plan(
     overrides=None,
     parts=None,
     quality="auto",
+    requirements=None,
 ):
+    requirements = normalize(requirements, target)
     parts = parts or []
     if (
         not isinstance(parts, list)
@@ -194,6 +197,12 @@ def plan(
         if stage == "verify" and "split" in extras and not shutil.which(cfg["godot"]):
             issues.append("Godot for animation comparison")
         options = {}
+        if stage == "verify" and requirements:
+            if name != BUILTIN["verify"]:
+                raise ValueError("Explicit project requirements need the built-in export verifier")
+            options["requirements"] = requirements
+            if requirements.get("symmetry") and not shutil.which(cfg["blender"]):
+                issues.append("Blender for surface symmetry measurement")
         required = REQUIRED.get(stage, []) if spec.get("builtin") else []
         if part:
             options.update(part=part, triangles=BUDGETS[part])

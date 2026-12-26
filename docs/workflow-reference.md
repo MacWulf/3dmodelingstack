@@ -175,3 +175,51 @@ Repairs use the rejected original's selected triangle budget. They fail closed o
 Set `views` in the input of an individual generate or part step (including queued input). Its `images` object maps `front`, `side`, `back`, and `threequarter` to `{file, origin, landmarks}`. `file` is a PNG in imports; `origin` is `observed` or `inferred`; landmark coordinates are normalized image coordinates in [0,1]. Supply matching observed square images (max 4096 pixels), upright orthographic framing and common labeled landmarks. Inferred proposals can be resampled to the observed front resolution; the original and normalized dimensions and hashes are retained. Front is required and must be observed. Mark occluded details and do not treat inferred views as ground truth. Optional `infer_from` can supply missing views from a rejected aligned attempt of that exact stage.
 
 `strategy: auto` uses synthesis only with an explicitly multiview-capable registered adapter; otherwise references support visual comparison only. `strategy: synthesis` requires that adapter and at least two views. The built-in PixelArtistry/TRELLIS.2 single-image route does not magically become a native multi-view generator. `strategy: review` is valid for comparing any supported generator's renders. `reason` is required. Review the `reference_set` and `view_report` evidence. Silhouette IoU and pixel error are measured only on suitable alpha masks and do not replace visual assessment or prove occluded geometry. Approve only after inspecting all four renders and separately recording findings as above. The same references and original digest are carried into a targeted repair.
+
+## Explicit final-asset requirements (optional, schema version 1)
+
+Use `describe_capabilities()` to discover registered components, supported stages,
+required inputs, availability and the JSON schema. Filter by `stage` or
+`component` when needed. The agent still selects tools for the goal; this is
+not an automatic planner or installer. Pass the same optional `requirements`
+to `recommend_tools`, `plan_components`, `plan_workflow` and `create_project`.
+For example, for an animated symmetric character:
+
+```json
+{
+  "schema_version": 1,
+  "max_triangles": 70000,
+  "texture": {"required_maps": ["base_color"], "min_size_px": 1024, "max_size_px": 2048},
+  "symmetry": {"axis": "X", "plane_offset": 0.0, "max_distance_ratio": 0.005, "min_coverage": 0.98},
+  "rig": {"required": true},
+  "animation": {"required_clips": ["Walk", "Idle"]}
+}
+```
+
+- The triangle maximum is the **total delivered active-scene** count including
+  mesh instances, not a component budget. Set individual body/part generation
+  budgets separately, according to importance. The contract does not simplify
+  a mesh automatically.
+- Texture requirements apply to every used material binding, including rigid
+  accessories. Actual embedded image dimensions and UV bindings are checked.
+  Omit this requirement for intentional mixed solid/textured materials unless
+  all are expected to have these maps.
+- Symmetry measures reflected base/rest surface coverage, using 50,000
+  deterministic area samples and a nearest-surface query. The plane uses Blender
+  world coordinates (X is left/right for an upright front-facing asset);
+  tolerance is a ratio of bounding-box diagonal. This is approximate geometric
+  symmetry, not identical topology, symmetric weights, textures or animation.
+  It does not mirror a model automatically.
+- Rig checks active skin joints and normalized weights. Animation checks actual
+  channels, time spans and requested exact clip names. Neither certifies
+  anatomical quality or lifelike motion.
+- Check `get_status` and the existing `verify` evidence; only a complete
+  passing measurement bound to the approved requirement and delivered asset
+  allows review/queue approval and export. A failure or unverified requirement
+  is never waived by an agent's visual approval. Correct the asset using the
+  supported tools and start a new draft from the corrected input if necessary,
+  retaining the same requirements; changing the contract requires a new draft.
+- Existing projects without requirements behave as before. Unsupported,
+  subjective or novel goals stay in the brief, with explicit visual review.
+  Use registered local adapters or reviewed imports for capabilities that are
+  not built in; do not inject executable commands into MCP arguments.

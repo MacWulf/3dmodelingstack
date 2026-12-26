@@ -7,7 +7,8 @@ from mcp.types import ToolAnnotations
 
 from .. import capture
 from ..blender import blender_command
-from . import components, flow, planning, routing, three
+from . import capabilities, components, flow, planning, routing, three
+from .requirements import ProjectRequirements
 from .catalog import BASE, VERSION, digest, doctor, read, select, settings
 
 
@@ -31,6 +32,9 @@ def register(mcp, root):
         """Start here. New character references use inspect_reference then plan_components. For static props use create_asset."""
         return {
             "version": VERSION,
+            "contracts": {"version": 1, "catalog": "describe_capabilities",
+                          "project_requirements": "ProjectRequirements",
+                          "verification": "get_evidence", "workflow_policy": "agent_selected"},
             "generators": components.GENERATORS,
             "ornament_recipe": "get_guidance(ornaments), get_guidance(part-assembly)",
             "character_planner": "plan_components",
@@ -55,6 +59,14 @@ def register(mcp, root):
             ],
             "limits": "No paid fallback. Physics is a separate trusted Godot scene. Review motion in playback.",
         }
+
+    @mcp.tool(annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False,
+        idempotentHint=True, openWorldHint=False,
+    ))
+    def describe_capabilities(stage: str | None = None, component: str | None = None) -> dict:
+        """Describe registered components, workflow inputs and project requirement schema. No installation or execution."""
+        return capabilities.describe(root, stage, component)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=True, destructiveHint=False,
@@ -116,10 +128,11 @@ def register(mcp, root):
     def plan_components(source_file: str, observations: list[components.Observation],
                         target: str = "animated", extras: list[str] | None = None,
                         quality: str = "auto", overrides: dict[str, str] | None = None,
-                        prefer: dict[str, list[str]] | None = None) -> dict:
+                        prefer: dict[str, list[str]] | None = None,
+                        requirements: ProjectRequirements | None = None) -> dict:
         """After visual inspection describe each region, visibility, seam cover and regularity.
         Get organic, isolated and parametric routes. Supply returned arguments plus brief to create_project."""
-        return components.recommend(root,source_file,target,observations,extras,quality,overrides,prefer)
+        return components.recommend(root,source_file,target,observations,extras,quality,overrides,prefer,requirements)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False,
@@ -127,11 +140,12 @@ def register(mcp, root):
     def recommend_tools(goal: str, source_file: str | None = None,
                         extras: list[str] | None = None, parts: list[str] | None = None,
                         quality: str = "auto", overrides: dict[str, str] | None = None,
-                        prefer: dict[str, list[str]] | None = None) -> dict:
+                        prefer: dict[str, list[str]] | None = None,
+                        requirements: ProjectRequirements | None = None) -> dict:
         """Route new work. Goals: preview, mesh, rigged, animated, low-poly, motion-design, motion-capture, prop, repair, godot.
         Supply an import for preview or character goals. Prefer maps stages to desired
         manifest traits. For low-poly follow the returned guidance; no project is created or downloaded. For standard plans use returned arguments with the first tool, adding a project brief."""
-        return routing.recommend(root, goal, source_file, extras, parts, quality, overrides, prefer)
+        return routing.recommend(root, goal, source_file, extras, parts, quality, overrides, prefer, requirements=requirements)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False,
@@ -182,9 +196,10 @@ def register(mcp, root):
         overrides: dict[str, str] | None = None,
         parts: list[str] | None = None,
         quality: str = "auto",
+        requirements: ProjectRequirements | None = None,
     ) -> list[dict]:
         """Preview a character plan and missing dependencies. Overrides map stage to registered ID."""
-        return planning.plan(root, source, target, extras, overrides, parts, quality)
+        return planning.plan(root, source, target, extras, overrides, parts, quality, requirements)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False,
@@ -201,6 +216,7 @@ def register(mcp, root):
         parts: list[str] | None = None,
         quality: str = "auto",
         observations: list[components.Observation] | None = None,
+        requirements: ProjectRequirements | None = None,
     ) -> dict:
         """Draft a pinned project from an image or GLB under imports. Use parts for isolated reconstruction before assembly. See get_guidance("part-assembly")."""
         return flow.create(
@@ -215,6 +231,7 @@ def register(mcp, root):
             parts,
             quality,
             observations,
+            requirements,
         )
 
     @mcp.tool(annotations=ToolAnnotations(
