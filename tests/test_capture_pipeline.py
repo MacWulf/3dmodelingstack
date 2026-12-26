@@ -20,7 +20,7 @@ class CapturePipeline(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve()
         self.imports = self.root / "imports"
         self.imports.mkdir()
         self.video = self.imports / "source.mp4"
