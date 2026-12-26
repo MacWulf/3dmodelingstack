@@ -2,23 +2,14 @@
 import json
 import math
 from pathlib import Path
-import struct
 import subprocess
 import tempfile
 
-
-def glb_document(path):
-    path = Path(path)
-    with path.open("rb") as stream:
-        header = stream.read(20)
-        if len(header) != 20:
-            raise ValueError(f"{path}: truncated GLB header")
-        magic, version, total, length, kind = struct.unpack("<4sIII4s", header)
-        if (magic, version, total, kind) != (b"glTF", 2, path.stat().st_size, b"JSON"):
-            raise ValueError(f"{path}: invalid GLB header")
-        if length < 4 or length % 4 or length + 20 > total:
-            raise ValueError(f"{path}: invalid GLB JSON chunk")
-        return json.loads(stream.read(length))
+# Blender scripts also import this file by its standalone module name.
+if __package__:
+    from .glb_data import glb_document
+else:
+    from glb_data import glb_document
 
 
 def normal_map_check(doc):
