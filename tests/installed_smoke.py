@@ -35,6 +35,7 @@ async def main(home):
                 "queue_abort",
                 "queue_repair",
                 "recommend_tools",
+                "motion_capture",
                 "inspect_reference",
                 "plan_components",
                 "measure_geometry",
@@ -51,6 +52,8 @@ async def main(home):
             caps = await client.call_tool("get_capabilities", {})
             info = caps.structuredContent or json.loads(caps.content[0].text)
             assert not caps.isError and info["remesh"]["selected"] == "cumesh"
+            assert info["motion_capture"]["automatic_download"] is False
+            assert not (home / "workspace/models/motion").exists()
             assert info["remesh"]["body_triangle_budget"] == 19000
             assert info["remesh"]["per_step_inputs"] == ["triangle_budget", "max_triangle_budget"]
             assert info["part_repair"]["queue"] == "queue_repair"
@@ -61,7 +64,7 @@ async def main(home):
             head = next(s for s in plan.structuredContent["result"] if s["stage"] == "part")
             assert (body["triangles"], body["max_triangle_budget"]) == (19000,19000)
             assert (head["triangles"], head["max_triangle_budget"]) == (4500,19000)
-            for topic in ("character-guide", "baseline", "secondary-physics-guide", "low-poly-guide", "motion-design-guide", "ground", "fit"):
+            for topic in ("character-guide", "baseline", "secondary-physics-guide", "low-poly-guide", "motion-design-guide", "motion-capture-guide", "ground", "fit"):
                 response = await client.call_tool("get_guidance", {"topic": topic})
                 assert not response.isError and response.content[0].text, topic
             for name in skills:

@@ -178,3 +178,32 @@ retains 43 stretched edges above 2x. Artistic acceptance remains open.
 The ground_contact_smoke and split_animation_smoke native tests include
 source cadence and raised-hand regressions. Use the latter with the Blender
 and Godot executable paths as positional arguments.
+
+## Motion capture through stdio
+
+Use a disposable initialized workspace and the optional setup in the
+[agent guide](../src/stack3d/guides/motion-capture.md). Add only authorized
+videos to imports. The native test generates a private mechanical linkage,
+calls discovery and motion_capture over stdio, then compares the deformed
+mesh in the editable Blender file and reimported GLB on every source frame.
+Use --download-missing only after approving selected Google task downloads.
+
+~~~sh
+python tests/native/capture_smoke.py WORKSPACE reference.mp4 --origin Wikitongues --license CC0 --face-only
+python tests/native/capture_smoke.py WORKSPACE sign.mp4 --origin Wikitongues --license CC0
+python tests/native/capture_smoke.py WORKSPACE eagle16.mp4 --origin kehong/MoCapAnythingV2-data-sample --license research --v2-profile eagle
+~~~
+
+Linux CPU, Python 3.12, Blender 4.3.2 and MediaPipe 0.10.32.
+[Michael speaking Esperanto](https://commons.wikimedia.org/wiki/File:Michael_speaking_Esperanto.webm),
+8–15 s at 24 fps, yielded 167 detections and one interpolated sample,
+168/168 poses verified. A separate four-second excerpt from 1.4 s at
+768×432 and 24 fps exercised head rotation, mouth morph, both finger bends
+and pose-driven two-bone IK. Left-hand tracking required three interpolated
+samples. 96/96 poses verified. The V2 Eagle#Eagle_Act2 research sample
+(first 16 frames at 480×480 and 15 fps) drove three dissimilar linkage bones
+with the Eagle reference and real CPU inference, 16/16 poses verified.
+Peak sampled vertex discrepancy was below 0.000001 scene units on all
+three runs. These are round-trip checks. No quality claim for unseen rigs,
+animal gait, long footage, concurrent V2 and MediaPipe inference, CUDA,
+Windows, Godot or artistic acceptance. Keep inputs and outputs out of Git.

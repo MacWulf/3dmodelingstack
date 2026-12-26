@@ -118,6 +118,12 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
                             )
                         )["id"]
 
+                    route = await call("recommend_tools", {"goal": "motion-capture"})
+                    self.assertFalse(route["automatic_download"])
+                    self.assertIn("motion_capture", await call("get_guidance", route["guidance"]))
+                    await call("motion_capture", {"request": {
+                        "video_file": "mesh.glb", "origin": "fixture", "license": "test",
+                        "tracks": [{"source": "head.x"}]}}, reject="imports")
                     await call("inspect_reference", {"source_file":"ref.png"}, image=True)
                     plan = await call("plan_components", {"source_file":"ref.png", "target":"mesh",
                         "observations":[{"label":"cuff","kind":"hand","detailed":True,
@@ -231,6 +237,7 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
             "compare_components",
         }
         opens_network = {
+            "motion_capture",
             "remote_provider_tools",
             "remote_provider_read",
             "execute_remote_operation",

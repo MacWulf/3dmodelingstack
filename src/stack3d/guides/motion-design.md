@@ -5,6 +5,8 @@ This route is intentionally separate from default character generation. It does 
 download weights, generate a motion, change the asset or approve a revision.
 It is an agent workflow, not a promise of universal text-to-AAA animation.
 
+For an authorized local video, use `recommend_tools(goal="motion-capture", source_file="take.mp4")` and `get_guidance(topic="motion-capture-guide")`. The `motion_capture` tool can use the prepared V2 skeleton route for animals and independent MediaPipe channels for human motion.
+
 ## Run without unnecessary pauses
 
 The recommendation is read-only. Once authorized, the host agent executes the
