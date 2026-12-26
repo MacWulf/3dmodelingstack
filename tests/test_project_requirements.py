@@ -90,6 +90,13 @@ class ContractTests(unittest.TestCase):
         animate = capabilities.describe(self.root, "animate")["stages"][0]["component_inputs"]
         self.assertEqual(animate["retarget"]["automatic_inputs"], ["bone_map"])
         self.assertIn("symmetry", result["conditional_dependencies"])
+        for stage, expected in (("prepare", "pixelartistry"), ("isolate", "pixelartistry"), ("skeleton", "unirig")):
+            discovered = capabilities.describe(self.root, stage)
+            self.assertEqual([row["id"] for row in discovered["components"]], [expected])
+            self.assertTrue(discovered["components"][0]["default"])
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            capabilities.describe(self.root, "skeleton", "blender-humanoid")
+
         external = read(adapter)
         external.update(id="external-motion", stage="animate")
         atomic(self.root / "components" / "movement.json", external)
@@ -140,6 +147,28 @@ class ContractTests(unittest.TestCase):
         write_glb(self.file, g.doc, g.data[g.bin:g.bin+g.bin_length])
         self.assertEqual(evaluate(self.file, req)["status"], "unverified")
 
+    def test_triangle_lists_strips_fans_share_header_and_binary_count(self):
+        import runpy
+        from stack3d.quality import glb_data
+        inspect = runpy.run_path(str(Path(glb_data.__file__).with_name("verify-glb.py")))["inspect"]
+        g = BinaryGLB(self.file)
+        data = bytearray(g.data[g.bin:g.bin+g.bin_length])
+        second = g.doc["meshes"][0]["primitives"][1]
+        second["attributes"]["POSITION"] = append_accessor(
+            g.doc, data, "VEC3", 5126, 4, struct.pack("<12f", 0,0,0, 1,0,0, 0,1,0, 1,1,0))
+        second["indices"] = append_accessor(g.doc, data, "SCALAR", 5121, 4, bytes([0,1,2,3]))
+        for mode in (5, 6):
+            second["mode"] = mode
+            write_glb(self.file, g.doc, data)
+            self.assertEqual(inspect(g.doc)["triangles"], 6)
+            report = evaluate(self.file, normalize({"max_triangles": 6}, "mesh"))
+            self.assertEqual(report["status"], "passed")
+            self.assertEqual(report["checks"][0]["actual"], 6)
+            self.assertEqual(evaluate(self.file, normalize({"max_triangles": 5}, "mesh"))["status"], "failed")
+        second["mode"] = 4
+        write_glb(self.file, g.doc, data)
+        self.assertEqual(evaluate(self.file, normalize({"max_triangles": 6}, "mesh"))["status"], "unverified")
+
     def test_texture_all_used_materials_and_actual_uvs(self):
         req = normalize({"texture": {"required_maps": ["base_color", "normal"], "min_size_px": 1, "max_size_px": 1}}, "mesh")
         self.assertEqual(evaluate(self.file, req)["status"], "failed")  # second primitive is solid
@@ -173,7 +202,26 @@ class ContractTests(unittest.TestCase):
         for p in g.doc["meshes"][0]["primitives"]:
             p["attributes"].update(JOINTS_0=joints, WEIGHTS_0=weights)
         write_glb(self.file, g.doc, data)
+        self.assertEqual(evaluate(self.file, req)["status"], "passed")  # absent bind matrices = identity
+        g = BinaryGLB(self.file)
+        data = bytearray(g.data[g.bin:g.bin+g.bin_length])
+        g.doc["nodes"].append({"name": "joint2"})
+        g.doc["scenes"][0]["nodes"].append(3)
+        skin = g.doc["skins"][0]
+        skin["joints"].append(3)
+        matrix = [1.0 if i%5==0 else 0.0 for i in range(16)]
+        skin["inverseBindMatrices"] = append_accessor(g.doc, data, "MAT4", 5126, 1, struct.pack("<16f", *matrix))
+        write_glb(self.file, g.doc, data)
+        self.assertEqual(evaluate(self.file, req)["status"], "unverified")  # insufficient explicit matrices
+        skin["inverseBindMatrices"] = append_accessor(g.doc, data, "MAT4", 5126, 2, struct.pack("<32f", *(matrix*2)))
+        write_glb(self.file, g.doc, data)
         self.assertEqual(evaluate(self.file, req)["status"], "passed")
+        g = BinaryGLB(self.file)
+        offset, fmt = g.location(skin["inverseBindMatrices"], 0)
+        struct.pack_into(fmt, g.data, offset, float("nan"), *matrix[1:])
+        self.file.write_bytes(g.data)
+        self.assertEqual(evaluate(self.file, req)["status"], "unverified")
+        write_glb(self.file, g.doc, data)
         g = BinaryGLB(self.file)
         offset, fmt = g.location(weights, 0)
         struct.pack_into(fmt, g.data, offset, 0,0,0,0)
@@ -181,7 +229,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(evaluate(self.file, req)["status"], "failed")
         g = BinaryGLB(self.file)
         offset, fmt = g.location(joints, 0)
-        struct.pack_into(fmt, g.data, offset, 1,0,0,0)
+        struct.pack_into(fmt, g.data, offset, 2,0,0,0)
         self.file.write_bytes(g.data)
         self.assertEqual(evaluate(self.file, req)["status"], "unverified")
 
@@ -196,6 +244,26 @@ class ContractTests(unittest.TestCase):
         struct.pack_into(fmt, g.data, offset, 0)
         self.file.write_bytes(g.data)
         self.assertEqual(evaluate(self.file, req)["status"], "unverified")
+
+    def test_animation_requires_active_scene_keyframe_span(self):
+        req = normalize({"animation": {"required_clips": ["test"]}}, "animated")
+        g = BinaryGLB(self.file)
+        data = bytearray(g.data[g.bin:g.bin+g.bin_length])
+        g.doc["scenes"] = [{"nodes": [0]}, {"nodes": [1]}]
+        g.doc["scene"] = 0
+        clip = g.doc["animations"][0]
+        all_channels = clip["channels"]
+        clip["channels"] = all_channels[1:]
+        write_glb(self.file, g.doc, data)
+        self.assertEqual(evaluate(self.file, req)["status"], "failed")
+        clip["channels"] = all_channels
+        write_glb(self.file, g.doc, data)
+        self.assertEqual(evaluate(self.file, req)["status"], "passed")
+        time = append_accessor(g.doc, data, "SCALAR", 5126, 1, struct.pack("<f", 0))
+        output = append_accessor(g.doc, data, "SCALAR", 5126, 2, struct.pack("<2f", 0,0))
+        clip["samplers"][0].update(input=time, output=output)
+        write_glb(self.file, g.doc, data)
+        self.assertEqual(evaluate(self.file, req)["status"], "failed") # only other scene has span
 
     def test_symmetry_unverified_or_failed_and_hash_binding(self):
         req = normalize({"symmetry": {"axis": "X", "plane_offset": 0, "max_distance_ratio": .005,

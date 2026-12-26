@@ -10,15 +10,11 @@ def _public_issue(issue):
     return "required local dependency" if Path(issue).is_absolute() or PureWindowsPath(issue).is_absolute() else issue
 
 
-def _stage_capability(stage):
-    return {"prepare": "generate", "isolate": "generate", "part": "generate", "skeleton": "rig"}.get(stage, stage)
-
-
 def _stage_inputs(stage, components, specs):
     result = {}
     for component in components:
         name = component["id"]
-        if component["stage"] != _stage_capability(stage):
+        if not planning.supports_stage(stage, name, specs[name]):
             continue
         required = planning.inputs_for(stage, name, specs[name])
         key = planning.AUTO_INPUT.get((stage, name))
@@ -32,17 +28,16 @@ def describe(root, stage=None, component=None):
         raise ValueError("Unknown workflow stage")
     if component is not None and component not in specs:
         raise ValueError("Unknown registered component")
-    capability = _stage_capability(stage)
     cfg, gpus = catalog.tools(root), catalog.gpu()
     selected = {**catalog.BUILTIN, **catalog.defaults(root)["active"]}
     components = [
         dict(id=name, stage=spec["stage"], version=spec["version"],
              builtin=bool(spec.get("builtin")), output=catalog.OUTPUT.get(spec["stage"]),
-             traits=spec.get("traits", []), default=selected.get(spec["stage"]) == name,
+             traits=spec.get("traits", []), default=(planning.FIXED_STAGE_COMPONENTS.get(stage) or selected.get(spec["stage"])) == name,
              min_vram_gb=spec.get("min_vram_gb", 0), license=spec.get("license"),
              missing=[_public_issue(x) for x in catalog.missing(spec, cfg, gpus, root)])
         for name, spec in sorted(specs.items())
-        if (capability is None or spec["stage"] == capability) and (component is None or name == component)
+        if (stage is None or planning.supports_stage(stage, name, spec)) and (component is None or name == component)
     ]
     if component is not None and not components:
         raise ValueError("Component does not match the requested stage")

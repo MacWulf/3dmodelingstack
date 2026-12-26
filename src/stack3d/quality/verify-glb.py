@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from stack3d.quality.appearance import primitives, verify_appearance, checked_primitives
-from stack3d.quality.glb_data import BinaryGLB
+from stack3d.quality.glb_data import BinaryGLB, TRIANGLE_MODES, triangle_count
 from stack3d.quality.export_quality import glb_document, normal_map_check, compare_files
 from stack3d.quality.review_quality import review_evidence
 
@@ -20,8 +20,8 @@ def inspect(g):
     if any("uri" in i for i in g.get("images", [])):
         raise ValueError("External texture")
     access = g.get("accessors", [])
-    prims = [p for _, _, p in primitives(g) if p.get("mode", 4) == 4]
-    triangles = sum(access[p.get("indices", p["attributes"]["POSITION"])]["count"] // 3 for p in prims)
+    prims = [p for _, _, p in primitives(g) if p.get("mode", 4) in TRIANGLE_MODES]
+    triangles = sum(triangle_count(p.get("mode", 4), access[p.get("indices", p["attributes"]["POSITION"])]["count"]) for p in prims)
     skinned = sum({"JOINTS_0", "WEIGHTS_0"} <= p.get("attributes", {}).keys() for p in prims)
     used = {p["material"] for p in prims if "material" in p}
     if any(i < 0 for i in used):

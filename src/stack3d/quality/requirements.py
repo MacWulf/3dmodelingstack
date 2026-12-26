@@ -8,7 +8,7 @@ import struct
 from pathlib import Path
 
 from .appearance import image_signature, primitives
-from .glb_data import BinaryGLB, require
+from .glb_data import BinaryGLB, require, scene_nodes, triangle_count
 from .symmetry_spec import METHOD, SAMPLES
 from ..platform.requirements import CHECK_IDS, state_contract
 from ..storage import digest, fingerprint
@@ -37,7 +37,6 @@ def triangles(glb):
     for node, _, prim in primitives(glb.doc):
         require("EXT_mesh_gpu_instancing" not in node.get("extensions", {}),
                 "Unsupported GPU-instanced triangle count")
-        require(prim.get("mode", 4) == 4, "Expected triangle primitives for polygon budget")
         pos = _access(glb, prim["attributes"]["POSITION"], "VEC3", {5126}, normalized=False)
         if "indices" in prim:
             indices = _access(glb, prim["indices"], "SCALAR", {5121, 5123, 5125}, normalized=False)
@@ -45,8 +44,7 @@ def triangles(glb):
             corners = len(indices)
         else:
             corners = len(pos)
-        require(corners % 3 == 0, "Invalid triangle corner count")
-        count += corners // 3
+        count += triangle_count(prim.get("mode", 4), corners)
     require(count > 0, "Empty active-scene geometry")
     return count
 
@@ -105,6 +103,7 @@ def texture(glb, spec):
 def rig(glb):
     skins = glb.doc.get("skins", [])
     nodes = glb.doc.get("nodes", [])
+    reachable = {index for index, _ in scene_nodes(glb.doc)}
     skinned, vertices, unweighted = 0, 0, 0
     used = set()
     for node, _, prim in primitives(glb.doc):
@@ -115,6 +114,10 @@ def rig(glb):
         require(joints and len(set(joints)) == len(joints), "Missing or duplicate skin joints")
         for joint in joints:
             _entry(nodes, joint, "joint")
+            require(joint in reachable, "Skin joint is not in the active scene")
+        if node["skin"] not in used and "inverseBindMatrices" in skin:
+            matrices = _access(glb, skin["inverseBindMatrices"], "MAT4", {5126}, normalized=False)
+            require(len(matrices) >= len(joints), "Skin has fewer inverse bind matrices than joints")
         attrs = prim["attributes"]
         count = len(_access(glb, attrs["POSITION"], "VEC3", {5126}, normalized=False))
         groups = [0]
@@ -146,12 +149,13 @@ def rig(glb):
         invalid_weight_vertices=unweighted)
 
 
-def _clip(glb, clip):
+def _clip(glb, clip, reachable):
     channels = clip.get("channels", [])
     require(bool(channels), "Missing animation channels")
     targets = set()
     duration = 0.0
     has_span = False
+    active_channels = 0
     for ch in channels:
         s = _entry(clip.get("samplers", []), ch["sampler"], "animation sampler")
         target = ch["target"]
@@ -165,8 +169,10 @@ def _clip(glb, clip):
         times = [row[0] for row in time]
         require(times[0] >= 0 and all(a < b for a, b in zip(times, times[1:])),
                 "Invalid animation times")
-        duration = max(duration, times[-1])
-        has_span |= times[-1] > times[0]
+        if target["node"] in reachable:
+            active_channels += 1
+            duration = max(duration, times[-1])
+            has_span |= times[-1] > times[0]
         interpolation = s.get("interpolation", "LINEAR")
         require(interpolation in ("LINEAR", "STEP", "CUBICSPLINE"), "Unsupported interpolation")
         factor = 3 if interpolation == "CUBICSPLINE" else 1
@@ -182,8 +188,8 @@ def _clip(glb, clip):
         if path == "rotation":
             rotations = values[1::3] if interpolation == "CUBICSPLINE" else values
             require(all(abs(math.hypot(*v) - 1) <= 0.01 for v in rotations), "Invalid rotation key")
-    require(duration > 0 and has_span, "Animation must have positive keyframe span")
-    return {"name": clip.get("name"), "duration_s": duration, "channels": len(channels)}
+    return {"name": clip.get("name"), "duration_s": duration, "channels": len(channels),
+            "active_channels": active_channels, "active_span": has_span and duration > 0}
 
 
 def animation(glb, spec):
@@ -198,8 +204,11 @@ def animation(glb, spec):
             selected.append(matches[0])
     else:
         selected = clips
-    measured = [_clip(glb, clip) for clip in selected]
-    return bool(measured), {"clips": measured}
+    reachable = {index for index, _ in scene_nodes(glb.doc)}
+    measured = [_clip(glb, clip, reachable) for clip in selected]
+    active = [clip for clip in measured if clip["active_span"]]
+    passed = bool(active) and (not names or len(active) == len(measured))
+    return passed, {"clips": measured, **({} if passed else {"reason": "Required animation has no positive keyframe span in the active scene"})}
 
 
 def _symmetry_check(spec, measured, asset_sha, triangle_count):

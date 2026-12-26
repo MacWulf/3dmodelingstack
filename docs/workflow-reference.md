@@ -10,7 +10,7 @@ To build a portable installer ZIP and checksum, install Python 3.11+ and the Pyt
 
 ## Independent parts
 
-Give a local agent the image and a request like â€śKeep the same camera. Rebuild my character with the glasses separate, preserve both sleeves and replace the hands inside the cuffs. Check the fit and the walk.â€ť The agent can read [the packaged procedure](../src/stack3d/platform/skills/part-assembly/SKILL.md) with get_guidance("part-assembly"). The method follows [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and extends its crop and reconstruction workflow with separate hand and glasses recipes, measured placement and selective retries.
+Give a local agent the image and a request like Ă˘â‚¬Ĺ›Keep the same camera. Rebuild my character with the glasses separate, preserve both sleeves and replace the hands inside the cuffs. Check the fit and the walk.Ă˘â‚¬ĹĄ The agent can read [the packaged procedure](../src/stack3d/platform/skills/part-assembly/SKILL.md) with get_guidance("part-assembly"). The method follows [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and extends its crop and reconstruction workflow with separate hand and glasses recipes, measured placement and selective retries.
 
 ~~~json
 {"source":"image","target":"animated","parts":["glasses","hand"],"quality":"high","extras":["finish"]}
@@ -123,7 +123,7 @@ Do not pause the entire queue to resolve one task.
 
 1. After brief approval, call `approve_project`. Use `queue_create({"name":"build"})` once. It starts paused.
 2. Call `queue_plan({"name":"build","job":"<project UUID>","inputs":{"0":{"file":"hand.glb"}}})` for a project whose first step imports a hand. Omit inputs for steps without parameters. The tool appends unapproved indices plus final export. IDs use `<project UUID>:<index>`. Add other projects the same way.
-3. Call `queue_resume({"name":"build"})`. Inspect `queue_status` for task states, blockers, attempt numbers, scheduler and worker heartbeats. Use `queue_history` for the event log. Pass the snapshot cursor to `queue_wait` and advance to each returned cursor. Each call returns at most 100 events or times out after 0â€“60 seconds. Process all events. An empty batch means the wait expired.
+3. Call `queue_resume({"name":"build"})`. Inspect `queue_status` for task states, blockers, attempt numbers, scheduler and worker heartbeats. Use `queue_history` for the event log. Pass the snapshot cursor to `queue_wait` and advance to each returned cursor. Each call returns at most 100 events or times out after 0Ă˘â‚¬â€ś60 seconds. Process all events. An empty batch means the wait expired.
 4. For a review, use `get_evidence` with the specific job and attempt. Inspect required views or playback, then use `review_step` or `score_candidate`. One project has one writer. If another part is running, submit the decision after that worker finishes. Other projects may run concurrently. Approval unlocks eligible successors. Export rechecks approved evidence automatically. A rejected or failed attempt requires inspection and explicit `queue_retry` within the project budget. Pausing or stopping admission does not stop reconciliation of existing review decisions.
 5. The host agent must be connected to make visual decisions. MCP cannot wake a closed chat. The scheduler keeps working independently and saves review events. Reopening the MCP server restarts dispatch for running queues. Use `queue_resume` after a scheduler failure in an open session. Interrupted reservations fail closed. Retry creates a fresh attempt and retains the old directory.
 
@@ -166,7 +166,7 @@ Reject the exact part attempt with `review_step(..., decision="revise")` before 
 Options for a static part:
 - `method`: `patch` (local removal, smoothing or color change) or `import` (an edited replacement GLB in the workspace imports folder).
 - `bounds`: two world-space `[x,y,z]` corners identifying the edit. `joins`: one or more measured attachment landmarks outside the bounds; `tolerance`: positive world-space distance, at most 0.01.
-- For `patch`, specify `remove`, `smooth` (0â€“20 iterations), or `color` (linear RGB floats in [0,1]). For `import`, specify only `file` and the bounds/joins/tolerance.
+- For `patch`, specify `remove`, `smooth` (0Ă˘â‚¬â€ś20 iterations), or `color` (linear RGB floats in [0,1]). For `import`, specify only `file` and the bounds/joins/tolerance.
 
 Repairs use the rejected original's selected triangle budget. They fail closed on changed unrelated triangles, UVs or materials, displaced attachments, a non-static part, invalid topology or a missing imported asset. They produce an auditable separate attempt with the original digest, patch report and four renders. A rejected candidate is never assembled. Record explicit geometry and texture findings for front, side, back and three-quarter views, joins and unverified regions before approval. The operation does not guarantee every possible defect can be repaired; a new generation or a separately edited part may be needed. Whole-body repair is a different API and has different options.
 
@@ -198,7 +198,7 @@ For example, for an animated symmetric character:
 ```
 
 - The triangle maximum is the **total delivered active-scene** count including
-  mesh instances, not a component budget. Set individual body/part generation
+  mesh instances (triangle lists, strips and fans), not a component budget. Set individual body/part generation
   budgets separately, according to importance. The contract does not simplify
   a mesh automatically.
 - Texture requirements apply to every used material binding, including rigid
@@ -213,8 +213,8 @@ For example, for an animated symmetric character:
   triangle budget. An asset without a nondegenerate surface cannot pass. This is approximate geometric
   symmetry, not identical topology, symmetric weights, textures or animation.
   It does not mirror a model automatically.
-- Rig checks active skin joints and normalized weights. Animation checks actual
-  channels, time spans and requested exact clip names. `animation.required: false`
+- Rig checks active skin joints, explicit inverse bind matrices (when supplied) and normalized weights. Animation checks actual active-scene
+  channels, positive time spans and requested exact clip names. `animation.required: false`
   disables the check and cannot be combined with mandatory clip names. Neither certifies
   anatomical quality or lifelike motion.
 - Check `get_status` and the existing `verify` evidence; only a complete

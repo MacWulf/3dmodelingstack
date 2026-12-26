@@ -60,6 +60,18 @@ ROUTES = {"image": 0, "mesh": 1, "rigged": 2, "animated": 3}
 TARGETS = {"mesh": 1, "rigged": 2, "animated": 3}
 EXTRAS = {"ornaments", "cloth", "finish", "detail", "split", "contacts", "joint", "physics", "ground"}
 AUTO_INPUT = {("animate", "retarget"): "bone_map", ("split", "coherent"): "plane"}
+FIXED_STAGE_COMPONENTS = {"prepare": "pixelartistry", "isolate": "pixelartistry", "skeleton": "unirig"}
+
+
+def stage_capability(stage):
+    return {"prepare": "generate", "isolate": "generate", "part": "generate", "skeleton": "rig"}.get(stage, stage)
+
+
+def supports_stage(stage, name, spec):
+    return (spec["stage"] == stage_capability(stage)
+            and FIXED_STAGE_COMPONENTS.get(stage, name) == name
+            and not (name == "import-part" and stage != "part"))
+
 
 
 def inputs_for(stage, name, spec):
@@ -186,18 +198,11 @@ def plan(
     steps = []
     for token in stages:
         stage, _, part = token.partition(":")
-        capability = {"prepare": "generate", "skeleton": "rig"}.get(stage, stage)
-        if part:
-            capability = "generate"
-        name = (
-            "pixelartistry"
-            if stage == "isolate"
-            else selected.get(
-                token,
-                "import-part" if source == "mesh" and part else selected[capability],
-            )
+        capability = stage_capability(stage)
+        name = FIXED_STAGE_COMPONENTS.get(stage) or selected.get(
+            token, "import-part" if source == "mesh" and part else selected[capability],
         )
-        if name not in cat or cat[name]["stage"] != capability:
+        if name not in cat or not supports_stage(stage, name, cat[name]):
             raise ValueError("No compatible component for " + capability)
         spec = cat[name]
         issues = missing(spec, cfg, gpus, root)
