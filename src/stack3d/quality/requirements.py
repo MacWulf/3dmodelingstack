@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .appearance import image_signature, primitives
 from .glb_data import BinaryGLB, require
+from .symmetry_spec import METHOD, SAMPLES
 from ..platform.requirements import CHECK_IDS, state_contract
 from ..storage import digest, fingerprint
 
@@ -202,16 +203,18 @@ def animation(glb, spec):
 
 
 def _symmetry_check(spec, measured, asset_sha, triangle_count):
-    require(isinstance(measured, dict) and measured.get("method") == "blender_surface_v1",
+    require(isinstance(measured, dict) and measured.get("method") == METHOD,
             "Missing surface symmetry measurement")
     require(measured.get("spec") == spec, "Symmetry measurement does not match the project plane")
     require(measured.get("status") == "measured", measured.get("reason", "Unverified surface"))
     require(measured.get("asset_sha256") == asset_sha, "Surface measurement is for a different asset")
     require(measured.get("triangles") == triangle_count, "Measured surface differs from active GLB geometry")
+    omitted = measured.get("degenerate_triangles", 0)
+    require(type(omitted) is int and 0 <= omitted < triangle_count, "Invalid degenerate triangle count")
     counts = measured.get("sample_counts", {})
     require(isinstance(counts, dict) and set(counts) == {"positive", "negative", "plane"}
             and all(type(n) is int and n >= 0 for n in counts.values())
-            and sum(counts.values()) == measured.get("samples") == 50000,
+            and sum(counts.values()) == measured.get("samples") == SAMPLES,
             "Incomplete surface sample counts")
     extent = measured.get("extent")
     require(type(extent) in (float, int) and math.isfinite(extent) and extent > 0, "Invalid surface extent")

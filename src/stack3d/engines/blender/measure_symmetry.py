@@ -3,6 +3,7 @@ import bisect
 import hashlib
 import json
 import math
+import runpy
 from pathlib import Path
 import sys
 
@@ -10,8 +11,10 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-METHOD = "blender_surface_v1"
-SAMPLES = 50000
+# Blender owns its Python/NumPy runtime. Load only the lightweight protocol
+# constants; never prepend the host venv's site-packages to Blender's sys.path.
+protocol = runpy.run_path(str(Path(__file__).resolve().parents[2] / "quality/symmetry_spec.py"))
+METHOD, SAMPLES = protocol["METHOD"], protocol["SAMPLES"]
 
 
 def surface(asset):
@@ -45,31 +48,36 @@ def surface(asset):
 def measure(vertices, triangles, spec):
     axis = "XYZ".index(spec["axis"])
     plane = spec["plane_offset"]
-    bounds = [Vector([f(v[i] for v in vertices) for i in range(3)]) for f in (min, max)]
-    extent = (bounds[1] - bounds[0]).length
-    if not math.isfinite(extent) or extent <= 0:
-        raise ValueError("Degenerate surface extent")
-    tolerance = extent * spec["max_distance_ratio"]
-    # Systematic area strata. Different triangulations of the same surface
-    # are not penalized merely for having different vertex locations.
-    cumulative = []
+    # Zero-area triangles have no surface and should neither receive samples
+    # nor serve as nearest-surface matches. Keep the original triangle count
+    # for the independent GLB-count check, and report omitted degenerates.
+    valid, cumulative, used = [], [], set()
     total = 0.0
     for indices in triangles:
         a, b, c = (vertices[i] for i in indices)
         area = (b-a).cross(c-a).length * 0.5
-        if not math.isfinite(area) or area <= extent**2 * 1e-20:
-            raise ValueError("Degenerate triangle prevents reliable surface measurement")
+        if not math.isfinite(area):
+            raise ValueError("Nonfinite surface area")
+        if area == 0:
+            continue
+        valid.append(indices)
+        used.update(indices)
         total += area
         cumulative.append(total)
-    if total <= 0 or not math.isfinite(total):
-        raise ValueError("Invalid surface area")
-    tree = BVHTree.FromPolygons(vertices, triangles, all_triangles=True)
+    if not valid or not math.isfinite(total) or total <= 0:
+        raise ValueError("No nondegenerate surface area")
+    bounds = [Vector([f(vertices[j][i] for j in used) for i in range(3)]) for f in (min, max)]
+    extent = (bounds[1] - bounds[0]).length
+    if not math.isfinite(extent) or extent <= 0:
+        raise ValueError("Degenerate surface extent")
+    tolerance = extent * spec["max_distance_ratio"]
+    tree = BVHTree.FromPolygons(vertices, valid, all_triangles=True)
     sides = {"negative": [0, 0], "positive": [0, 0], "plane": [0, 0]}
     distances = []
     eps = extent * 1e-9
     for i in range(SAMPLES):
         index = bisect.bisect_left(cumulative, total * ((i+0.5)/SAMPLES))
-        a, b, c = (vertices[j] for j in triangles[index])
+        a, b, c = (vertices[j] for j in valid[index])
         # Low-discrepancy barycentric samples, uniform in triangle area.
         u = math.sqrt(((i+0.5)*0.7548776662466927) % 1)
         v = ((i+0.5)*0.5698402909980532) % 1
@@ -92,7 +100,8 @@ def measure(vertices, triangles, spec):
     distances.sort()
     return dict(method=METHOD, status="measured", spec=spec,
                 coordinates="Blender world; rest base geometry; sampled surface, not topology, weights or textures",
-                samples=SAMPLES, triangles=len(triangles), bounds=[list(x) for x in bounds],
+                samples=SAMPLES, triangles=len(triangles), degenerate_triangles=len(triangles)-len(valid),
+                bounds=[list(x) for x in bounds],
                 extent=extent, absolute_tolerance=tolerance,
                 negative_coverage=coverage("negative"), positive_coverage=coverage("positive"),
                 sample_counts={k: v[0] for k,v in sides.items()},

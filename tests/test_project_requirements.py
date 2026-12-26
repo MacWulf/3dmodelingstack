@@ -59,6 +59,7 @@ class ContractTests(unittest.TestCase):
             {"texture": {"required_maps": ["base_color"], "min_size_px": 2048, "max_size_px": 1024}},
             {"texture": {"required_maps": ["normal", "normal"]}},
             {"animation": {"required_clips": ["Walk", "Walk"]}},
+            {"animation": {"required": False, "required_clips": ["Walk"]}},
             {"rig": {"required": "yes"}},
         ):
             with self.subTest(req=req), self.assertRaises(ValueError):
@@ -86,6 +87,16 @@ class ContractTests(unittest.TestCase):
         self.assertNotIn("private-model", str(custom))
         self.assertNotIn("secret.exe", str(custom))
         self.assertEqual(capabilities.describe(self.root, "rig")["stages"][0]["stage"], "rig")
+        animate = capabilities.describe(self.root, "animate")["stages"][0]["component_inputs"]
+        self.assertEqual(animate["retarget"]["automatic_inputs"], ["bone_map"])
+        self.assertIn("symmetry", result["conditional_dependencies"])
+        external = read(adapter)
+        external.update(id="external-motion", stage="animate")
+        atomic(self.root / "components" / "movement.json", external)
+        selected = capabilities.describe(self.root, stage="animate", component="external-motion")
+        self.assertEqual(selected["stages"][0]["component_inputs"], {
+            "external-motion": {"required": [], "automatic_inputs": []}})
+
         with self.assertRaisesRegex(ValueError, "does not match"):
             capabilities.describe(self.root, stage="rig", component="local-adapter")
 

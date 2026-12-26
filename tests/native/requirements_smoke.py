@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -64,5 +65,17 @@ async def run(root):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as work:
-        asyncio.run(run(Path(work).resolve()))
+    work = tempfile.TemporaryDirectory()
+    try:
+        asyncio.run(run(Path(work.name).resolve()))
+    finally:
+        # Windows worker shutdown can lag its committed review state briefly.
+        # Retry disposable fixture cleanup, but never hide persistent locks.
+        for retry in range(10):
+            try:
+                work.cleanup()
+                break
+            except PermissionError:
+                if retry == 9:
+                    raise
+                time.sleep(.5)

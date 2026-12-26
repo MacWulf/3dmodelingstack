@@ -10,13 +10,29 @@ def _public_issue(issue):
     return "required local dependency" if Path(issue).is_absolute() or PureWindowsPath(issue).is_absolute() else issue
 
 
+def _stage_capability(stage):
+    return {"prepare": "generate", "isolate": "generate", "part": "generate", "skeleton": "rig"}.get(stage, stage)
+
+
+def _stage_inputs(stage, components, specs):
+    result = {}
+    for component in components:
+        name = component["id"]
+        if component["stage"] != _stage_capability(stage):
+            continue
+        required = planning.inputs_for(stage, name, specs[name])
+        key = planning.AUTO_INPUT.get((stage, name))
+        result[name] = {"required": required, "automatic_inputs": [key] if key in required else []}
+    return result
+
+
 def describe(root, stage=None, component=None):
     specs = catalog.catalog(root)
     if stage is not None and stage not in planning.CHECKS:
         raise ValueError("Unknown workflow stage")
     if component is not None and component not in specs:
         raise ValueError("Unknown registered component")
-    capability = {"prepare": "generate", "isolate": "generate", "part": "generate", "skeleton": "rig"}.get(stage, stage)
+    capability = _stage_capability(stage)
     cfg, gpus = catalog.tools(root), catalog.gpu()
     selected = {**catalog.BUILTIN, **catalog.defaults(root)["active"]}
     components = [
@@ -31,8 +47,7 @@ def describe(root, stage=None, component=None):
     if component is not None and not components:
         raise ValueError("Component does not match the requested stage")
     stages = [
-        dict(stage=name, required=planning.REQUIRED.get(name, []),
-             automatic_inputs=sorted({key for (s, _), key in planning.AUTO_INPUT.items() if s == name}),
+        dict(stage=name, component_inputs=_stage_inputs(name, components, specs),
              checks=message)
         for name, message in planning.CHECKS.items() if stage is None or name == stage
     ]
@@ -49,6 +64,7 @@ def describe(root, stage=None, component=None):
                       "external": "operator-installed local adapters or reviewed workspace imports",
                       "requires_project_approval": True},
         "project_requirements": ProjectRequirements.model_json_schema(),
+        "conditional_dependencies": {"symmetry": "Blender executable; check plan_workflow missing for selected requirements"},
         "verification": {
             "max_triangles": "final active-scene triangle count, including instances",
             "texture": "required maps and image dimensions on used material bindings",

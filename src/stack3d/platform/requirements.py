@@ -40,7 +40,7 @@ class RigRequirements(Contract):
 
 
 class AnimationRequirements(Contract):
-    required: bool = True
+    required: bool = Field(default=True, description="False disables this check and cannot be combined with mandatory clip names.")
     required_clips: list[Name] = Field(default_factory=list, max_length=128)
 
     @field_validator("required_clips")
@@ -49,6 +49,12 @@ class AnimationRequirements(Contract):
         if any(not x.strip() for x in values) or len(set(values)) != len(values):
             raise ValueError("Animation clip names must be nonempty and unique")
         return values
+
+    @model_validator(mode="after")
+    def explicit_clips_require_animation(self):
+        if not self.required and self.required_clips:
+            raise ValueError("required_clips needs animation.required=true")
+        return self
 
 
 class ProjectRequirements(Contract):
@@ -78,7 +84,7 @@ def normalize(requirements, target):
     result = obj.model_dump(exclude_none=True)
     if obj.rig and not obj.rig.required:
         result.pop("rig")
-    if obj.animation and not (obj.animation.required or obj.animation.required_clips):
+    if obj.animation and not obj.animation.required:
         result.pop("animation")
     if "animation" in result and target != "animated":
         raise ValueError("Animation requirements need target=animated")

@@ -333,7 +333,8 @@ def review(
             from .multiview import approval_gate
             approval_gate(a)
             if a["stage"] == "verify" and state_contract(s):
-                require_pass(s, read(Path(a["files"]["verify"])), current_asset(s))
+                report = a.get("files", {}).get("verify")
+                require_pass(s, read(Path(report)) if report else {}, current_asset(s))
             block = automatic_review_block(a)
             if block:
                 raise ValueError(block)

@@ -44,3 +44,22 @@ for vertex in mesh.data.vertices:
     if vertex.co.x > 0:
         vertex.co.x += .3
 bpy.ops.export_scene.gltf(filepath=str(out / "asymmetric.glb"), export_format="GLB")
+
+# Exercise the exact Blender surface function on mixed valid and degenerate
+# geometry independently of exporter cleaning/triangulation.
+import runpy
+from mathutils import Vector
+measurement = runpy.run_path(str(Path(__file__).resolve().parents[2] / "src/stack3d/engines/blender/measure_symmetry.py"))["measure"]
+points = [Vector(v) for v in [(-1,0,0), (1,0,0), (0,1,0), (10,0,0)]]
+spec = {"axis":"X", "plane_offset":0, "max_distance_ratio":.005, "min_coverage":.98}
+result = measurement(points, [(0,1,2), (1,3,3)], spec)
+assert result["triangles"] == 2 and result["degenerate_triangles"] == 1
+assert result["negative_coverage"] == result["positive_coverage"] == 1
+assert result["bounds"][1][0] == 1, result
+try:
+    measurement(points, [(1,3,3)], spec)
+except ValueError:
+    pass
+else:
+    raise AssertionError("all-degenerate surface accepted")
+print("PASS: zero-area triangles excluded, empty surface rejected")

@@ -62,6 +62,13 @@ EXTRAS = {"ornaments", "cloth", "finish", "detail", "split", "contacts", "joint"
 AUTO_INPUT = {("animate", "retarget"): "bone_map", ("split", "coherent"): "plane"}
 
 
+def inputs_for(stage, name, spec):
+    """Baseline inputs; concrete plans may remove context-dependent requirements."""
+    if name == "import-part":
+        return ["file"]
+    return list(REQUIRED.get(stage, [])) if spec.get("builtin") else []
+
+
 def plan(
     root,
     source="image",
@@ -203,7 +210,7 @@ def plan(
             options["requirements"] = requirements
             if requirements.get("symmetry") and not shutil.which(cfg["blender"]):
                 issues.append("Blender for surface symmetry measurement")
-        required = REQUIRED.get(stage, []) if spec.get("builtin") else []
+        required = inputs_for(stage, name, spec)
         if part:
             options.update(part=part, triangles=BUDGETS[part])
         if name == "pixelartistry":
@@ -215,8 +222,6 @@ def plan(
                 options["triangles"] = BUDGETS["body"]
             if stage in ("generate", "part"):
                 options["triangles"], options["max_triangle_budget"] = resolve_budget(part or "body", options["remesh_backend"])
-        if name == "import-part":
-            required = ["file"]
         if stage == "rig" and fallback and name == "blender-humanoid":
             options["fallback_reasons"] = fallback
         if (

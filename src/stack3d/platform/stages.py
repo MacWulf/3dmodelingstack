@@ -11,6 +11,7 @@ from ..quality.animation import check_clip
 from ..quality.appearance import verify_appearance
 from ..quality.glb_data import BinaryGLB
 from ..quality.requirements import evaluate as evaluate_requirements
+from ..quality.symmetry_spec import METHOD
 from ..storage import atomic, digest, read
 from .catalog import BASE
 from .flow import incoming
@@ -436,7 +437,7 @@ class Stage:
                 self.blender("measure_symmetry.py", asset, spec, evidence)
                 measured = read(evidence)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-                measured = {"method": "blender_surface_v1", "status": "unverified",
+                measured = {"method": METHOD, "status": "unverified",
                             "spec": symmetry, "reason": str(exc)[:500]}
         return evaluate_requirements(asset, requirements, measured)
 
