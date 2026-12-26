@@ -22,8 +22,12 @@ exe = (
 )
 run = subprocess.run
 if os.name == "nt":
+    # An explicit terminal invocation already has a console. Its console
+    # handles cannot be forwarded into a different hidden console.
+    import ctypes
+    attached_console = bool(ctypes.windll.kernel32.GetConsoleCP())
     policy = exe.parent.parent / "Lib/site-packages/stack3d/process.py"
-    if policy.is_file():
+    if not attached_console and policy.is_file():
         run = runpy.run_path(str(policy))["hidden_run"]
 raise SystemExit(
     run(
