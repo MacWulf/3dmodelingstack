@@ -118,6 +118,9 @@ def rig(glb):
         if node["skin"] not in used and "inverseBindMatrices" in skin:
             matrices = _access(glb, skin["inverseBindMatrices"], "MAT4", {5126}, normalized=False)
             require(len(matrices) >= len(joints), "Skin has fewer inverse bind matrices than joints")
+            # A zero-filled sparse row is not an affine inverse bind matrix.
+            require(all(abs(row[15]-1) <= 1e-5 and all(abs(row[i]) <= 1e-5 for i in (3,7,11))
+                        for row in matrices[:len(joints)]), "Invalid inverse bind matrix affine row")
         attrs = prim["attributes"]
         count = len(_access(glb, attrs["POSITION"], "VEC3", {5126}, normalized=False))
         groups = [0]

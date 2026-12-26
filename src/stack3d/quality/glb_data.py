@@ -142,18 +142,21 @@ class BinaryGLB:
                 require(all(map(math.isfinite, row)), "Nonfinite attribute")
                 yield row
 
+        # Sparse morph vectors and floating-point bind matrices share the
+        # same zero-base/overlay decoding; other accessors remain conservative.
+        sparse_width = 16 if kind == "MAT4" and component == 5126 else 3 if morph and kind == "VEC3" else 0
         if "bufferView" in a:
             result = list(rows(a, a["type"], component, count))
         else:
-            require(morph and kind == "VEC3", "Missing buffer view")
-            result = [(0.0, 0.0, 0.0)] * count
+            require(sparse_width > 0, "Missing buffer view")
+            result = [(0.0,) * sparse_width] * count
         if "sparse" in a:
             sparse = a["sparse"]
             size = sparse["count"]
             indices = sparse["indices"]
             encoding = indices["componentType"]
             require(
-                morph and 0 < size <= count and encoding in (5121, 5123, 5125), "Invalid sparse data"
+                sparse_width > 0 and 0 < size <= count and encoding in (5121, 5123, 5125), "Invalid sparse data"
             )
             previous = -1
             for (i,), value in zip(

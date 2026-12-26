@@ -216,6 +216,36 @@ class ContractTests(unittest.TestCase):
         skin["inverseBindMatrices"] = append_accessor(g.doc, data, "MAT4", 5126, 2, struct.pack("<32f", *(matrix*2)))
         write_glb(self.file, g.doc, data)
         self.assertEqual(evaluate(self.file, req)["status"], "passed")
+        dense = skin["inverseBindMatrices"]
+        idx = append_accessor(g.doc, data, "SCALAR", 5121, 1, bytes([1]))
+        shifted = matrix.copy()
+        shifted[12] = -.25
+        replacement = append_accessor(g.doc, data, "MAT4", 5126, 1, struct.pack("<16f", *shifted))
+        sparse = {"count": 1, "indices": {"bufferView": g.doc["accessors"][idx]["bufferView"], "componentType": 5121},
+                  "values": {"bufferView": g.doc["accessors"][replacement]["bufferView"]}}
+        g.doc["accessors"][dense]["sparse"] = sparse
+        write_glb(self.file, g.doc, data)
+        self.assertEqual(evaluate(self.file, req)["status"], "passed")
+        self.assertEqual(BinaryGLB(self.file).accessor(dense, "MAT4", {5126})[1][12], -.25)
+        # A completely sparse MAT4 accessor has an implicit zero-filled base.
+        idx2 = append_accessor(g.doc, data, "SCALAR", 5121, 2, bytes([0,1]))
+        vals2 = append_accessor(g.doc, data, "MAT4", 5126, 2, struct.pack("<32f", *(matrix+shifted)))
+        zero = len(g.doc["accessors"])
+        g.doc["accessors"].append({"type":"MAT4","componentType":5126,"count":2,
+            "sparse":{"count":2,"indices":{"bufferView":g.doc["accessors"][idx2]["bufferView"],"componentType":5121},
+                      "values":{"bufferView":g.doc["accessors"][vals2]["bufferView"]}}})
+        skin["inverseBindMatrices"] = zero
+        write_glb(self.file, g.doc, data)
+        self.assertEqual(evaluate(self.file, req)["status"], "passed")
+        self.assertEqual(BinaryGLB(self.file).accessor(zero, "MAT4", {5126})[0], tuple(matrix))
+        # With one implicit zero row still unfilled, the matrix is not affine.
+        g.doc["accessors"][zero]["sparse"] = sparse
+        write_glb(self.file, g.doc, data)
+        self.assertEqual(evaluate(self.file, req)["status"], "unverified")
+        # Restore dense case for independent non-finite data test below.
+        skin["inverseBindMatrices"] = dense
+        g.doc["accessors"][dense].pop("sparse")
+        write_glb(self.file, g.doc, data)
         g = BinaryGLB(self.file)
         offset, fmt = g.location(skin["inverseBindMatrices"], 0)
         struct.pack_into(fmt, g.data, offset, float("nan"), *matrix[1:])
