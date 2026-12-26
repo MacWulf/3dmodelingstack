@@ -6,6 +6,7 @@ from mcp.server.fastmcp import Image
 from mcp.types import ToolAnnotations
 
 from .. import capture
+from ..blender import blender_command
 from . import components, flow, planning, routing, three
 from .catalog import BASE, VERSION, digest, doctor, read, select, settings
 
@@ -103,9 +104,8 @@ def register(mcp, root):
             raise ValueError("Source changed")
         flow.validate_glb(source)
         with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run([tools(root)["blender"],"-b","--factory-startup","--disable-autoexec",
-                "--python-exit-code","1","--python",BASE/"engines/blender/render-import-cpu.py",
-                "--",source,tmp,"front"],check=True,stdout=subprocess.DEVNULL,
+            subprocess.run(blender_command(tools(root)["blender"], BASE / "engines/blender/render-import-cpu.py",
+                                           source, tmp, "front"), check=True, stdout=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,timeout=180)
             return [Image(data=(Path(tmp)/"front.png").read_bytes(),format="png"),
                     json.dumps(read(Path(tmp)/"framing.json"))]

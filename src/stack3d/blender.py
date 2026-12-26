@@ -37,6 +37,16 @@ def _windows_blender():
     return None
 
 
+def blender_command(executable, script, *args, threads=None) -> list[str]:
+    """Build the common background invocation; execution policy stays with callers."""
+    command = [str(executable), "-b", "--factory-startup", "--disable-autoexec"]
+    if threads is not None:
+        command.extend(("--threads", str(threads)))
+    command.extend(("--python-exit-code", "1", "--python", str(script), "--"))
+    command.extend(str(arg) for arg in args)
+    return command
+
+
 class Blender:
     def __init__(self, executable="blender", timeout=600):
         self.executable, self.timeout = executable, timeout
@@ -49,18 +59,7 @@ class Blender:
             encoding="utf-8",
         )
         proc = subprocess.run(
-            [
-                self.executable,
-                "-b",
-                "--factory-startup",
-                "--disable-autoexec",
-                "--python-exit-code",
-                "1",
-                "--python",
-                str(SCRIPT),
-                "--",
-                str(request),
-            ],
+            blender_command(self.executable, SCRIPT, request),
             capture_output=True,
             text=True,
             timeout=self.timeout,
@@ -128,18 +127,7 @@ class Blender:
             encoding="utf-8",
         )
         proc = subprocess.run(
-            [
-                self.executable,
-                "-b",
-                "--factory-startup",
-                "--disable-autoexec",
-                "--python-exit-code",
-                "1",
-                "--python",
-                str(SCRIPT.with_name("repair_worker.py")),
-                "--",
-                str(request),
-            ],
+            blender_command(self.executable, SCRIPT.with_name("repair_worker.py"), request),
             capture_output=True,
             text=True,
             timeout=max(self.timeout, 1200),

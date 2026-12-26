@@ -5,6 +5,7 @@ from pathlib import Path
 from collections.abc import Callable
 import sys
 import shutil
+from ..blender import blender_command
 from ..quality.animation import check_clip
 from ..quality.appearance import verify_appearance
 from ..quality.glb_data import BinaryGLB
@@ -69,18 +70,7 @@ class Stage:
 
     def blender(self, script, *args):
         self.run(
-            [
-                self.cfg["blender"],
-                "-b",
-                "--factory-startup",
-                "--disable-autoexec",
-                "--python-exit-code",
-                "1",
-                "--python",
-                BASE / "engines/blender" / script,
-                "--",
-                *args,
-            ]
+            blender_command(self.cfg["blender"], BASE / "engines/blender" / script, *args)
         )
 
     def cloth(self):
@@ -382,10 +372,10 @@ class Stage:
 
     def ground(self):
         output = self.path / "contact"
-        self.run([self.cfg["blender"], "-b", "--factory-startup", "--disable-autoexec",
-                  "--threads", "4", "--python-exit-code", "1", "--python",
-                  BASE / "engines/blender/correct-ground-contact.py", "--",
-                  current_asset(self.state), self.spec("ground"), output])
+        self.run(blender_command(
+            self.cfg["blender"], BASE / "engines/blender/correct-ground-contact.py",
+            current_asset(self.state), self.spec("ground"), output, threads=4,
+        ))
         report = output / "report.json"
         result = read(report)
         if result.get("status") != "review" or not result.get("candidate"):

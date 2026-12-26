@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..blender import blender_command
 from ..storage import atomic, digest
 from .catalog import BASE
 from .flow import incoming, validate_glb
@@ -59,18 +60,7 @@ def execute(root, path, a, source, options, blender, run):
         ),
     )
     run(
-        [
-            blender,
-            "-b",
-            "--factory-startup",
-            "--disable-autoexec",
-            "--python-exit-code",
-            "1",
-            "--python",
-            BASE / "engines/blender/patch_part.py",
-            "--",
-            req,
-        ]
+        blender_command(blender, BASE / "engines/blender/patch_part.py", req)
     )
     candidate = path / "piece.glb"
     audit = path / "patch_report.json"

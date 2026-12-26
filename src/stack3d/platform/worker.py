@@ -12,7 +12,7 @@ from pathlib import Path
 import psutil
 from filelock import FileLock, ReadWriteLock
 
-from ..blender import Blender
+from ..blender import Blender, blender_command
 from ..storage import atomic
 from . import dispatch, multiview, part_repair
 from .queue.runtime import heartbeat
@@ -184,19 +184,8 @@ def execute(root, path, s):
             advice = path / "anatomy.json"
             try:
                 run(
-                    [
-                        cfg["blender"],
-                        "-b",
-                        "--factory-startup",
-                        "--disable-autoexec",
-                        "--python-exit-code",
-                        "1",
-                        "--python",
-                        BASE / "engines/blender/anatomy_suggestions.py",
-                        "--",
-                        files["asset"],
-                        advice,
-                    ]
+                    blender_command(cfg["blender"], BASE / "engines/blender/anatomy_suggestions.py",
+                                    files["asset"], advice)
                 )
                 report = read(advice)
                 if (
@@ -234,19 +223,8 @@ def execute(root, path, s):
         and (stage != "repair" or refs)
     ):
         run(
-            [
-                cfg["blender"],
-                "-b",
-                "--factory-startup",
-                "--disable-autoexec",
-                "--python-exit-code",
-                "1",
-                "--python",
-                BASE / "engines/blender/render-import-cpu.py",
-                "--",
-                subject,
-                path,
-            ]
+            blender_command(cfg["blender"], BASE / "engines/blender/render-import-cpu.py",
+                            subject, path)
         )
     if (path / "framing.json").is_file():
         files["framing"] = path / "framing.json"
