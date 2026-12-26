@@ -21,6 +21,8 @@ from .evidence import (
     check_files,
     current_asset,
     latest,
+    select_scored_candidate,
+    validate_visual_scores,
 )
 from .catalog import (
     BASE,
@@ -295,65 +297,11 @@ def review(
         if views is not None:
             a["view_findings"]=views
         if scores is not None:
-            if a["stage"] not in (
-                "generate",
-                "repair",
-                "part",
-                "assemble",
-                "finish",
-                "ornaments",
-                "detail",
-            ):
-                raise ValueError("Score a visual mesh candidate")
-            if set(scores) != {"identity", "silhouette", "surface", "fit"} or not all(
-                type(v) is int and 0 <= v <= 100 for v in scores.values()
-            ):
-                raise ValueError(
-                    "Score identity, silhouette, surface and fit from 0 to 100"
-                )
-            if not all(
-                view in a["files"] for view in ("front", "back", "side", "threequarter")
-            ):
-                raise ValueError("Enable previews for scored visual review")
-            check_files(a)
+            validate_visual_scores(a, scores)
             a.update(scores=scores, defects=defects or [], findings=findings)
-            # Do not compare against another crop or another assembly's parts.
-            eligible = [
-                x
-                for x in s["history"]
-                if x["index"] == a["index"]
-                and x["decision"] in ("pending", "revise")
-                and x.get("inputs_from") == a.get("inputs_from")
-                and x.get("scores")
-                and x.get("digests",{}).get("reference_set")==a.get("digests",{}).get("reference_set")
-                and x.get("repair_source")==a.get("repair_source")
-                and not x["defects"]
-                and min(x["scores"].values()) >= 80
-            ]
-            from .multiview import approval_gate
-            def eligible_for_approval(candidate):
-                try:
-                    check_files(candidate)
-                    approval_gate(candidate)
-                    return not automatic_review_block(candidate)
-                except (ValueError, OSError):
-                    return False
-            # A scored exploration may retain an incomplete candidate but never
-            # rank it above a fully inspected passing candidate.
-            if not explore or exhausted(s):
-                eligible = [x for x in eligible if eligible_for_approval(x)]
-                if not eligible and min(scores.values()) >= 80 and not a["defects"]:
-                    approval_gate(a)
+            winner = select_scored_candidate(s["history"], a, not explore or exhausted(s))
             decision = "revise"
-            if eligible and (not explore or exhausted(s)):
-                winner = max(
-                    eligible,
-                    key=lambda x: (
-                        min(x["scores"].values()),
-                        sum(x["scores"].values()),
-                    ),
-                )
-                check_files(winner)
+            if winner is not None:
                 decision = "approve"
                 if winner is not a:
                     a.update(decision="regression", restored=winner["attempt"])

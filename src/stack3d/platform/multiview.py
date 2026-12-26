@@ -12,6 +12,8 @@ from ..storage import atomic, digest, read
 from .evidence import check_files
 
 ANGLES = {"front": 0, "side": 90, "back": 180, "threequarter": 35}
+# Preserve the legacy order of collected preview evidence.
+REVIEW_VIEWS = ("front", "back", "side", "threequarter")
 Point = tuple[float, float]
 
 
