@@ -1,3 +1,14 @@
+if __package__:
+    from ...quality.glb_data import parse_glb_header
+else:
+    # parts.py runs in the independent character environment, outside the
+    # Stack3D interpreter. The standard-library reader ships beside it.
+    from pathlib import Path
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "quality"))
+    from glb_data import parse_glb_header
+
+
 def substitute_remesh(data, backend, target, report_name, resolution=1024, wtivo_cpu_limit=8, max_target=None):
     """Replace only pinned geometry stages; retain UV, bake, texture and export."""
     nodes = {n['id']: n for n in data['nodes']}
@@ -89,12 +100,10 @@ def compile_upstream(d,schema):
 
 def glb_triangle_count(path):
     """Count the actual exported triangular primitives without loading textures."""
-    import struct
     import json
     with open(path, "rb") as stream:
-        magic, version, length = struct.unpack("<4sII", stream.read(12))
-        size, kind = struct.unpack("<I4s", stream.read(8))
-        if magic != b"glTF" or version != 2 or kind != b"JSON" or size > length - 20:
+        total, size = parse_glb_header(stream.read(20))
+        if size > total - 20:
             raise ValueError("Invalid GLB header")
         doc = json.loads(stream.read(size))
     count = 0

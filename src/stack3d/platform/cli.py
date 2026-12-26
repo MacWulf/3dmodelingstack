@@ -12,6 +12,7 @@ from pathlib import Path
 
 from filelock import FileLock
 
+from ..blender import blender_command
 from ..storage import atomic
 from .catalog import (
     BASE,
@@ -256,18 +257,11 @@ async def self_test(native=False, config=None, head_nod=False):
                 asset = root / "imports" / "fixture.glb"
                 await asyncio.to_thread(
                     subprocess.run,
-                    [
+                    blender_command(
                         tools(root)["blender"],
-                        "-b",
-                        "--factory-startup",
-                        "--disable-autoexec",
-                        "--python-exit-code",
-                        "1",
-                        "--python",
                         BASE / ("diagnostics/make_nod_fixture.py" if head_nod else "diagnostics/make_coherent_fixture.py"),
-                        "--",
                         asset,
-                    ],
+                    ),
                     check=True,
                     stdout=subprocess.DEVNULL,
                     timeout=180,

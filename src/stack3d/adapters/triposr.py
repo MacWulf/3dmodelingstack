@@ -5,7 +5,14 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
+
+if __package__:
+    from ..quality.glb_data import parse_glb_header
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "quality"))
+    from glb_data import parse_glb_header
 
 def normalize_glb(source, output):
     """Convert TripoSR's Z-up/-X-front coordinates into glTF Y-up/+Z-front.
@@ -14,10 +21,10 @@ def normalize_glb(source, output):
     importers can display and rebake them. No texture map is manufactured here.
     """
     data = Path(source).read_bytes()
-    if len(data) < 20 or struct.unpack_from("<4sII", data) != (b"glTF", 2, len(data)):
+    total, length = parse_glb_header(data[:20])
+    if total != len(data):
         raise ValueError("Invalid upstream GLB")
-    length, kind = struct.unpack_from("<I4s", data, 12)
-    if kind != b"JSON" or length > len(data) - 20:
+    if length > len(data) - 20:
         raise ValueError("Invalid upstream GLB JSON")
     doc = json.loads(data[20:20 + length])
     nodes = doc["nodes"]

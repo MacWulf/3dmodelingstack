@@ -119,3 +119,64 @@ def check_files(attempt):
     for key, path in attempt["files"].items():
         if digest(Path(path)) != attempt["digests"][key]:
             raise ValueError("Changed evidence: " + key)
+
+
+def validate_visual_scores(attempt, scores):
+    """Validate the score contract and the evidence it describes."""
+    from .multiview import ANGLES
+
+    if attempt["stage"] not in (
+        "generate", "repair", "part", "assemble", "finish", "ornaments", "detail",
+    ):
+        raise ValueError("Score a visual mesh candidate")
+    if set(scores) != {"identity", "silhouette", "surface", "fit"} or not all(
+        type(v) is int and 0 <= v <= 100 for v in scores.values()
+    ):
+        raise ValueError("Score identity, silhouette, surface and fit from 0 to 100")
+    if not ANGLES.keys() <= attempt["files"].keys():
+        raise ValueError("Enable previews for scored visual review")
+    check_files(attempt)
+
+
+def comparable_candidates(history, attempt):
+    """Only compare candidates from the same crop, source and input evidence."""
+    return [
+        x
+        for x in history
+        if x["index"] == attempt["index"]
+        and x["decision"] in ("pending", "revise")
+        and x.get("inputs_from") == attempt.get("inputs_from")
+        and x.get("scores")
+        and x.get("digests", {}).get("reference_set") == attempt.get("digests", {}).get("reference_set")
+        and x.get("repair_source") == attempt.get("repair_source")
+        and not x["defects"]
+        and min(x["scores"].values()) >= 80
+    ]
+
+
+def eligible_for_approval(candidate):
+    from .multiview import approval_gate
+
+    try:
+        check_files(candidate)
+        approval_gate(candidate)
+        return not automatic_review_block(candidate)
+    except (ValueError, OSError):
+        return False
+
+
+def select_scored_candidate(history, attempt, finalize):
+    """Rank only verified, like-for-like candidates; exploration never approves."""
+    from .multiview import approval_gate
+
+    eligible = comparable_candidates(history, attempt)
+    if not finalize:
+        return None
+    eligible = [x for x in eligible if eligible_for_approval(x)]
+    if not eligible and min(attempt["scores"].values()) >= 80 and not attempt["defects"]:
+        approval_gate(attempt)
+    if not eligible:
+        return None
+    winner = max(eligible, key=lambda x: (min(x["scores"].values()), sum(x["scores"].values())))
+    check_files(winner)
+    return winner

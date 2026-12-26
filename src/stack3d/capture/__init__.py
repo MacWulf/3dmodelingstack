@@ -9,6 +9,7 @@ import tempfile
 
 import httpx
 
+from ..blender import blender_command
 from ..platform import catalog, flow
 from ..quality.animation import check_capture
 from ..quality.appearance import verify_appearance
@@ -134,8 +135,7 @@ def capture(root, request: Request):
         atomic(plan, {"fps": motion.fps, "count": result["frames"], "layers": layers})
         if digest(target) != source["target_sha256"]:
             raise ValueError("Target changed during capture")
-        execute([cfg["blender"], "-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1",
-                 "--python", catalog.BASE / "engines/blender/capture.py", "--", target, plan, out],
+        execute(blender_command(cfg["blender"], catalog.BASE / "engines/blender/capture.py", target, plan, out),
                 folder / "blender.log", 900)
         candidate = BinaryGLB(out)
         result["appearance"] = verify_appearance(target, candidate)

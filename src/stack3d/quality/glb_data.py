@@ -11,6 +11,28 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+def parse_glb_header(header):
+    """Decode the common glTF 2.0 JSON header; callers enforce their own scope."""
+    require(len(header) == 20, "truncated GLB header")
+    magic, version, total, length, kind = struct.unpack("<4sIII4s", header)
+    require((magic, version, kind) == (b"glTF", 2, b"JSON"), "invalid GLB header")
+    return total, length
+
+
+def glb_document(path):
+    """Read only the JSON chunk; do not allocate embedded images or BIN data."""
+    path = Path(path)
+    with path.open("rb") as stream:
+        try:
+            total, length = parse_glb_header(stream.read(20))
+            require(total == path.stat().st_size, "invalid GLB header")
+            require(length >= 4 and length % 4 == 0 and length + 20 <= total,
+                    "invalid GLB JSON chunk")
+        except ValueError as exc:
+            raise ValueError(f"{path}: {exc}") from exc
+        return json.loads(stream.read(length))
+
+
 def scene_meshes(doc):
     """Resolve each mesh instance in the active scene, ignoring unused definitions."""
     nodes = doc.get("nodes", [])
@@ -44,8 +66,8 @@ class BinaryGLB:
         self.data = bytearray(self.path.read_bytes())
         data = self.data
         require(len(data) >= 28, "Truncated GLB")
-        magic, version, total, length, kind = struct.unpack_from("<4sIII4s", data)
-        require((magic, version, total, kind) == (b"glTF", 2, len(data), b"JSON"), "Invalid GLB")
+        total, length = parse_glb_header(data[:20])
+        require(total == len(data), "Invalid GLB")
         require(length % 4 == 0 and 28 + length <= total, "Invalid GLB JSON")
         self.doc = doc = json.loads(data[20 : 20 + length])
         bin_length, kind = struct.unpack_from("<I4s", data, 20 + length)
