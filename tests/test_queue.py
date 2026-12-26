@@ -238,3 +238,138 @@ class Queue(unittest.TestCase):
             self.assertEqual(self.state()[0]["state"], "failed")
             self.assertIn("interrupted", self.state()[0]["reason"])
             self.assertEqual(len(flow.load(self.root, self.job)["history"]), 1)
+
+    def generation_for_repair(self, repairs=None):
+        """Create a real queue entry and pin a synthetic rejected attempt."""
+        (self.root / "imports/ref.png").write_bytes(b"synthetic adapter input")
+        job = flow.create(self.root, "repair fixture", "ref.png", target="mesh")["id"]
+        flow.approve(self.root, job)
+        project = flow.load(self.root, job)
+        index = next(i for i, stage in enumerate(project["plan"]) if stage["stage"] == "generate")
+        item = {"id": "generation", "job": job, "index": index, "repairs": repairs or []}
+        self.edit("add", items=[item])
+        original = {"stage": "generate", "index": index, "attempt": 1,
+                    "decision": "revise", "queue_token": "first"}
+        project.update(status="revise", index=index, history=[original])
+        atomic(flow.folder(self.root, job) / "project.json", project)
+        self.set_task(state="review", token="first", attempt=1)
+        return job, project
+
+    def set_task(self, **fields):
+        with store.transaction(self.root) as (state, _):
+            state["queues"]["q"]["tasks"][0].update(fields)
+
+    def test_manual_and_planned_repair_keep_original_source(self):
+        options = {"method": "solid_voxel"}
+        job, project = self.generation_for_repair(repairs=[options])
+        task = self.state()[0]
+        events = []
+        scheduler.reconcile(self.root, "q", task, lambda *a, **k: events.append(k), project)
+        self.assertEqual(task["state"], "queued")
+        self.assertEqual(task["repair_cursor"], 1)
+        self.assertEqual((task["repair_source"], task["repair_after"], task["repair"]), (1, 1, options))
+        self.edit("repair", task="generation", changes={"attempt": 1, "options": options})
+        manual = self.state()[0]
+        self.assertEqual((manual["repair_source"], manual["repair_after"], manual["repair"]), (1, 1, options))
+        self.assertEqual(manual["requires"], task["requires"])
+        # A failed repair must retry from the original generation, never yesterday's repair.
+        project["history"].append({"stage": "repair", "index": manual["index"], "attempt": 2,
+                                   "decision": "failed", "queue_token": "second", "repair_source": 1})
+        project["status"] = "failed"
+        atomic(flow.folder(self.root, job) / "project.json", project)
+        self.set_task(state="failed", token="second", attempt=2)
+        self.edit("retry", task="generation")
+        retry = self.state()[0]
+        self.assertEqual((retry["repair_source"], retry["repair_after"], retry["repair"]), (1, 2, options))
+        self.assertEqual(retry["state"], "queued")
+
+    def test_repair_token_and_stopped_project_rejected_atomically(self):
+        job, project = self.generation_for_repair()
+        options = {"method": "solid_voxel"}
+        self.set_task(token="stale")
+        snapshot = store.status(self.root, "q")
+        with self.assertRaisesRegex(ValueError, "current attempt"):
+            self.edit("repair", task="generation", changes={"attempt": 1, "options": options})
+        self.assertEqual(store.status(self.root, "q"), snapshot)
+        self.set_task(token="first")
+        project["status"] = "stopped"
+        atomic(flow.folder(self.root, job) / "project.json", project)
+        snapshot = store.status(self.root, "q")
+        with self.assertRaisesRegex(ValueError, "current attempt"):
+            self.edit("repair", task="generation", changes={"attempt": 1, "options": options})
+        self.assertEqual(store.status(self.root, "q"), snapshot)
+
+    def test_repair_retry_skips_superseded_but_manual_does_not(self):
+        job, project = self.generation_for_repair()
+        options = {"method": "solid_voxel"}
+        self.edit("repair", task="generation", changes={"attempt": 1, "options": options})
+        index = self.state()[0]["index"]
+        project.update(status="failed")
+        project["history"].extend([
+            {"stage": "repair", "index": index, "attempt": 2, "decision": "failed",
+             "queue_token": "current", "repair_source": 1},
+            {"stage": "repair", "index": index, "attempt": 3, "decision": "superseded",
+             "queue_token": "later", "repair_source": 1},
+        ])
+        atomic(flow.folder(self.root, job) / "project.json", project)
+        self.set_task(state="failed", token="current", attempt=2)
+        snapshot = store.status(self.root, "q")
+        with self.assertRaisesRegex(ValueError, "current attempt"):
+            self.edit("repair", task="generation", changes={"attempt": 2, "options": options})
+        self.assertEqual(store.status(self.root, "q"), snapshot)
+        self.edit("retry", task="generation")
+        self.assertEqual((self.state()[0]["repair_source"], self.state()[0]["repair_after"]), (1, 2))
+
+    def test_stale_repair_retry_and_regeneration(self):
+        job, project = self.generation_for_repair()
+        options = {"method": "solid_voxel"}
+        self.edit("repair", task="generation", changes={"attempt": 1, "options": options})
+        project["history"].append({"stage": "repair", "index": self.state()[0]["index"],
+                                   "attempt": 2, "decision": "failed", "queue_token": "other",
+                                   "repair_source": 1})
+        atomic(flow.folder(self.root, job) / "project.json", project)
+        self.set_task(state="failed", token="stale")
+        snapshot = store.status(self.root, "q")
+        with self.assertRaisesRegex(ValueError, "no longer matches"):
+            self.edit("retry", task="generation")
+        self.assertEqual(store.status(self.root, "q"), snapshot)
+        self.edit("retry", task="generation", changes={"regenerate": True})
+        task = self.state()[0]
+        self.assertEqual(task["state"], "queued")
+        self.assertTrue({"repair", "repair_source", "repair_after"}.isdisjoint(task))
+
+    def test_legacy_review_default_and_update_waiting_inputs(self):
+        item = plan.expand(self.root, self.job, {})[0]
+        self.edit("add", items=[item])
+        self.assertFalse(self.state()[0]["require_review"])
+        with store.transaction(self.root) as (state, _):
+            task = state["queues"]["q"]["tasks"][0]
+            del task["require_review"]
+            task.update(waiting_inputs="file", repair_cursor=5)
+        self.edit("update", task=item["id"], changes={"priority": 2})
+        self.assertTrue(self.state()[0]["require_review"])
+        self.assertEqual(self.state()[0]["waiting_inputs"], "file")
+        self.edit("update", task=item["id"], changes={"inputs": {}, "require_review": False, "repairs": []})
+        task = self.state()[0]
+        self.assertFalse(task["require_review"])
+        self.assertNotIn("waiting_inputs", task)
+        self.assertEqual(task["repair_cursor"], 0)
+
+    def test_update_graph_failure_rolls_back_snapshot_and_log(self):
+        items = plan.expand(self.root, self.job, {})
+        self.edit("add", items=items)
+        snapshot = store.status(self.root, "q")
+        events = store.history(self.root, "q")
+        with self.assertRaisesRegex(ValueError, "requires"):
+            self.edit("update", task=items[0]["id"], changes={"depends": ["absent"], "priority": 100})
+        self.assertEqual(store.status(self.root, "q"), snapshot)
+        self.assertEqual(store.history(self.root, "q"), events)
+
+    def test_approval_superseded_invalidates_done(self):
+        task = {"id": "part", "state": "done", "stage": "generate", "index": 1, "attempt": 2}
+        events = []
+        scheduler.reconcile(self.root, "q", task, lambda *a, **k: events.append(k),
+                            {"history": [{"index": 1, "attempt": 2, "decision": "superseded"}]})
+        self.assertEqual(task["state"], "failed")
+        self.assertIn("Approval superseded", task["reason"])
+        self.assertEqual(len(events), 1)
