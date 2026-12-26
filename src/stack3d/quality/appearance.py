@@ -73,19 +73,24 @@ def material(glb, index, images):
     return canonical(values), sorted(coordinates), normal
 
 
-def check_basis(glb, attributes, count):
-    require({"TANGENT", "NORMAL"} <= attributes.keys(), "Normal map requires NORMAL and TANGENT")
+def check_basis(glb, attributes, count, label):
+    require({"TANGENT", "NORMAL"} <= attributes.keys(), f"{label}: Normal map requires NORMAL and TANGENT")
     normals = glb.accessor(attributes["NORMAL"], "VEC3", {5126})
     tangents = glb.accessor(attributes["TANGENT"], "VEC4", {5126})
-    require(len(normals) == len(tangents) == count, "Tangent count mismatch")
-    for n, t in zip(normals, tangents):
-        require(
+    require(len(normals) == len(tangents) == count, f"{label}: Tangent count mismatch")
+    invalid, examples = 0, []
+    for i, (n, t) in enumerate(zip(normals, tangents)):
+        if not (
             abs(math.hypot(*t[:3]) - 1) < 0.001
             and abs(math.hypot(*n) - 1) < 0.001
             and abs(abs(t[3]) - 1) < 0.00001
-            and abs(sum(a * b for a, b in zip(n, t))) < 0.001,
-            "Invalid tangent basis",
-        )
+            and abs(sum(a * b for a, b in zip(n, t))) < 0.001
+        ):
+            invalid += 1
+            if len(examples) < 16:
+                examples.append(i)
+    require(not invalid, f"{label}: Invalid tangent basis on {invalid}/{count} vertices; "
+            f"sample indices {examples}. Inspect the incident geometry and UVs before re-export.")
 
 
 def checked_primitives(glb, strict):
@@ -102,7 +107,8 @@ def checked_primitives(glb, strict):
             require(0 <= node["skin"] < len(glb.doc.get("skins", [])), "Missing skin")
         positions = glb.accessor(attrs["POSITION"], "VEC3", {5126})
         if normal and strict:
-            check_basis(glb, attrs, len(positions))
+            label = f"{node.get('name', '<unnamed>')} POSITION accessor {attrs['POSITION']}"
+            check_basis(glb, attrs, len(positions), label)
         uvs = {}
         for key in coordinates:
             require(key in attrs, f"Missing {key} for texture binding")

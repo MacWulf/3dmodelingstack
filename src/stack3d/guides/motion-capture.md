@@ -117,6 +117,22 @@ embedded, uncompressed triangle geometry and supported embedded images, stable
 object and shape names and the same surface. Reindexing is allowed. A topology
 edit needs its own review. Unsupported representations can fail verification.
 
+If strict tangent validation fails despite tangents being exported, use the
+reported POSITION accessor and primitive-local sample vertex indices to locate
+incident triangles in the rejected GLB. Inspect both geometry and UVs, including
+zero-area, nearly collinear or tiny short-edge triangles. A zero tangent can be
+caused by a numerically unstable surface even when the exporter is configured
+correctly. Do not disable the gate or replace the tangent vectors blindly.
+Where local cleanup is justified, use Blender's existing Degenerate Dissolve on
+an explicitly selected region of a new source candidate, with a threshold based
+on its measured edge lengths and scale. Inspect adjacent faces, UVs, symmetry,
+materials, skin weights and shape keys; do not globally dissolve fine details.
+Review and approve the repaired source separately before animating. Repeat
+import/export and strict tangent checks; an apparently valid first export does
+not guarantee a valid second one. If cleanup would change meaningful geometry
+or weights, stop and request a more appropriate repair. Keep the original and
+compare animations in Godot against approved motion, not just against itself.
+
 Each requested shape is checked on its named object against the packed GLB
 weights at the source times. Rotations are checked for joint identity, coverage
 and sample layout. Confirm axes, IK reach and motion quality in playback.

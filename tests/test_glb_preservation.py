@@ -180,6 +180,17 @@ class PreservationTests(unittest.TestCase):
                         change(prim["targets"][1]["POSITION"], 0, 0, 0)
                 verify_appearance(self.path, glb)
 
+    def test_tangent_failure_reports_surface_and_indices(self):
+        glb = BinaryGLB(self.path)
+        attrs = glb.doc["meshes"][0]["primitives"][0]["attributes"]
+        for vertex in (0, 2):
+            pos, fmt = glb.location(attrs["TANGENT"], vertex)
+            struct.pack_into(fmt, glb.data, pos, 0, 0, 0, 1)
+        with self.assertRaisesRegex(
+            ValueError, r"[AB] POSITION accessor \d+: Invalid tangent basis on 2/3 vertices; sample indices \[0, 2\]"
+        ):
+            verify_appearance(self.path, glb)
+
     def test_each_requested_morph_on_each_object(self):
         layers = [
             dict(target=dict(kind="morph", mesh=obj, name=name), values=[0, value])
