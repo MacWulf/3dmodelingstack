@@ -116,6 +116,7 @@ def gpu():
             text=True,
             timeout=5,
             stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         return [
             {"name": name, "total_mib": int(total), "free_mib": int(free)}
