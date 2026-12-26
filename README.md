@@ -1,71 +1,120 @@
 # Stack3D
 
-**A local 3D character workflow for AI coding agents.** Start with a prompt and a reference image. Stack3D gives your agent a reviewable path from that brief to a textured, rigged, animated GLB.
+**From a single reference image to an animated 3D asset, with your AI agent in control.**
 
-![Marcelline turntable preview: a textured 3D character with rabbit ears, glasses, and a teal vest](docs/media/marcelline-loop.gif)
+[![CI](https://github.com/MacWulf/3dmodelingstack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MacWulf/3dmodelingstack/actions/workflows/ci.yml) [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](https://www.python.org/)
+
+Stack3D is a modular, local 3D asset production toolkit for MCP-capable AI agents. It combines image-to-3D generation, mesh processing, texturing, rigging, motion design, and technical verification into a resumable workflow. The agent chooses the right tools for the asset, instead of forcing every project through the same pipeline.
+
+![Marcelline turntable preview](docs/media/marcelline-loop.gif)
 
 *Marcelline, created with Stack3D from a single reference image and a single prompt.*
 
-[Install](docs/installation.md) · [Agent setup](AGENTS.md) · [Windows GPU pipeline](src/stack3d/guides/character.md) · [Workflow reference](docs/workflow-reference.md)
+[Quick start](#quick-start) · [Agent setup](AGENTS.md) · [Workflow reference](docs/workflow-reference.md) · [Component catalog](docs/components.md)
 
-## Continuous execution
+## What you can build
 
-[Queue approved projects](docs/workflow-reference.md#continuous-execution), change priorities while workers run and wait for review events through MCP. Independent projects share local resources. The scheduler survives client disconnects.
+| Capability | What Stack3D provides |
+| --- | --- |
+| **3D generation** | Detailed textured characters and props from reference images; import existing meshes and rigs. |
+| **Hybrid construction** | Independently reconstruct detailed parts; build geometric accessories procedurally with Three.js; fit and assemble them in Blender. |
+| **Mesh and textures** | Per-component triangle budgets, optional true low-poly generation, PBR textures and targeted repairs that preserve approved regions. |
+| **Rigging and animation** | Skeletons and skin weights, humanoid motion, reference-driven creature motion and retargeting. |
+| **Video-driven motion** | Capture body, head, hands and facial expressions; map selected tracks to bones, IK or morph targets on one timeline. |
+| **Deformation and physics** | Joint-quality checks, optional contact correction, coherent head splitting, cloth and secondary-motion workflows. |
+| **Preview and delivery** | Multi-view evidence, interactive Three.js HTML previews, textured GLB export and Godot import/motion verification. |
 
-## Task-aware tool selection
+## How it works
 
-Ask the agent to inspect a GLB, rig a mesh, animate a rig or check an asset in Godot. The MCP tool `recommend_tools` considers the imported file, local dependencies, GPU memory, [adapter traits and operator choices](docs/components.md#task-selection). Existing projects keep their pinned plans.
+```mermaid
+flowchart TD
+    A["Prompt + reference image / existing 3D asset"] --> B["Agent: inspect, choose tools and plan"]
+    B --> C["Generate or import geometry"]
+    C --> D["Refine parts, assemble and texture"]
+    D --> E["Rig and animate (if requested)"]
+    E --> F["Review and verify"]
+    F -->|Revise| G["Targeted repair"]
+    G --> F
+    F -->|Pass| H["Export GLB + review evidence"]
+```
 
-For an explicitly requested true low-poly character, [MeshAxiom](src/stack3d/guides/low-poly.md) is the optional direct image-to-mesh route. The agent can discover it through `recommend_tools(goal="low-poly", source_file=...)`. Model downloads require separate approval and are never part of the default install.
+The agent makes creative decisions and reviews the actual evidence. Stack3D executes the selected local tools, records provenance, and preserves approved results. Independent projects can run in a durable queue while other projects await review; compatible tasks share available resources. Windows background workers run without unsolicited console windows and persist across client disconnects.
 
-For video-driven animation, use [Motion Capture](src/stack3d/guides/motion-capture.md). The single `motion_capture` tool can drive bones, IK and morphs from selected MoCapAnything V2 or MediaPipe channels on one timeline. No weights are installed by default.
+## Quick start
 
-For interactive review, [enable Three.js](docs/installation.md#optional-offline-threejs-preview) once. `preview_glb` creates a standalone HTML file with orbit, zoom, wireframe and animation controls.
-
-### Hybrid character construction
-
-The vision-capable host agent inspects the image and records the evidence for each region. `plan_components` turns those observations into an editable project plan. Hands with covered wrists can receive a separate reconstruction budget. An irregular brooch can get its own crop, while repeated buttons and a pair of glasses can be built with Three.js and fitted to the actual mesh in Blender. The agent checks the result before binding accessories and testing their motion.
-
-[Agent workflow and recipe examples](src/stack3d/platform/skills/part-assembly/SKILL.md) · [Local prerequisites](docs/installation.md#procedural-character-parts)
-
-## Try a prompt
-
-> Turn this reference into an animated 3D character. Keep the silhouette and colors, make the head a separate skinned part, and check the neck seam in motion. Export a textured GLB and verify it in Godot.
-
-Give the prompt and a reference image to a local MCP-capable agent with Stack3D configured. You can also start from a GLB you already have.
-
-1. **Reconstruct and texture.** Generate the mesh from the reference, clean it up and bake the textures. Reconstruct and fit independent pieces when the brief calls for them.
-2. **Rig and animate.** Inspect the skeleton and skin weights, then retarget motion.
-3. **Review and export.** Inspect previews and deformation, retry specific failed stages, then verify the GLB in Godot. Accepted work stays available as the project progresses.
-
-Stack3D provides the local MCP tools, workflow instructions and checkpoints. Your agent supplies creative decisions and checks the evidence. A smoke test can verify that the export preserves motion; it can't tell you whether the character walks naturally.
-
-## Start on Windows
-
-From this checkout, with Python 3.11 or newer:
+Install the core on a local machine with Python 3.11 or newer. From a checkout or extracted installer ZIP, on Windows:
 
 ```powershell
-python install.py
+python install.py --codex
 $launcher = Join-Path $HOME ".stack3d/launch.py"
 python -I $launcher doctor
 python -I $launcher self-test
 ```
 
-Add `--codex` to the install command to register the local MCP server with Codex CLI. For another stdio MCP client, use the command in the generated `plugin/mcp.json`. See [agent setup](AGENTS.md) for the full handoff.
+For another local stdio MCP client, omit `--codex` and use the exact command from the generated `plugin/mcp.json`. Restart the client and confirm `get_capabilities` and `check_environment` respond.
 
-The core install does not include model weights. To generate characters, [set up the native Windows GPU backends](docs/installation.md#character-generation) separately. That route uses an NVIDIA GPU, the pinned ComfyUI stack and Blender. Use the Godot console executable for import and motion checks. For a test with configured Blender and Godot but **without model inference**, run:
+The core installer includes the server, workflow guidance and skills, not model weights. [Configure the selected native Windows GPU backends](docs/installation.md#character-generation) for generation. The full route uses NVIDIA CUDA, Blender and optional Godot verification; no WSL is required. Install optional models only when the chosen task needs them, after checking compatibility and licenses.
 
-```powershell
-python -I $launcher self-test --head-nod
+Then give your agent a reference image and a prompt, for example:
+
+> Create a symmetric 3D character from this reference. Preserve the silhouette and colors, reconstruct details separately where appropriate, keep the total under 70,000 triangles, and create walk and idle animations. Review the asset, check deformation and ground contact, and export a textured GLB verified in Godot.
+
+## MCP: describe the result, not a fixed pipeline
+
+The host agent calls `describe_capabilities()` to discover available stages, registered components and the requirements schema. It uses `recommend_tools`, `plan_components`, `plan_workflow` and `create_project` to choose and pin a plan appropriate to the brief.
+
+Optional final-asset requirements can be expressed in JSON. For example:
+
+```json
+{
+  "schema_version": 1,
+  "max_triangles": 70000,
+  "texture": {
+    "required_maps": ["base_color"],
+    "min_size_px": 1024,
+    "max_size_px": 2048
+  },
+  "symmetry": {
+    "axis": "X",
+    "plane_offset": 0.0,
+    "max_distance_ratio": 0.005,
+    "min_coverage": 0.98
+  },
+  "rig": { "required": true },
+  "animation": { "required_clips": ["Walk", "Idle"] }
+}
 ```
 
-If something is missing, run `doctor` first. The [installation guide](docs/installation.md) covers paths, setup and Windows background-worker behavior. The [remesh notes](src/stack3d/guides/character.md#remesh-backends-native-windows) explain the default CuMesh route and optional CGAL/WTiVo routes.
+These requirements are **measured at verification**, not automatic geometry edits or guarantees of artistic quality. Unsupported or subjective goals remain in the brief and are assessed through review. Trusted local adapters and reviewed imports extend the documented workflow.
 
-## Explore the stack
+[Requirements schema and MCP workflow](docs/workflow-reference.md#explicit-final-asset-requirements-optional-schema-version-1)
 
-- [Character workflow, MCP API and development tests](docs/workflow-reference.md)
-- [Local models and component overrides](docs/components.md)
-- [Mesh repair and quality checks](docs/repair-workflow.md)
-- [Testing and verification](docs/verification.md)
+## The toolkit
 
-The character pipeline builds on [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and components including [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) and [UniRig](https://github.com/VAST-AI-Research/UniRig). See [provenance and redistribution](src/stack3d/guides/character.md#provenance-and-redistribution) before reusing upstream models or distributing assets. Model weights are not bundled, and license terms vary by component.
+| Stage | Primary route | Optional or task-specific routes |
+| --- | --- | --- |
+| Detailed image-to-3D | [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) + PixelArtistry workflow | TripoSR draft, PartCrafter for separate multipart props |
+| Geometry processing | CuMesh + Blender | CGAL Alpha Wrapping, WTiVo |
+| Texture generation | UltraTex | Blender baking and localized repairs |
+| True low-poly | [MeshAxiom](src/stack3d/guides/low-poly.md) (opt-in) | Manual mesh optimization |
+| Rigging | [UniRig](https://github.com/VAST-AI-Research/UniRig) | SkinTokens, reviewed Blender rig |
+| Motion design | ARDY-SOMA for humanoids | Creature reference/key poses, Kimodo.cpp text conditioning |
+| Motion capture | MoCapAnything V2 + MediaPipe | Select only required body, face, head or hand channels |
+| Assembly, physics and review | Blender + Three.js | Godot engine checks and configured physics scenes |
+
+[Component details and overrides](docs/components.md) · [Motion design](src/stack3d/guides/motion-design.md) · [Motion capture](src/stack3d/guides/motion-capture.md)
+
+## Verification and reproducibility
+
+- Resume approved projects and inspect retained attempts, logs and evidence through MCP.
+- Verify geometry, materials, UVs, rig weights, animation clips and scoped repair boundaries; required checks must pass before export.
+- Review multiple views, seam continuity and motion; agents provide real visual findings rather than invented scores.
+- Run automated core checks on Windows and Linux; native Windows GPU diagnostics and Blender/Godot integration verify the selected routes separately.
+
+Technical validation is not a guarantee of AAA art quality or natural motion for every anatomy. Full GPU installation prerequisites and optional model availability depend on the target machine.
+
+[Verification guide](docs/verification.md) · [Repair workflow](docs/repair-workflow.md) · [Installation](docs/installation.md)
+
+## License and credits
+
+Stack3D's own code is released under the [MIT License](LICENSE). The character workflow builds on [PixelArtistry Split Character](https://github.com/pixelartistry/PixelArtistry-Split-Character) and the projects linked above. Upstream code, weights, data and generated assets remain subject to their own terms; models are not bundled. See the [provenance and redistribution notes](src/stack3d/guides/character.md#provenance-and-redistribution) before redistribution or commercial use.
