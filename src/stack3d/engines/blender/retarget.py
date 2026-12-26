@@ -77,18 +77,6 @@ out.parent.mkdir(parents=True,exist_ok=True)
 bpy.ops.object.select_all(action='DESELECT')
 for ob in mesh+[target]:ob.select_set(True)
 bpy.context.view_layer.objects.active=target
-bpy.ops.wm.save_as_mainfile(filepath=str(out.with_suffix('.blend')))
-# Save the requested editable action active above; put the export on one named
-# track explicitly, avoiding exporter merging of any prior actions.
-tad.action=None
-track=tad.nla_tracks.new()
-track.name=clip_name
-track.strips.new(clip_name,sc.frame_start,walk)
-for anim in expressions.values():
-    action=anim.action
-    anim.action=None
-    facial=anim.nla_tracks.new()
-    facial.name=clip_name
-    facial.strips.new(clip_name,int(action.frame_range[0]),action)
-bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',use_selection=True,
-    export_animations=True,export_animation_mode='NLA_TRACKS',export_force_sampling=True)
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from export_action import export_action
+export_action(out, clip_name, [tad, *expressions.values()])

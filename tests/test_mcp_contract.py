@@ -118,6 +118,12 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
                             )
                         )["id"]
 
+                    route = await call("recommend_tools", {"goal": "motion-capture"})
+                    self.assertFalse(route["automatic_download"])
+                    self.assertIn("motion_capture", await call("get_guidance", route["guidance"]))
+                    await call("motion_capture", {"request": {
+                        "video_file": "mesh.glb", "origin": "fixture", "license": "test",
+                        "tracks": [{"source": "head.x"}]}}, reject="imports")
                     await call("inspect_reference", {"source_file":"ref.png"}, image=True)
                     plan = await call("plan_components", {"source_file":"ref.png", "target":"mesh",
                         "observations":[{"label":"cuff","kind":"hand","detailed":True,
@@ -216,6 +222,7 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
             "get_preview",
             "get_reference",
             "get_capabilities",
+            "describe_capabilities",
             "check_environment",
             "list_components",
             "get_guidance",
@@ -231,6 +238,7 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
             "compare_components",
         }
         opens_network = {
+            "motion_capture",
             "remote_provider_tools",
             "remote_provider_read",
             "execute_remote_operation",
@@ -452,6 +460,11 @@ class MCPContract(unittest.IsolatedAsyncioTestCase):
 
     async def check_projects(self, call):
         self.assertIn("image", (await call("get_capabilities"))["sources"])
+        catalog = await call("describe_capabilities", {"stage": "rig"})
+        self.assertIn("unirig", {c["id"] for c in catalog["components"]})
+        self.assertIn("max_triangles", catalog["project_requirements"]["properties"])
+        self.assertEqual((await call("describe_capabilities", {"component": "unirig"}))["components"][0]["id"], "unirig")
+        await call("describe_capabilities", {"stage": "unregistered"}, reject="Unknown workflow stage")
         self.assertIn("components", await call("check_environment"))
         self.assertTrue(await call("list_components"))
         self.assertIn(

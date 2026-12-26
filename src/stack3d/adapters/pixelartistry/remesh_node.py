@@ -12,6 +12,11 @@ import numpy as np
 import torch
 
 try:
+    from .process_policy import hidden_run
+except ImportError:
+    from stack3d.process import hidden_run
+
+try:
     from .budget_policy import select_candidate, measured, severe
 except ImportError:
     from budget_policy import select_candidate, measured, severe
@@ -126,7 +131,7 @@ def cgal_route(v, f, target):
         directory = Path(temp)
         np.savez(directory / "in.npz", v=v, f=f)
         cmd = [sys.executable, str(Path(__file__).with_name("cgal_worker.py")), str(directory), str(target)]
-        subprocess.run(cmd, check=True, timeout=300, env={**os.environ, "OMP_NUM_THREADS": "4", "MKL_NUM_THREADS": "4", "OPENBLAS_NUM_THREADS": "4"})
+        hidden_run(cmd, check=True, timeout=300, env={**os.environ, "OMP_NUM_THREADS": "4", "MKL_NUM_THREADS": "4", "OPENBLAS_NUM_THREADS": "4"})
         with np.load(directory / "out.npz", allow_pickle=False) as data:
             return (data['hv'], data['hf']), (data['lv'], data['lf'])
 

@@ -14,6 +14,7 @@ stack3d = "stack3d.platform.cli:main"
 asset-orchestrator = "stack3d.server:main"
 
 [project.optional-dependencies]
+capture = ["mediapipe==0.10.32", "opencv-contrib-python>=4.10,<6"]
 dev = ["build>=1.2,<2", "trimesh>=4,<6", "scipy>=1.11,<2"]
 
 [tool.setuptools]

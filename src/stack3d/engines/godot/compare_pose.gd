@@ -26,6 +26,23 @@ func angle(q: Quaternion, p: Quaternion) -> float:
     var d := q.normalized().inverse() * p.normalized()
     return rad_to_deg(2.0 * atan2(Vector3(d.x, d.y, d.z).length(), absf(d.w)))
 
+func morph_tracks(player: AnimationPlayer, clip: String) -> Dictionary:
+    var animation := player.get_animation(clip)
+    var result := {}
+    for i in animation.get_track_count():
+        if animation.track_get_type(i) != Animation.TYPE_BLEND_SHAPE:
+            continue
+        var path := animation.track_get_path(i)
+        var mesh := player.get_node(player.root_node).get_node_or_null(NodePath(String(path.get_concatenated_names()))) as MeshInstance3D
+        if mesh == null or path.get_subname_count() != 1 or result.has(path):
+            return {"error": true}
+        var index := mesh.find_blend_shape_by_name(path.get_subname(0))
+        if index < 0:
+            return {"error": true}
+        result[path] = [mesh, index]
+    return result
+
+
 func _run():
     var args := OS.get_cmdline_user_args()
     if args.size() != 4:
@@ -40,6 +57,12 @@ func _run():
     var sb: Skeleton3D = b[0]
     var pa: AnimationPlayer = a[1]
     var pb: AnimationPlayer = b[1]
+    var ma := morph_tracks(pa, args[2])
+    var mb := morph_tracks(pb, args[2])
+    if ma.has("error") or mb.has("error") or ma.size() != mb.size() or not ma.has_all(mb.keys()):
+        fail("Changed or unresolved blend shape tracks")
+        return
+    var max_morph := 0.0
     var la := pa.get_animation(args[2]).length
     var lb := pb.get_animation(args[2]).length
     if la <= 0 or lb <= 0 or sa.get_bone_count() == 0 or sa.get_bone_count() != sb.get_bone_count():
@@ -74,6 +97,13 @@ func _run():
         var phase := float(step) / intervals
         pa.seek(phase * la, true)
         pb.seek(phase * lb, true)
+        for path in ma:
+            var weight_a: float = ma[path][0].get_blend_shape_value(ma[path][1])
+            var weight_b: float = mb[path][0].get_blend_shape_value(mb[path][1])
+            if not is_finite(weight_a) or not is_finite(weight_b):
+                fail("Non-finite blend shape weight")
+                return
+            max_morph = maxf(max_morph, absf(weight_a - weight_b))
         for i in sa.get_bone_count():
             var j := pairs[i]
             var rotation := angle(sa.get_bone_pose_rotation(i), sb.get_bone_pose_rotation(j))
@@ -94,6 +124,7 @@ func _run():
         return
     f.store_string(JSON.stringify({
         "clip": args[2], "reference_duration_s": la, "candidate_duration_s": lb,
+        "morph_tracks": ma.size(), "morph_difference": max_morph,
         "duration_difference_s": absf(la-lb),
         "rotation_difference_deg": max_rotation, "position_difference": max_position,
         "scale_difference": max_scale, "worst_rotation_joint": worst_rotation_joint,

@@ -3,6 +3,10 @@ import importlib.abc
 from importlib.machinery import PathFinder
 import os
 from pathlib import Path
+
+import runpy
+_process_policy = runpy.run_path(str(Path(__file__).resolve().parents[2] / "process.py"))
+hidden_popen = _process_policy["hidden_popen"]
 import runpy
 import subprocess
 import sys
@@ -18,7 +22,7 @@ class NativeProcess:
     def Popen(self, cmd, *args, **kwargs):
         if not isinstance(cmd, (list, tuple)) or len(cmd) < 3 or Path(cmd[1]).resolve() != self.expected_script:
             raise RuntimeError("Pinned WTiVo command changed; refusing to run without the timeout")
-        return subprocess.Popen(
+        return hidden_popen(
             [sys.executable, "-u", str(Path(__file__).with_name("wtivo_retry.py")), *cmd],
             *args, **kwargs,
         )

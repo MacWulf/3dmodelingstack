@@ -119,6 +119,141 @@ ACTIVE = {"starting", "running", "cancelling"}
 EDITABLE = {"queued", "paused", "failed", "cancelled"}
 
 
+def repair_fields(source_attempt, after_attempt, options):
+    """Fields shared by manual, planned, and retried repairs.
+
+    Selection and authorization of the source and after-attempt stay with
+    their callers; the rejected generation is distinct from the latest retry.
+    """
+    return dict(repair=options, repair_source=source_attempt, repair_after=after_attempt)
+
+
+def _schedule_manual_repair(root, t, changes):
+    if t["state"] not in ("failed", "review", "queued", "running", "starting") or t["stage"] not in (
+        "part",
+        "generate",
+    ):
+        raise ValueError("Select rejected generation or part")
+    s = flow.load(root, t["job"])
+    prior = next(
+        (x for x in reversed(s["history"]) if x["index"] == t["index"]),
+        None,
+    )
+    if (
+        not prior
+        or prior["attempt"] != changes["attempt"]
+        or prior["decision"] not in ("revise", "failed")
+        or s["status"] == "stopped"
+        or prior.get("queue_token") != t.get("token")
+    ):
+        raise ValueError("Review and reject the current attempt before repair")
+    source = flow.repair_source(s, t["index"], prior.get("repair_source"))
+    if not source:
+        raise ValueError("No immutable rejected generation to repair")
+    t.update(
+        state="queued",
+        reason=None,
+        **repair_fields(source["attempt"], prior["attempt"], changes["options"]),
+    )
+
+
+def _update_task(root, t, changes):
+    spec = {k: t[k] for k in Task.model_fields if k in t}
+    if "require_review" not in t:
+        spec["require_review"] = True  # Preserve older queued work.
+    current = t["state"]
+    if "inputs" in changes:
+        t.pop("waiting_inputs", None)
+    t.update(prepare(root, {**spec, **changes}))
+    if "repairs" in changes:
+        t["repair_cursor"] = 0
+    t["state"] = current
+
+
+def _retry_task(root, t, changes):
+    if changes and changes.get("regenerate"):
+        t.pop("repair", None)
+        t.pop("repair_after", None)
+        t.pop("repair_source", None)
+    elif t.get("repair") is not None:
+        from . import branches
+        s = flow.load(root, t["job"])
+        prior = branches.latest(s, t["index"])
+        source = flow.repair_source(s, t["index"], t.get("repair_source"))
+        if (
+            not source or not prior or prior["decision"] not in ("failed", "revise")
+            or (prior["attempt"] != t.get("repair_after")
+                and prior.get("queue_token") != t.get("token"))
+        ):
+            raise ValueError("Repair retry no longer matches this task; inspect current evidence")
+        t.update(repair_fields(source["attempt"], prior["attempt"], t["repair"]))
+    t.update(state="queued", reason=None)
+
+
+def _edit_task(root, tasks, t, op, position, changes):
+    current = t["state"]
+    if op == "repair":
+        _schedule_manual_repair(root, t, changes)
+    elif op == "cancel" and current in ACTIVE:
+        t["state"] = "cancelling"
+    elif current not in EDITABLE:
+        raise ValueError("Active work or evidence is immutable")
+    elif op == "remove":
+        affected = [
+            x["id"]
+            for x in tasks
+            if x["job"] == t["job"] and t["index"] in x["requires"]
+        ]
+        if affected:
+            raise ValueError(f"Pinned prerequisites for {affected}")
+        tasks.remove(t)
+    elif op == "move" and position is not None:
+        tasks.remove(t)
+        tasks.insert(position, t)
+    elif op == "update" and not set(changes) - {
+        "inputs",
+        "require_review",
+        "priority",
+        "resources",
+        "depends",
+        "timeout_seconds",
+        "repairs",
+    }:
+        _update_task(root, t, changes)
+    elif op == "retry" and current in ("failed", "cancelled"):
+        _retry_task(root, t, changes)
+    elif op == "pause" and current == "queued":
+        t["state"] = "paused"
+    elif op == "resume" and current == "paused":
+        t["state"] = "queued"
+    elif op == "cancel":
+        t["state"] = "cancelled"
+    else:
+        raise ValueError("Invalid task operation or state")
+
+
+def _edit_queue(root, q, op, items, position):
+    tasks = q["tasks"]
+    if op == "add" and items:
+        pos = len(tasks) if position is None else position
+        tasks[pos:pos] = [prepare(root, x) for x in items]
+    elif op == "clear":
+        tasks[:] = [t for t in tasks if t["state"] not in ("paused", "queued")]
+    elif op in ("pause", "resume", "stop", "abort"):
+        q["mode"] = {
+            "pause": "paused",
+            "resume": "running",
+            "stop": "stopped",
+            "abort": "stopped",
+        }[op]
+        if op == "abort":
+            for t in tasks:
+                if t["state"] in ACTIVE:
+                    t["state"] = "cancelling"
+    elif op != "create":
+        raise ValueError("Invalid queue operation")
+
+
 def edit(root, name, op, task=None, items=None, position=None, changes=None):
     if not name.strip():
         raise ValueError("Name required")
@@ -136,115 +271,9 @@ def edit(root, name, op, task=None, items=None, position=None, changes=None):
             t = next((x for x in tasks if x["id"] == task), None)
             if not t:
                 raise ValueError("Unknown task")
-            current = t["state"]
-            if op == "repair":
-                if current not in ("failed", "review", "queued", "running", "starting") or t["stage"] not in (
-                    "part",
-                    "generate",
-                ):
-                    raise ValueError("Select rejected generation or part")
-                s = flow.load(root, t["job"])
-                prior = next(
-                    (x for x in reversed(s["history"]) if x["index"] == t["index"]),
-                    None,
-                )
-                if (
-                    not prior
-                    or prior["attempt"] != changes["attempt"]
-                    or prior["decision"] not in ("revise", "failed")
-                    or s["status"] == "stopped"
-                    or prior.get("queue_token") != t.get("token")
-                ):
-                    raise ValueError(
-                        "Review and reject the current attempt before repair"
-                    )
-                source = flow.repair_source(s, t["index"], prior.get("repair_source"))
-                if not source:
-                    raise ValueError("No immutable rejected generation to repair")
-                t.update(
-                    state="queued",
-                    reason=None,
-                    repair=changes["options"],
-                    repair_source=source["attempt"],
-                    repair_after=prior["attempt"],
-                )
-            elif op == "cancel" and current in ACTIVE:
-                t["state"] = "cancelling"
-            elif current not in EDITABLE:
-                raise ValueError("Active work or evidence is immutable")
-            elif op == "remove":
-                affected = [
-                    x["id"]
-                    for x in tasks
-                    if x["job"] == t["job"] and t["index"] in x["requires"]
-                ]
-                if affected:
-                    raise ValueError(f"Pinned prerequisites for {affected}")
-                tasks.remove(t)
-            elif op == "move" and position is not None:
-                tasks.remove(t)
-                tasks.insert(position, t)
-            elif op == "update" and not set(changes) - {
-                "inputs",
-                "require_review",
-                "priority",
-                "resources",
-                "depends",
-                "timeout_seconds",
-                "repairs",
-            }:
-                spec = {k: t[k] for k in Task.model_fields if k in t}
-                if "require_review" not in t:
-                    spec["require_review"] = True  # Preserve older queued work.
-                if "inputs" in changes:
-                    t.pop("waiting_inputs", None)
-                t.update(prepare(root, {**spec, **changes}))
-                if "repairs" in changes:
-                    t["repair_cursor"] = 0
-                t["state"] = current
-            elif op == "retry" and current in ("failed", "cancelled"):
-                if changes and changes.get("regenerate"):
-                    t.pop("repair", None)
-                    t.pop("repair_after", None)
-                    t.pop("repair_source", None)
-                elif t.get("repair") is not None:
-                    from . import branches
-                    s = flow.load(root, t["job"])
-                    prior = branches.latest(s, t["index"])
-                    source = flow.repair_source(s, t["index"], t.get("repair_source"))
-                    if (not source or not prior or prior["decision"] not in ("failed", "revise")
-                            or (prior["attempt"] != t.get("repair_after")
-                                and prior.get("queue_token") != t.get("token"))):
-                        raise ValueError("Repair retry no longer matches this task; inspect current evidence")
-                    t.update(repair_source=source["attempt"], repair_after=prior["attempt"])
-                t.update(state="queued", reason=None)
-            elif op == "pause" and current == "queued":
-                t["state"] = "paused"
-            elif op == "resume" and current == "paused":
-                t["state"] = "queued"
-            elif op == "cancel":
-                t["state"] = "cancelled"
-            else:
-                raise ValueError("Invalid task operation or state")
-        elif op == "add" and items:
-            pos = len(tasks) if position is None else position
-            tasks[pos:pos] = [prepare(root, x) for x in items]
-        elif op == "clear":
-            tasks[:] = [t for t in tasks if t["state"] not in ("paused", "queued")]
-
-        elif op in ("pause", "resume", "stop", "abort"):
-            q["mode"] = {
-                "pause": "paused",
-                "resume": "running",
-                "stop": "stopped",
-                "abort": "stopped",
-            }[op]
-            if op == "abort":
-                for t in tasks:
-                    if t["state"] in ACTIVE:
-                        t["state"] = "cancelling"
-        elif op != "create":
-            raise ValueError("Invalid queue operation")
+            _edit_task(root, tasks, t, op, position, changes)
+        else:
+            _edit_queue(root, q, op, items, position)
         check(queues)
         event(
             name,

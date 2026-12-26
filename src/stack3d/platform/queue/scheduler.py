@@ -11,7 +11,7 @@ from filelock import FileLock, Timeout
 
 from .. import dispatch, flow
 from . import branches, runtime
-from .plan import ACTIVE
+from .plan import ACTIVE, repair_fields
 from .store import transaction
 
 
@@ -85,10 +85,8 @@ def reconcile(root, name, t, event, s):
             change(event, name, t, "failed", "No rejected original for planned repair")
             return
         t.update(
-            repair_source=source["attempt"],
-            repair=t["repairs"][cursor],
+            **repair_fields(source["attempt"], a["attempt"], t["repairs"][cursor]),
             repair_cursor=cursor + 1,
-            repair_after=a["attempt"],
         )
         change(event, name, t, "queued", "Rejected. Next planned repair")
         return

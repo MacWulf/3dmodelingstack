@@ -1,9 +1,9 @@
 """Make a reversible trial by muting one explicitly named animated corrective morph."""
-import json
 import math
 from pathlib import Path
 import struct
 from export_quality import glb_document
+from glb_data import parse_glb_header
 
 
 def mute_trial(source: Path, output: Path, cfg):
@@ -53,7 +53,8 @@ def mute_trial(source: Path, output: Path, cfg):
         s=b.get('byteOffset',0)
         if k!=v and b.get('buffer')==0 and s<offset+4*count and s+b['byteLength']>offset:
             raise ValueError('Overlapping binary views')
-    pos=20+struct.unpack_from('<I',raw,12)[0]
+    _, json_length = parse_glb_header(raw[:20])
+    pos=20+json_length
     size,tag=struct.unpack_from('<I4s',raw,pos)
     if tag!=b'BIN\0' or offset+4*count>size or pos+8+size>len(raw):
         raise ValueError('Invalid GLB binary chunk')

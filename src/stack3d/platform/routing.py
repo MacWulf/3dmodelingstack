@@ -1,6 +1,7 @@
 """Read-only task routing. Return reproducible project arguments, never change defaults."""
 
 from . import catalog, flow, planning, three
+from .requirements import normalize
 
 ASSETS = {
     "prop": (
@@ -23,7 +24,7 @@ ASSETS = {
         "Use the engine for asset import evidence. Character physics needs the physics extra.",
     ),
 }
-GOALS = [*planning.TARGETS, "preview", "low-poly", "motion-design", *ASSETS]
+GOALS = [*planning.TARGETS, "preview", "low-poly", "motion-design", "motion-capture", *ASSETS]
 
 
 def recommend(
@@ -35,12 +36,12 @@ def recommend(
     quality="auto",
     overrides=None,
     prefer=None,
-    *, component_plan=False,
+    *, component_plan=False, requirements=None,
 ):
     if goal not in GOALS:
         raise ValueError(f"Choose from {GOALS}")
     if goal not in planning.TARGETS and (
-        extras or parts or overrides or prefer or quality != "auto"
+        extras or parts or overrides or prefer or quality != "auto" or requirements is not None
     ):
         raise ValueError("Project options require a character target")
     if goal in ASSETS:
@@ -53,6 +54,14 @@ def recommend(
             "environment": environment,
             "missing": [] if environment[required] else [required],
         }
+    if goal == "motion-capture":
+        from ..capture import VIDEO, capabilities
+
+        if source_file:
+            flow.incoming(root, source_file, VIDEO)
+        return {**capabilities(root), "tools": ["get_guidance", "motion_capture", "preview_glb"],
+                "guidance": {"topic": "motion-capture-guide"}, "input": source_file,
+                "automatic_execution": False}
     if not source_file:
         raise ValueError("Specify a workspace import")
     path = flow.incoming(root, source_file, {".glb", ".jpg", ".jpeg", ".png", ".webp"})
@@ -85,6 +94,7 @@ def recommend(
             "guidance": {"topic": "motion-design-guide"},
             "reason": "Plan anatomy-aware motion, reference timing, support contacts and review before baking.",
             "motion_routes": {
+                "video": {"tool": "motion_capture", "guidance": "motion-capture-guide"},
                 "humanoid": ["ardy", "kimodo.cpp (fallback)"],
                 "blender": catalog.tools(root)["blender"],
                 "ardy_setup": str(catalog.BASE / "adapters/ardy/README.md"),
@@ -140,8 +150,12 @@ def recommend(
         "overrides": choices,
     }
 
+    req = normalize(requirements, goal)
+    if req:
+        args["requirements"] = req
+
     def plan():
-        return planning.plan(root, source, goal, extras, choices, parts, quality)
+        return planning.plan(root, source, goal, extras, choices, parts, quality, req)
 
     initial = plan()
     scheduled = {s["stage"] for s in initial} & catalog.BUILTIN.keys()

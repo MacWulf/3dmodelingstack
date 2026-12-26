@@ -21,7 +21,11 @@ from .evidence import (
     check_files,
     current_asset,
     latest,
+    select_scored_candidate,
+    validate_visual_scores,
 )
+from .requirements import normalize, state_contract
+from ..quality.requirements import require_pass
 from .catalog import (
     BASE,
     VERSION,
@@ -77,6 +81,7 @@ def create(
     parts=None,
     quality="auto",
     observations=None,
+    requirements=None,
 ):
     from .components import classify
     design = classify(observations) if observations is not None else None
@@ -88,7 +93,8 @@ def create(
         raise ValueError("Describe procedural image details with plan_components before generation")
     if not brief.strip() or not 1 <= max_attempts <= 15:
         raise ValueError("Specify a brief and 1–15 attempts per step")
-    steps = plan(root, source, target, extras, overrides, parts, quality)
+    requirements = normalize(requirements, target)
+    steps = plan(root, source, target, extras, overrides, parts, quality, requirements)
     original = incoming(
         root,
         source_file,
@@ -117,12 +123,15 @@ def create(
         "history": [],
         "settings": fingerprint(settings(root)),
     }
+    if requirements:
+        state.update(requirements=requirements, requirements_digest=fingerprint(requirements))
     atomic(work / "project.json", state)
     return status(root, job)
 
 
 def status(root, job):
     s = reconcile(root, job)
+    requirements = state_contract(s)
     current = s["plan"][s["index"]] if s["index"] < len(s["plan"]) else None
     last = branches.latest(s,s["index"]) or (s["history"][-1] if s["history"] else None)
     action = {
@@ -159,6 +168,18 @@ def status(root, job):
         remaining=len(s["plan"]) - len(branches.approved(s)),
         pending_reviews=[a["attempt"] for a in s["history"] if a["decision"]=="pending" and a.get("files")],
     )
+    if requirements:
+        result.update(requirements=requirements, requirements_digest=s["requirements_digest"])
+        verified = last if last and last.get("stage") == "verify" and last.get("files", {}).get("verify") else None
+        if verified:
+            check_files(verified)
+            report = read(Path(verified["files"]["verify"]))
+            result["requirements_report"] = report.get("requirements")
+            try:
+                require_pass(s, report, current_asset(s))
+            except ValueError as exc:
+                result["approval_blocked"] = str(exc)
+                result["next_action"] = "Inspect unmet requirements; use a corrected source or stop. Do not waive the contract."
     if s["status"] == "review" and last and last.get("automatic_inputs_used"):
         check_files(last)
         block = automatic_review_block(last)
@@ -212,6 +233,7 @@ def approve(root, job):
     work = folder(root, job)
     with lock(work):
         s = load(root, job)
+        state_contract(s)
         if s["status"] != "draft":
             raise ValueError("Only a draft can be approved")
         s["status"] = "ready"
@@ -277,6 +299,7 @@ def review(
     work = folder(root, job)
     with lock(work):
         s = load(root, job)
+        state_contract(s)
         if 1 <= attempt <= len(s["history"]) and s["status"] in ("review","ready","revise","failed"):
             candidate = s["history"][attempt - 1]
             if candidate["decision"] == "pending" and candidate.get("queue_token"):
@@ -295,65 +318,11 @@ def review(
         if views is not None:
             a["view_findings"]=views
         if scores is not None:
-            if a["stage"] not in (
-                "generate",
-                "repair",
-                "part",
-                "assemble",
-                "finish",
-                "ornaments",
-                "detail",
-            ):
-                raise ValueError("Score a visual mesh candidate")
-            if set(scores) != {"identity", "silhouette", "surface", "fit"} or not all(
-                type(v) is int and 0 <= v <= 100 for v in scores.values()
-            ):
-                raise ValueError(
-                    "Score identity, silhouette, surface and fit from 0 to 100"
-                )
-            if not all(
-                view in a["files"] for view in ("front", "back", "side", "threequarter")
-            ):
-                raise ValueError("Enable previews for scored visual review")
-            check_files(a)
+            validate_visual_scores(a, scores)
             a.update(scores=scores, defects=defects or [], findings=findings)
-            # Do not compare against another crop or another assembly's parts.
-            eligible = [
-                x
-                for x in s["history"]
-                if x["index"] == a["index"]
-                and x["decision"] in ("pending", "revise")
-                and x.get("inputs_from") == a.get("inputs_from")
-                and x.get("scores")
-                and x.get("digests",{}).get("reference_set")==a.get("digests",{}).get("reference_set")
-                and x.get("repair_source")==a.get("repair_source")
-                and not x["defects"]
-                and min(x["scores"].values()) >= 80
-            ]
-            from .multiview import approval_gate
-            def eligible_for_approval(candidate):
-                try:
-                    check_files(candidate)
-                    approval_gate(candidate)
-                    return not automatic_review_block(candidate)
-                except (ValueError, OSError):
-                    return False
-            # A scored exploration may retain an incomplete candidate but never
-            # rank it above a fully inspected passing candidate.
-            if not explore or exhausted(s):
-                eligible = [x for x in eligible if eligible_for_approval(x)]
-                if not eligible and min(scores.values()) >= 80 and not a["defects"]:
-                    approval_gate(a)
+            winner = select_scored_candidate(s["history"], a, not explore or exhausted(s))
             decision = "revise"
-            if eligible and (not explore or exhausted(s)):
-                winner = max(
-                    eligible,
-                    key=lambda x: (
-                        min(x["scores"].values()),
-                        sum(x["scores"].values()),
-                    ),
-                )
-                check_files(winner)
+            if winner is not None:
                 decision = "approve"
                 if winner is not a:
                     a.update(decision="regression", restored=winner["attempt"])
@@ -363,6 +332,9 @@ def review(
             check_files(a)
             from .multiview import approval_gate
             approval_gate(a)
+            if a["stage"] == "verify" and state_contract(s):
+                report = a.get("files", {}).get("verify")
+                require_pass(s, read(Path(report)) if report else {}, current_asset(s))
             block = automatic_review_block(a)
             if block:
                 raise ValueError(block)
@@ -404,6 +376,7 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
     reconcile(root, job)
     with lock(work):
         s = load(root, job)
+        state_contract(s)
         if claim:
             if len(s["history"]) != claim["before"]:
                 raise ValueError("Project changed after reservation")
@@ -591,6 +564,9 @@ def export(root, job):
     for a in s["history"]:
         if a["decision"] == "approve":
             check_files(a)
+    if state_contract(s):
+        report = latest(s, "verify")
+        require_pass(s, read(Path(report)) if report else {}, current_asset(s))
     return {
         "asset": current_asset(s),
         "head": latest(s, "head"),

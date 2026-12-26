@@ -178,3 +178,59 @@ retains 43 stretched edges above 2x. Artistic acceptance remains open.
 The ground_contact_smoke and split_animation_smoke native tests include
 source cadence and raised-hand regressions. Use the latter with the Blender
 and Godot executable paths as positional arguments.
+
+## Motion capture through stdio
+
+Use a disposable initialized workspace and the optional setup in the
+[agent guide](../src/stack3d/guides/motion-capture.md). Add only authorized
+videos to imports. The native test generates a private mechanical linkage,
+calls discovery and motion_capture over stdio, then compares the deformed
+mesh in the editable Blender file and reimported GLB on every source frame.
+Use --download-missing only after approving selected Google task downloads.
+
+~~~sh
+python tests/native/capture_smoke.py WORKSPACE reference.mp4 --origin Wikitongues --license CC0 --face-only --godot godot
+python tests/native/capture_smoke.py WORKSPACE sign.mp4 --origin Wikitongues --license CC0
+python tests/native/capture_smoke.py WORKSPACE eagle16.mp4 --origin kehong/MoCapAnythingV2-data-sample --license research --v2-profile eagle
+~~~
+
+Linux CPU, Python 3.12, Blender 4.3.2 and MediaPipe 0.10.32.
+[Michael speaking Esperanto](https://commons.wikimedia.org/wiki/File:Michael_speaking_Esperanto.webm),
+8–15 s at 24 fps, yielded 167 detections and one interpolated sample,
+168/168 poses verified. A separate four-second excerpt from 1.4 s at
+768×432 and 24 fps exercised head rotation, mouth morph, both finger bends
+and pose-driven two-bone IK. Left-hand tracking required three interpolated
+samples. 96/96 poses verified. The V2 Eagle#Eagle_Act2 research sample
+(first 16 frames at 480×480 and 15 fps) drove three dissimilar linkage bones
+with the Eagle reference and real CPU inference, 16/16 poses verified.
+Peak sampled vertex discrepancy was below 0.000001 scene units on all
+three runs. These are round-trip checks. No quality claim for unseen rigs,
+animal gait, long footage, concurrent V2 and MediaPipe inference, CUDA,
+Windows or artistic acceptance. Keep inputs and outputs out of Git.
+
+The capture fixture pairs a textured, normal-mapped surface with solid PBR,
+skin and two morphs. With `--godot godot`, the test also mutes only the second
+weight in a temporary copy and requires Godot 4 to detect the loss. Offline
+tests cover reindexing, lost slots, changed samplers, pixels, UVs, PBR factors,
+invalid tangents and separate objects sharing the same morph names.
+
+For an independent check of a new mapped clip, run
+
+~~~sh
+python src/stack3d/quality/verify-glb.py capture.glb --animated --new-clip --appearance-from target.glb --strict-tangents --report audit.json
+~~~
+
+Use the original static target for appearance. Without one, solid materials need
+review. External assets without tangents receive an advisory by default.
+For an existing approved clip replace `--new-clip` with
+`--preserve-from approved.glb --godot godot`. Verify the same named clips,
+bone poses and each blend shape path in Godot. The maximum absolute weight
+difference is 0.0001. Use independent files. For a geometry-changing split,
+omit `--appearance-from` and review the seam and materials separately.
+
+On a CUDA host replay the original MCP request in an isolated workspace with
+the same input hashes, reviewed rig, mapping and pinned V2 profile. Confirm
+CUDA availability in the profile interpreter and the configured runtime device.
+Check provenance.json for the actual device, revision and hashes. Use the
+direct MCP output without manual re-export, run the command above and review
+playback, contacts, mouth interiors and normal shading under fixed lighting.

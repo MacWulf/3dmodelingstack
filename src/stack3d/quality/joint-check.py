@@ -137,7 +137,9 @@ def main():
                 # and byte-identical embedded images.
                 def shading(asset,d):
                     data=asset.read_bytes()
-                    base=28+int.from_bytes(data[12:16],'little')
+                    from glb_data import parse_glb_header
+                    _, json_length = parse_glb_header(data[:20])
+                    base = 28 + json_length
                     def image_bytes(im):
                         v=d['bufferViews'][im['bufferView']]
                         s=base+v.get('byteOffset',0)

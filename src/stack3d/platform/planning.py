@@ -3,6 +3,7 @@
 import shutil
 from ..adapters.pixelartistry.recipes import BUDGETS, quality as resolve_quality, resolve_budget
 from .catalog import BUILTIN, catalog, defaults, fingerprint, gpu, missing, tools
+from .requirements import normalize
 
 CHECKS = {
     "ornaments": "Inspect fit report, contact, reference silhouette, attachment and clipping before rigging.",
@@ -59,6 +60,25 @@ ROUTES = {"image": 0, "mesh": 1, "rigged": 2, "animated": 3}
 TARGETS = {"mesh": 1, "rigged": 2, "animated": 3}
 EXTRAS = {"ornaments", "cloth", "finish", "detail", "split", "contacts", "joint", "physics", "ground"}
 AUTO_INPUT = {("animate", "retarget"): "bone_map", ("split", "coherent"): "plane"}
+FIXED_STAGE_COMPONENTS = {"prepare": "pixelartistry", "isolate": "pixelartistry", "skeleton": "unirig"}
+
+
+def stage_capability(stage):
+    return {"prepare": "generate", "isolate": "generate", "part": "generate", "skeleton": "rig"}.get(stage, stage)
+
+
+def supports_stage(stage, name, spec):
+    return (spec["stage"] == stage_capability(stage)
+            and FIXED_STAGE_COMPONENTS.get(stage, name) == name
+            and not (name == "import-part" and stage != "part"))
+
+
+
+def inputs_for(stage, name, spec):
+    """Baseline inputs; concrete plans may remove context-dependent requirements."""
+    if name == "import-part":
+        return ["file"]
+    return list(REQUIRED.get(stage, [])) if spec.get("builtin") else []
 
 
 def plan(
@@ -69,7 +89,9 @@ def plan(
     overrides=None,
     parts=None,
     quality="auto",
+    requirements=None,
 ):
+    requirements = normalize(requirements, target)
     parts = parts or []
     if (
         not isinstance(parts, list)
@@ -176,25 +198,24 @@ def plan(
     steps = []
     for token in stages:
         stage, _, part = token.partition(":")
-        capability = {"prepare": "generate", "skeleton": "rig"}.get(stage, stage)
-        if part:
-            capability = "generate"
-        name = (
-            "pixelartistry"
-            if stage == "isolate"
-            else selected.get(
-                token,
-                "import-part" if source == "mesh" and part else selected[capability],
-            )
+        capability = stage_capability(stage)
+        name = FIXED_STAGE_COMPONENTS.get(stage) or selected.get(
+            token, "import-part" if source == "mesh" and part else selected[capability],
         )
-        if name not in cat or cat[name]["stage"] != capability:
+        if name not in cat or not supports_stage(stage, name, cat[name]):
             raise ValueError("No compatible component for " + capability)
         spec = cat[name]
         issues = missing(spec, cfg, gpus, root)
         if stage == "verify" and "split" in extras and not shutil.which(cfg["godot"]):
             issues.append("Godot for animation comparison")
         options = {}
-        required = REQUIRED.get(stage, []) if spec.get("builtin") else []
+        if stage == "verify" and requirements:
+            if name != BUILTIN["verify"]:
+                raise ValueError("Explicit project requirements need the built-in export verifier")
+            options["requirements"] = requirements
+            if requirements.get("symmetry") and not shutil.which(cfg["blender"]):
+                issues.append("Blender for surface symmetry measurement")
+        required = inputs_for(stage, name, spec)
         if part:
             options.update(part=part, triangles=BUDGETS[part])
         if name == "pixelartistry":
@@ -206,8 +227,6 @@ def plan(
                 options["triangles"] = BUDGETS["body"]
             if stage in ("generate", "part"):
                 options["triangles"], options["max_triangle_budget"] = resolve_budget(part or "body", options["remesh_backend"])
-        if name == "import-part":
-            required = ["file"]
         if stage == "rig" and fallback and name == "blender-humanoid":
             options["fallback_reasons"] = fallback
         if (

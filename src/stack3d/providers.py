@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 import shutil
 from pathlib import Path
+
+from .process import hidden_run
 import subprocess
 import json
 
@@ -62,6 +64,6 @@ def run_local(provider, brief_path, output, timeout=1800):
     # Command templates come exclusively from trusted operator configuration.
     argv = [x.replace("{brief}", str(brief_path)).replace("{output}", str(output))
             for x in provider.argv]
-    subprocess.run(argv, check=True, timeout=timeout, capture_output=True)
+    hidden_run(argv, check=True, timeout=timeout, capture_output=True)
     if not output.is_file() or output.stat().st_size < 20:
         raise RuntimeError("Provider did not produce a GLB")

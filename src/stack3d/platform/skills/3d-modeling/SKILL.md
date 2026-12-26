@@ -67,3 +67,23 @@ WTiVo is an optional legacy backend with the original LODTailor 5% triangle tole
 Map the user's request to a goal. Use preview for orbit, wireframe or embedded clip playback on an imported GLB. Call preview_glb(job=...) directly for a completed character. Keep the HTML private because it embeds the model. Never treat a preview as engine verification or review approval. For a prop, repair or Godot asset import check, follow the corresponding prop, repair or godot tool sequence.
 
 Use plan_components with observations for a hybrid build. For a plain conversion without separate detail use recommend_tools with source_file, extras and parts. Match requested properties to installed list_components traits using prefer, e.g. {"rig":["preserve-parts"]}. Use overrides for mandatory component IDs. Inspect candidates, missing dependencies and fallbacks. Disclose substitutions, resolve blockers and pass returned arguments unchanged plus brief to create_project. Check the draft against the recommendation before approval. Do not reroute pinned work.
+
+## Discover capabilities and pin explicit requirements
+
+Call `describe_capabilities` for current registered tools/components, stage
+inputs and the `ProjectRequirements` schema (v1). Translate explicit measurable
+user constraints into that optional object when planning. Carry it unchanged
+into the draft using the returned arguments. Final triangle maximum is global;
+set separate per-component budgets independently. Texture map/size limits apply
+to every used binding; symmetry is sampled rest-surface reflection about an
+explicit Blender-world plane, not weights or textures. Rig and named animation
+requirements check actual GLB structure. These checks do not replace visual
+approval, select a generator, mirror geometry or download anything.
+
+For a new goal outside the schema, use the free-form brief, existing tools,
+registered overrides or reviewed imports. Keep the agent in charge of route
+selection and custom artistic decisions. Never claim an unsupported measurement
+passed. Verify the pinned contract in `get_status`/`get_evidence("verify")`
+before approval or export. If failed/unverified, correct the source with the
+appropriate tools or stop; a new draft must retain the user's criteria unless
+the user changes them. Never waive a failed contract via review.

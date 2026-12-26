@@ -4,6 +4,10 @@ import math
 
 
 def textured(mesh):
+    uv = mesh.data.uv_layers.new()
+    for loop in mesh.data.loops:
+        x, _, z = mesh.data.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv = (x + .5, z / 2 + .5)
     mat = bpy.data.materials.new("TestMaterial")
     mat.use_nodes = True
     nodes = mat.node_tree.nodes

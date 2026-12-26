@@ -8,16 +8,25 @@ import argparse
 import json
 import os
 from pathlib import Path
+
+import runpy
+_process_policy = runpy.run_path(str(Path(__file__).resolve().parents[1] / "process.py"))
+hidden_popen = _process_policy["hidden_popen"]
 import secrets
 import shutil
 import socket
-import struct
 import subprocess
 import sys
 import tempfile
 import time
 from urllib.request import Request, build_opener, ProxyHandler
 from urllib.error import HTTPError
+
+if __package__:
+    from ..quality.glb_data import parse_glb_header
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "quality"))
+    from glb_data import parse_glb_header
 
 # Do not route even localhost requests through an environment proxy.
 HTTP = build_opener(ProxyHandler({}))
@@ -98,11 +107,10 @@ def graph(resolution, seed, image="reference.png", target_triangles=None, raw_on
 def read_glb(path, require_pbr=True):
     """Check that the GLB is structurally recognizable and actually has PBR textures."""
     with Path(path).open("rb") as f:
-        magic, version, length = struct.unpack("<4sII", f.read(12))
-        if magic != b"glTF" or version != 2 or length != Path(path).stat().st_size:
+        length, size = parse_glb_header(f.read(20))
+        if length != Path(path).stat().st_size:
             raise ValueError("Invalid GLB header")
-        size, kind = struct.unpack("<I4s", f.read(8))
-        if kind != b"JSON" or size > length-20:
+        if size > length-20:
             raise ValueError("Invalid GLB JSON chunk")
         doc = json.loads(f.read(size))
     if not doc.get("meshes"):
@@ -167,7 +175,7 @@ def _run_once(repo, reference, output, resolution, seed, deadline, target_triang
                "--user-directory", str(user)]
         nodes = graph(resolution, seed, target_triangles=target_triangles)
         with log.open("w", encoding="utf-8") as handle:
-            process = subprocess.Popen(cmd, cwd=repo, env=env, stdout=handle, stderr=subprocess.STDOUT)
+            process = hidden_popen(cmd, cwd=repo, env=env, stdout=handle, stderr=subprocess.STDOUT)
             try:
                 startup_deadline = min(deadline, time.monotonic()+180)
                 while time.monotonic() < startup_deadline:

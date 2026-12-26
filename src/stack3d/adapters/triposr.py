@@ -3,9 +3,20 @@ import argparse
 import json
 import os
 from pathlib import Path
+
+import runpy
+_process_policy = runpy.run_path(str(Path(__file__).resolve().parents[1] / "process.py"))
+hidden_run = _process_policy["hidden_run"]
 import struct
 import subprocess
+import sys
 import tempfile
+
+if __package__:
+    from ..quality.glb_data import parse_glb_header
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "quality"))
+    from glb_data import parse_glb_header
 
 def normalize_glb(source, output):
     """Convert TripoSR's Z-up/-X-front coordinates into glTF Y-up/+Z-front.
@@ -14,10 +25,10 @@ def normalize_glb(source, output):
     importers can display and rebake them. No texture map is manufactured here.
     """
     data = Path(source).read_bytes()
-    if len(data) < 20 or struct.unpack_from("<4sII", data) != (b"glTF", 2, len(data)):
+    total, length = parse_glb_header(data[:20])
+    if total != len(data):
         raise ValueError("Invalid upstream GLB")
-    length, kind = struct.unpack_from("<I4s", data, 12)
-    if kind != b"JSON" or length > len(data) - 20:
+    if length > len(data) - 20:
         raise ValueError("Invalid upstream GLB JSON")
     doc = json.loads(data[20:20 + length])
     nodes = doc["nodes"]
@@ -58,7 +69,7 @@ def run(repo, weights, brief, output, device):
         (Path(tmp) / "0").mkdir()
         env={**os.environ,"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1"}
         # Upstream bake-texture path may output non-GLB data; use vertex colors.
-        subprocess.run([os.sys.executable,str(repo/"run.py"),str(Path(refs[0]).resolve()),
+        hidden_run([os.sys.executable,str(repo/"run.py"),str(Path(refs[0]).resolve()),
             "--pretrained-model-name-or-path",str(weights),"--device",device,
             "--output-dir",tmp,"--model-save-format","glb","--no-remove-bg"],
             cwd=repo,env=env,check=True)

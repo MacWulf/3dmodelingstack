@@ -2,16 +2,30 @@
 
 from pathlib import Path
 
+from ..process import hidden_run
+
 from mcp.server.fastmcp import Image
 from mcp.types import ToolAnnotations
 
-from . import components, flow, planning, routing, three
+from .. import capture
+from ..blender import blender_command
+from . import capabilities, components, flow, planning, routing, three
+from .requirements import ProjectRequirements
 from .catalog import BASE, VERSION, digest, doctor, read, select, settings
 
 
 def register(mcp, root):
     from .queue.api import register as register_queue
     register_queue(mcp, root)
+    @mcp.tool(annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True,
+    ))
+    def motion_capture(request: capture.Request) -> dict:
+        """Capture a local video with v2, pose, face/head or hand channels. Read motion-capture-guide.
+        Map to a static GLB for one synchronized clip. Only selected MediaPipe tasks can download,
+        with explicit download_missing. Review licenses and playback before accepting."""
+        return capture.capture(root, request)
+
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=True, destructiveHint=False,
         idempotentHint=True, openWorldHint=False,
@@ -20,12 +34,16 @@ def register(mcp, root):
         """Start here. New character references use inspect_reference then plan_components. For static props use create_asset."""
         return {
             "version": VERSION,
+            "contracts": {"version": 1, "catalog": "describe_capabilities",
+                          "project_requirements": "ProjectRequirements",
+                          "verification": "get_evidence", "workflow_policy": "agent_selected"},
             "generators": components.GENERATORS,
             "ornament_recipe": "get_guidance(ornaments), get_guidance(part-assembly)",
             "character_planner": "plan_components",
             "part_repair": {"manual": "repair_asset", "queue": "queue_repair", "guidance": "part-assembly"},
             "multiview": {"input": "views", "strategies": ["auto", "review", "synthesis"], "guidance": "part-assembly"},
             "routing": {"tool": "recommend_tools", "goals": routing.GOALS},
+            "motion_capture": capture.capabilities(root),
             "motion_design": {"goal": "motion-design", "guidance": "motion-design-guide", "automatic_download": False, "manual_opt_in": True, "ground_contact": {"extra": "ground", "input": "ground"}},
             "low_poly": {"component": "meshaxiom", "goal": "low-poly", "guidance": "low-poly-guide", "automatic_download": False, "manual_opt_in": True},
             "sources": list(planning.ROUTES),
@@ -43,6 +61,14 @@ def register(mcp, root):
             ],
             "limits": "No paid fallback. Physics is a separate trusted Godot scene. Review motion in playback.",
         }
+
+    @mcp.tool(annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False,
+        idempotentHint=True, openWorldHint=False,
+    ))
+    def describe_capabilities(stage: str | None = None, component: str | None = None) -> dict:
+        """Describe registered components, workflow inputs and project requirement schema. No installation or execution."""
+        return capabilities.describe(root, stage, component)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=True, destructiveHint=False,
@@ -92,9 +118,8 @@ def register(mcp, root):
             raise ValueError("Source changed")
         flow.validate_glb(source)
         with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run([tools(root)["blender"],"-b","--factory-startup","--disable-autoexec",
-                "--python-exit-code","1","--python",BASE/"engines/blender/render-import-cpu.py",
-                "--",source,tmp,"front"],check=True,stdout=subprocess.DEVNULL,
+            hidden_run(blender_command(tools(root)["blender"], BASE / "engines/blender/render-import-cpu.py",
+                                           source, tmp, "front"), check=True, stdout=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,timeout=180)
             return [Image(data=(Path(tmp)/"front.png").read_bytes(),format="png"),
                     json.dumps(read(Path(tmp)/"framing.json"))]
@@ -105,10 +130,11 @@ def register(mcp, root):
     def plan_components(source_file: str, observations: list[components.Observation],
                         target: str = "animated", extras: list[str] | None = None,
                         quality: str = "auto", overrides: dict[str, str] | None = None,
-                        prefer: dict[str, list[str]] | None = None) -> dict:
+                        prefer: dict[str, list[str]] | None = None,
+                        requirements: ProjectRequirements | None = None) -> dict:
         """After visual inspection describe each region, visibility, seam cover and regularity.
         Get organic, isolated and parametric routes. Supply returned arguments plus brief to create_project."""
-        return components.recommend(root,source_file,target,observations,extras,quality,overrides,prefer)
+        return components.recommend(root,source_file,target,observations,extras,quality,overrides,prefer,requirements)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False,
@@ -116,11 +142,12 @@ def register(mcp, root):
     def recommend_tools(goal: str, source_file: str | None = None,
                         extras: list[str] | None = None, parts: list[str] | None = None,
                         quality: str = "auto", overrides: dict[str, str] | None = None,
-                        prefer: dict[str, list[str]] | None = None) -> dict:
-        """Route new work. Goals: preview, mesh, rigged, animated, low-poly, motion-design, prop, repair, godot.
+                        prefer: dict[str, list[str]] | None = None,
+                        requirements: ProjectRequirements | None = None) -> dict:
+        """Route new work. Goals: preview, mesh, rigged, animated, low-poly, motion-design, motion-capture, prop, repair, godot.
         Supply an import for preview or character goals. Prefer maps stages to desired
         manifest traits. For low-poly follow the returned guidance; no project is created or downloaded. For standard plans use returned arguments with the first tool, adding a project brief."""
-        return routing.recommend(root, goal, source_file, extras, parts, quality, overrides, prefer)
+        return routing.recommend(root, goal, source_file, extras, parts, quality, overrides, prefer, requirements=requirements)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False,
@@ -134,13 +161,15 @@ def register(mcp, root):
         idempotentHint=True, openWorldHint=False,
     ))
     def get_guidance(topic: str) -> str:
-        """Read one bundled skill by name, template by key, or a bundled guide (character-guide, secondary-physics-guide, low-poly-guide, motion-design-guide) offline."""
+        """Read one bundled skill by name, template by key, or a bundled guide (character-guide, secondary-physics-guide, low-poly-guide, motion-design-guide, motion-capture-guide) offline."""
         if topic in planning.TEMPLATES:
             path = BASE / "resources/templates" / (planning.TEMPLATES[topic] + ".template.json")
         elif topic in ("baseline", "character-guide", "secondary-physics-guide"):
             path = BASE / (
                 "guides/character.md" if topic != "secondary-physics-guide" else "guides/secondary-physics.md"
             )
+        elif topic == "motion-capture-guide":
+            path = BASE / "guides/motion-capture.md"
         elif topic == "motion-design-guide":
             path = BASE / "guides/motion-design.md"
         elif topic == "low-poly-guide":
@@ -169,9 +198,10 @@ def register(mcp, root):
         overrides: dict[str, str] | None = None,
         parts: list[str] | None = None,
         quality: str = "auto",
+        requirements: ProjectRequirements | None = None,
     ) -> list[dict]:
         """Preview a character plan and missing dependencies. Overrides map stage to registered ID."""
-        return planning.plan(root, source, target, extras, overrides, parts, quality)
+        return planning.plan(root, source, target, extras, overrides, parts, quality, requirements)
 
     @mcp.tool(annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False,
@@ -188,6 +218,7 @@ def register(mcp, root):
         parts: list[str] | None = None,
         quality: str = "auto",
         observations: list[components.Observation] | None = None,
+        requirements: ProjectRequirements | None = None,
     ) -> dict:
         """Draft a pinned project from an image or GLB under imports. Use parts for isolated reconstruction before assembly. See get_guidance("part-assembly")."""
         return flow.create(
@@ -202,6 +233,7 @@ def register(mcp, root):
             parts,
             quality,
             observations,
+            requirements,
         )
 
     @mcp.tool(annotations=ToolAnnotations(

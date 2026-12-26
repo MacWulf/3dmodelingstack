@@ -9,10 +9,12 @@ import time
 import traceback
 from pathlib import Path
 
+from ..process import hidden_run
+
 import psutil
 from filelock import FileLock, ReadWriteLock
 
-from ..blender import Blender
+from ..blender import Blender, blender_command
 from ..storage import atomic
 from . import dispatch, multiview, part_repair
 from .queue.runtime import heartbeat
@@ -52,13 +54,12 @@ def run(argv):
         if _scheduled_log
         else {}
     )
-    subprocess.run(
+    hidden_run(
         [str(x) for x in argv],
         check=True,
         env=windows_env() if str(argv[0]).lower() == "powershell.exe" else None,
         timeout=14400,
         stdin=subprocess.DEVNULL,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         **output,
     )
 
@@ -108,20 +109,10 @@ def adapter(spec, path, s, inputs, view_set=None):
     return {"asset" if result.suffix == ".glb" else spec["stage"]: result}
 
 
-def execute(root, path, s):
+def _execute_backend(root, path, s, params, cfg, view_set):
     a = s["history"][-1]
     stage = a["stage"]
-    configured = settings(root)
-    cfg = resolve_tools(configured)
-    params = read(path / "inputs.json")
-    if digest(Path(s["file"])) != s["sha256"] or fingerprint(configured) != s["settings"]:
-        raise ValueError("Source or runtime settings changed")
-    for previous in s["history"][:-1]:
-        if previous["decision"] == "approve":
-            check_files(previous)
-    inputs=params["inputs"]
-    component=catalog(root).get(a["component"],{})
-    refs,view_set=multiview.prepare(root,path,s,inputs,component)
+    inputs = params["inputs"]
     if a.get("repair_source") and stage=="part":
         original=s["history"][a["repair_source"]-1]
         check_files(original)
@@ -152,7 +143,11 @@ def execute(root, path, s):
             files = adapter(component, path, s, inputs,view_set)
             if stage == "part":
                 files = {"piece": files["asset"]}
-    files.update(refs)
+    return files
+
+
+def _validate_outputs(path, stage, files):
+    """Reject nonlocal, missing or incompatible backend output before previewing it."""
     for p in files.values():
         if (
             not p.resolve(strict=True).is_relative_to(path.resolve())
@@ -170,10 +165,9 @@ def execute(root, path, s):
                 raise ValueError("Expected skinned output")
             if stage in ("animate", "ground") and not doc.get("animations"):
                 raise ValueError("Expected motion")
-    if "asset" in files and files["asset"].with_suffix(".blend").is_file():
-        files["blend"] = files["asset"].with_suffix(".blend")
-    if stage == "split":
-        files["before_split"] = Path(current_asset(s))
+
+
+def _collect_anatomy(path, s, stage, cfg, files):
     if (
         stage in ("rig", "animate", "ground")
         and "asset" in files
@@ -184,19 +178,8 @@ def execute(root, path, s):
             advice = path / "anatomy.json"
             try:
                 run(
-                    [
-                        cfg["blender"],
-                        "-b",
-                        "--factory-startup",
-                        "--disable-autoexec",
-                        "--python-exit-code",
-                        "1",
-                        "--python",
-                        BASE / "engines/blender/anatomy_suggestions.py",
-                        "--",
-                        files["asset"],
-                        advice,
-                    ]
+                    blender_command(cfg["blender"], BASE / "engines/blender/anatomy_suggestions.py",
+                                    files["asset"], advice)
                 )
                 report = read(advice)
                 if (
@@ -226,6 +209,9 @@ def execute(root, path, s):
                     },
                 )
             files["anatomy"] = advice
+
+
+def _collect_previews(path, stage, cfg, a, files, refs):
     subject = files.get("piece", files.get("asset"))
     if (
         subject is not None
@@ -234,23 +220,12 @@ def execute(root, path, s):
         and (stage != "repair" or refs)
     ):
         run(
-            [
-                cfg["blender"],
-                "-b",
-                "--factory-startup",
-                "--disable-autoexec",
-                "--python-exit-code",
-                "1",
-                "--python",
-                BASE / "engines/blender/render-import-cpu.py",
-                "--",
-                subject,
-                path,
-            ]
+            blender_command(cfg["blender"], BASE / "engines/blender/render-import-cpu.py",
+                            subject, path)
         )
     if (path / "framing.json").is_file():
         files["framing"] = path / "framing.json"
-    for view in ("front", "back", "side", "threequarter"):
+    for view in multiview.REVIEW_VIEWS:
         p = path / (view + ".png")
         if p.is_file():
             files[view] = p
@@ -259,6 +234,31 @@ def execute(root, path, s):
             raise ValueError("Four rendered views required")
         if refs:
             multiview.compare(path,files)
+
+
+def execute(root, path, s):
+    a = s["history"][-1]
+    stage = a["stage"]
+    configured = settings(root)
+    cfg = resolve_tools(configured)
+    params = read(path / "inputs.json")
+    if digest(Path(s["file"])) != s["sha256"] or fingerprint(configured) != s["settings"]:
+        raise ValueError("Source or runtime settings changed")
+    for previous in s["history"][:-1]:
+        if previous["decision"] == "approve":
+            check_files(previous)
+    inputs=params["inputs"]
+    component=catalog(root).get(a["component"],{})
+    refs,view_set=multiview.prepare(root,path,s,inputs,component)
+    files = _execute_backend(root, path, s, params, cfg, view_set)
+    files.update(refs)
+    _validate_outputs(path, stage, files)
+    if "asset" in files and files["asset"].with_suffix(".blend").is_file():
+        files["blend"] = files["asset"].with_suffix(".blend")
+    if stage == "split":
+        files["before_split"] = Path(current_asset(s))
+    _collect_anatomy(path, s, stage, cfg, files)
+    _collect_previews(path, stage, cfg, a, files, refs)
     return {k: str(p) for k, p in files.items()}
 
 

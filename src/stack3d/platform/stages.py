@@ -5,10 +5,18 @@ from pathlib import Path
 from collections.abc import Callable
 import sys
 import shutil
+import subprocess
+from ..blender import blender_command
+from ..quality.animation import check_clip
+from ..quality.appearance import verify_appearance
+from ..quality.glb_data import BinaryGLB
+from ..quality.requirements import evaluate as evaluate_requirements
+from ..quality.symmetry_spec import METHOD
 from ..storage import atomic, digest, read
 from .catalog import BASE
 from .flow import incoming
 from .evidence import current_asset, latest
+from .requirements import state_contract
 
 
 @dataclass(frozen=True)
@@ -66,18 +74,7 @@ class Stage:
 
     def blender(self, script, *args):
         self.run(
-            [
-                self.cfg["blender"],
-                "-b",
-                "--factory-startup",
-                "--disable-autoexec",
-                "--python-exit-code",
-                "1",
-                "--python",
-                BASE / "engines/blender" / script,
-                "--",
-                *args,
-            ]
+            blender_command(self.cfg["blender"], BASE / "engines/blender" / script, *args)
         )
 
     def cloth(self):
@@ -334,9 +331,16 @@ class Stage:
         if out.exists():
             raise FileExistsError(out)
         self.blender("retarget.py", current_asset(self.state), motion, mapping, out)
+        candidate = BinaryGLB(out)
+        clip = read(motion)
+        audit = self.path / "animation.json"
+        atomic(audit, {
+            "appearance": verify_appearance(current_asset(self.state), candidate),
+            "channels": check_clip(candidate, read(Path(mapping))["map"], clip.get("expressions", []), clip["fps"]),
+        })
         fit = latest(self.state, "attachment_bindings") or latest(self.state, "ornaments")
         self.blender("check_motion.py", out, self.path / "deformation.json", *([fit] if fit else []))
-        return {"asset": out, "deformation": self.path / "deformation.json"}
+        return {"asset": out, "deformation": self.path / "deformation.json", "animation": audit}
 
     def split(self):
         for filename in ("character.glb", "head.glb", "seam.json"):
@@ -372,10 +376,10 @@ class Stage:
 
     def ground(self):
         output = self.path / "contact"
-        self.run([self.cfg["blender"], "-b", "--factory-startup", "--disable-autoexec",
-                  "--threads", "4", "--python-exit-code", "1", "--python",
-                  BASE / "engines/blender/correct-ground-contact.py", "--",
-                  current_asset(self.state), self.spec("ground"), output])
+        self.run(blender_command(
+            self.cfg["blender"], BASE / "engines/blender/correct-ground-contact.py",
+            current_asset(self.state), self.spec("ground"), output, threads=4,
+        ))
         report = output / "report.json"
         result = read(report)
         if result.get("status") != "review" or not result.get("candidate"):
@@ -383,6 +387,8 @@ class Stage:
         candidate = Path(result["candidate"]).resolve(strict=True)
         if not candidate.is_relative_to(output.resolve()):
             raise ValueError("Invalid ground correction output")
+        result["appearance"] = verify_appearance(current_asset(self.state), BinaryGLB(candidate))
+        atomic(report, result)
         deformation = self.path / "deformation.json"
         self.blender("check_motion.py", candidate, deformation)
         return {"asset": candidate, "ground": report, "deformation": deformation}
@@ -420,15 +426,33 @@ class Stage:
         )
         return {"physics": report}
 
+    def _requirement_measurements(self, asset, requirements):
+        symmetry = requirements.get("symmetry")
+        measured = None
+        if symmetry:
+            spec = self.path / "symmetry-spec.json"
+            evidence = self.path / "symmetry-measurement.json"
+            atomic(spec, symmetry)
+            try:
+                self.blender("measure_symmetry.py", asset, spec, evidence)
+                measured = read(evidence)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                measured = {"method": METHOD, "status": "unverified",
+                            "spec": symmetry, "reason": str(exc)[:500]}
+        return evaluate_requirements(asset, requirements, measured)
+
     def verify(self):
         report = self.path / "verify.json"
+        requirements = state_contract(self.state)
+        asset = Path(current_asset(self.state))
+        asset_sha = digest(asset) if requirements else None
         flags = []
         if self.state["target"] == "rigged":
             flags = ["--rigged"]
         if self.state["target"] == "animated":
             preserve = latest(self.state, "before_split")
             flags = ["--animated"] + (
-                ["--preserve-from", preserve, "--godot", self.cfg["godot"]]
+                ["--preserve-from", preserve, "--godot", self.cfg["godot"], "--strict-tangents"]
                 if preserve
                 else ["--new-clip"]
             )
@@ -436,7 +460,7 @@ class Stage:
             [
                 sys.executable,
                 BASE / "quality/verify-glb.py",
-                current_asset(self.state),
+                asset,
                 "--report",
                 report,
                 *flags,
@@ -447,9 +471,16 @@ class Stage:
             and read(report)["preservation"]["status"] != "passed"
         ):
             raise ValueError("Motion preservation was not verified")
+        if requirements:
+            result = read(report)
+            result["requirements"] = self._requirement_measurements(asset, requirements)
+            if result["requirements"]["asset_sha256"] != asset_sha or digest(asset) != asset_sha:
+                raise ValueError("Asset changed during project requirement verification")
+            atomic(report, result)
         return {"verify": report}
 
     def execute(self):
+        state_contract(self.state)
         handler = HANDLERS.get(self.stage)
         if self.stage == "rig" and self.attempt["component"] == "blender-humanoid":
             handler = Stage.finish

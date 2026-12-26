@@ -18,6 +18,8 @@ Ask the agent to inspect a GLB, rig a mesh, animate a rig or check an asset in G
 
 For an explicitly requested true low-poly character, [MeshAxiom](src/stack3d/guides/low-poly.md) is the optional direct image-to-mesh route. The agent can discover it through `recommend_tools(goal="low-poly", source_file=...)`. Model downloads require separate approval and are never part of the default install.
 
+For video-driven animation, use [Motion Capture](src/stack3d/guides/motion-capture.md). The single `motion_capture` tool can drive bones, IK and morphs from selected MoCapAnything V2 or MediaPipe channels on one timeline. No weights are installed by default.
+
 For interactive review, [enable Three.js](docs/installation.md#optional-offline-threejs-preview) once. `preview_glb` creates a standalone HTML file with orbit, zoom, wireframe and animation controls.
 
 ### Hybrid character construction

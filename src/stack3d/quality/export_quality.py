@@ -2,29 +2,26 @@
 import json
 import math
 from pathlib import Path
-import struct
+
 import subprocess
 import tempfile
 
-
-def glb_document(path):
-    path = Path(path)
-    with path.open("rb") as stream:
-        header = stream.read(20)
-        if len(header) != 20:
-            raise ValueError(f"{path}: truncated GLB header")
-        magic, version, total, length, kind = struct.unpack("<4sIII4s", header)
-        if (magic, version, total, kind) != (b"glTF", 2, path.stat().st_size, b"JSON"):
-            raise ValueError(f"{path}: invalid GLB header")
-        if length < 4 or length % 4 or length + 20 > total:
-            raise ValueError(f"{path}: invalid GLB JSON chunk")
-        return json.loads(stream.read(length))
+# Blender scripts also import this file by its standalone module name.
+if __package__:
+    from .glb_data import glb_document
+    from ..process import hidden_run
+else:
+    import runpy
+    from glb_data import glb_document
+    hidden_run = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'process.py'))['hidden_run']
 
 
 def normal_map_check(doc):
+    from stack3d.quality.glb_data import scene_meshes
+
     materials = doc.get("materials", [])
     affected, warnings = 0, []
-    for mesh_index, mesh in enumerate(doc.get("meshes", [])):
+    for _, mesh_index, mesh in scene_meshes(doc):
         for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
             material = primitive.get("material")
             if material is None or "normalTexture" not in materials[material]:
@@ -63,7 +60,7 @@ def compare_files(reference, candidate, godot, limits):
             output.unlink(missing_ok=True)
             command = [godot, "--headless", "--path", str(project), "--script", "compare_pose.gd", "--",
                        str(Path(reference).resolve()), str(Path(candidate).resolve()), name, str(output)]
-            run = subprocess.run(command, capture_output=True, text=True, timeout=120)
+            run = hidden_run(command, capture_output=True, text=True, timeout=120)
             if run.returncode or not output.is_file():
                 raise ValueError(f"Native Godot pose check failed for {name}: {(run.stderr or run.stdout)[-2000:]}")
             row = json.loads(output.read_text(encoding="utf-8"))

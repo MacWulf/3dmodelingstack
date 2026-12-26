@@ -1,5 +1,6 @@
 """Install the built ZIP without checkout imports and verify the actual stdio plugin."""
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -27,6 +28,17 @@ def main():
         installer = bundle / "install.py"
         run(installer, "--home", home)
         run(ROOT / "tests/installed_smoke.py", home)
+        if os.name == "nt":
+            # Use a hidden test console with real unredirected console handles,
+            # without a new visible window on interactive developer machines.
+            startup = subprocess.STARTUPINFO()
+            startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startup.wShowWindow = subprocess.SW_HIDE
+            subprocess.run(
+                [sys.executable, "-I", ROOT / "tests/windows_console_smoke.py", home / "launch.py"],
+                cwd=work, check=True, timeout=60, startupinfo=startup,
+                creationflags=subprocess.CREATE_NEW_CONSOLE,
+            )
         sentinel = home / "workspace/imports/keep.txt"
         sentinel.write_text("keep")
         run(installer, "update", "--home", home)
