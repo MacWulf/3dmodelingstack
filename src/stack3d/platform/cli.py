@@ -10,6 +10,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from ..process import hidden_run
+
 from filelock import FileLock
 
 from ..blender import blender_command
@@ -88,7 +90,7 @@ def provision(root, name, python, install):
         if not Path(home).is_absolute():
             raise ValueError("Specify a dedicated, absolute Windows UniRig directory")
         directory = Path(home).resolve()
-        subprocess.run(
+        hidden_run(
             [
                 "powershell.exe", "-NoProfile", "-NonInteractive",
                 "-ExecutionPolicy", "RemoteSigned", "-File",
@@ -109,7 +111,7 @@ def provision(root, name, python, install):
             "RemoteSigned",
             "-File",
         ]
-        subprocess.run(
+        hidden_run(
             [
                 *cmd,
                 BASE / "launchers/bootstrap-windows.ps1",
@@ -123,7 +125,7 @@ def provision(root, name, python, install):
             check=True,
             env=windows_env(),
         )
-        subprocess.run(
+        hidden_run(
             [
                 *cmd,
                 BASE / "launchers/run-windows.ps1",
@@ -256,7 +258,7 @@ async def self_test(native=False, config=None, head_nod=False):
             if native or head_nod:
                 asset = root / "imports" / "fixture.glb"
                 await asyncio.to_thread(
-                    subprocess.run,
+                    hidden_run,
                     blender_command(
                         tools(root)["blender"],
                         BASE / ("diagnostics/make_nod_fixture.py" if head_nod else "diagnostics/make_coherent_fixture.py"),

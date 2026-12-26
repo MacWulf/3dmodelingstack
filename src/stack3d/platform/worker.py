@@ -9,6 +9,8 @@ import time
 import traceback
 from pathlib import Path
 
+from ..process import hidden_run
+
 import psutil
 from filelock import FileLock, ReadWriteLock
 
@@ -52,13 +54,12 @@ def run(argv):
         if _scheduled_log
         else {}
     )
-    subprocess.run(
+    hidden_run(
         [str(x) for x in argv],
         check=True,
         env=windows_env() if str(argv[0]).lower() == "powershell.exe" else None,
         timeout=14400,
         stdin=subprocess.DEVNULL,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         **output,
     )
 

@@ -24,6 +24,8 @@ from .evidence import (
     select_scored_candidate,
     validate_visual_scores,
 )
+from .requirements import normalize, state_contract
+from ..quality.requirements import require_pass
 from .catalog import (
     BASE,
     VERSION,
@@ -79,6 +81,7 @@ def create(
     parts=None,
     quality="auto",
     observations=None,
+    requirements=None,
 ):
     from .components import classify
     design = classify(observations) if observations is not None else None
@@ -90,7 +93,8 @@ def create(
         raise ValueError("Describe procedural image details with plan_components before generation")
     if not brief.strip() or not 1 <= max_attempts <= 15:
         raise ValueError("Specify a brief and 1–15 attempts per step")
-    steps = plan(root, source, target, extras, overrides, parts, quality)
+    requirements = normalize(requirements, target)
+    steps = plan(root, source, target, extras, overrides, parts, quality, requirements)
     original = incoming(
         root,
         source_file,
@@ -119,12 +123,15 @@ def create(
         "history": [],
         "settings": fingerprint(settings(root)),
     }
+    if requirements:
+        state.update(requirements=requirements, requirements_digest=fingerprint(requirements))
     atomic(work / "project.json", state)
     return status(root, job)
 
 
 def status(root, job):
     s = reconcile(root, job)
+    requirements = state_contract(s)
     current = s["plan"][s["index"]] if s["index"] < len(s["plan"]) else None
     last = branches.latest(s,s["index"]) or (s["history"][-1] if s["history"] else None)
     action = {
@@ -161,6 +168,18 @@ def status(root, job):
         remaining=len(s["plan"]) - len(branches.approved(s)),
         pending_reviews=[a["attempt"] for a in s["history"] if a["decision"]=="pending" and a.get("files")],
     )
+    if requirements:
+        result.update(requirements=requirements, requirements_digest=s["requirements_digest"])
+        verified = last if last and last.get("stage") == "verify" and last.get("files", {}).get("verify") else None
+        if verified:
+            check_files(verified)
+            report = read(Path(verified["files"]["verify"]))
+            result["requirements_report"] = report.get("requirements")
+            try:
+                require_pass(s, report, current_asset(s))
+            except ValueError as exc:
+                result["approval_blocked"] = str(exc)
+                result["next_action"] = "Inspect unmet requirements; use a corrected source or stop. Do not waive the contract."
     if s["status"] == "review" and last and last.get("automatic_inputs_used"):
         check_files(last)
         block = automatic_review_block(last)
@@ -214,6 +233,7 @@ def approve(root, job):
     work = folder(root, job)
     with lock(work):
         s = load(root, job)
+        state_contract(s)
         if s["status"] != "draft":
             raise ValueError("Only a draft can be approved")
         s["status"] = "ready"
@@ -279,6 +299,7 @@ def review(
     work = folder(root, job)
     with lock(work):
         s = load(root, job)
+        state_contract(s)
         if 1 <= attempt <= len(s["history"]) and s["status"] in ("review","ready","revise","failed"):
             candidate = s["history"][attempt - 1]
             if candidate["decision"] == "pending" and candidate.get("queue_token"):
@@ -311,6 +332,9 @@ def review(
             check_files(a)
             from .multiview import approval_gate
             approval_gate(a)
+            if a["stage"] == "verify" and state_contract(s):
+                report = a.get("files", {}).get("verify")
+                require_pass(s, read(Path(report)) if report else {}, current_asset(s))
             block = automatic_review_block(a)
             if block:
                 raise ValueError(block)
@@ -352,6 +376,7 @@ def start(root, job, inputs=None, repair=None, *, sync=False, claim=None):
     reconcile(root, job)
     with lock(work):
         s = load(root, job)
+        state_contract(s)
         if claim:
             if len(s["history"]) != claim["before"]:
                 raise ValueError("Project changed after reservation")
@@ -539,6 +564,9 @@ def export(root, job):
     for a in s["history"]:
         if a["decision"] == "approve":
             check_files(a)
+    if state_contract(s):
+        report = latest(s, "verify")
+        require_pass(s, read(Path(report)) if report else {}, current_asset(s))
     return {
         "asset": current_asset(s),
         "head": latest(s, "head"),

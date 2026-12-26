@@ -3,6 +3,10 @@ import argparse
 import json
 import os
 from pathlib import Path
+
+import runpy
+_process_policy = runpy.run_path(str(Path(__file__).resolve().parents[1] / "process.py"))
+hidden_run = _process_policy["hidden_run"]
 import struct
 import subprocess
 import sys
@@ -65,7 +69,7 @@ def run(repo, weights, brief, output, device):
         (Path(tmp) / "0").mkdir()
         env={**os.environ,"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1"}
         # Upstream bake-texture path may output non-GLB data; use vertex colors.
-        subprocess.run([os.sys.executable,str(repo/"run.py"),str(Path(refs[0]).resolve()),
+        hidden_run([os.sys.executable,str(repo/"run.py"),str(Path(refs[0]).resolve()),
             "--pretrained-model-name-or-path",str(weights),"--device",device,
             "--output-dir",tmp,"--model-save-format","glb","--no-remove-bg"],
             cwd=repo,env=env,check=True)

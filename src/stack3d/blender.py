@@ -1,4 +1,6 @@
 from pathlib import Path
+
+from .process import hidden_run
 import json
 import subprocess
 import math
@@ -58,7 +60,7 @@ class Blender:
             json.dumps({"input": str(source), "output": str(output_dir), **options}),
             encoding="utf-8",
         )
-        proc = subprocess.run(
+        proc = hidden_run(
             blender_command(self.executable, SCRIPT, request),
             capture_output=True,
             text=True,
@@ -126,7 +128,7 @@ class Blender:
             ),
             encoding="utf-8",
         )
-        proc = subprocess.run(
+        proc = hidden_run(
             blender_command(self.executable, SCRIPT.with_name("repair_worker.py"), request),
             capture_output=True,
             text=True,

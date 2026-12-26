@@ -3,6 +3,8 @@
 import math
 import os
 from pathlib import Path
+
+from ..process import hidden_run
 import shutil
 import subprocess
 import tempfile
@@ -75,7 +77,7 @@ def infer(profile, video, folder):
         shutil.copyfile(video, inputs / ("source" + video.suffix.lower()))
         env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", MPLBACKEND="Agg")
         with (folder / "v2.log").open("wb") as log:
-            result = subprocess.run([profile["python"], "-I", Path(__file__).with_name("run_v2.py"),
+            result = hidden_run([profile["python"], "-I", Path(__file__).with_name("run_v2.py"),
                             config, work, profile["reference"]], cwd=repo,
                            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                            env=env, timeout=3600)

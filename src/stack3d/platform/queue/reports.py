@@ -5,12 +5,16 @@ from pathlib import Path
 from ...quality.review_quality import review_evidence
 from ...storage import read
 from ..catalog import BUILTIN
-from ..evidence import check_files, latest
+from ..evidence import check_files, current_asset, latest
+from ...quality.requirements import require_pass
+from ..requirements import state_contract
 from . import branches
 
 
 def passing_report(state, stage, report):
     if stage == "verify":
+        if state_contract(state):
+            require_pass(state, report, current_asset(state))
         expected = "passed" if latest(state, "before_split") else "not_applicable"
         if report["preservation"]["status"] != expected:
             return None

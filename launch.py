@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -19,8 +20,17 @@ exe = (
     / revision
     / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 )
+run = subprocess.run
+if os.name == "nt":
+    # An explicit terminal invocation already has a console. Its console
+    # handles cannot be forwarded into a different hidden console.
+    import ctypes
+    attached_console = bool(ctypes.windll.kernel32.GetConsoleCP())
+    policy = exe.parent.parent / "Lib/site-packages/stack3d/process.py"
+    if not attached_console and policy.is_file():
+        run = runpy.run_path(str(policy))["hidden_run"]
 raise SystemExit(
-    subprocess.call(
+    run(
         [
             exe,
             "-I",
@@ -31,5 +41,6 @@ raise SystemExit(
             *sys.argv[1:],
         ],
         cwd=home,
-    )
+        stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr,
+    ).returncode
 )

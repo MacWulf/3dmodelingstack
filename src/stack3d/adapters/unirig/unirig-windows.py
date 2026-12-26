@@ -4,6 +4,11 @@ import hashlib
 import importlib
 import os
 from pathlib import Path
+
+import runpy
+_process_policy = runpy.run_path(str(Path(__file__).resolve().parents[2] / "process.py"))
+hidden_run = _process_policy["hidden_run"]
+hidden_check_output = _process_policy["hidden_check_output"]
 import runpy
 import shutil
 import subprocess
@@ -130,7 +135,7 @@ def rig(home, source, dest, edit, review):
         raise ValueError("Inspect the predicted skeleton before supplying an edited FBX")
 
     def call(mode, *args):
-        subprocess.run([sys.executable, "-u", str(Path(__file__).resolve()), mode,
+        hidden_run([sys.executable, "-u", str(Path(__file__).resolve()), mode,
                         *map(str, args)], cwd=repo, check=True)
 
     def extract(path, cache):
@@ -187,7 +192,7 @@ def main():
         execute(mode, args)
     elif mode == "prepare":
         repo = Path(args[0]).resolve(strict=True)
-        if subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip() != PIN:
+        if hidden_check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip() != PIN:
             raise RuntimeError("Unexpected UniRig revision")
         bootstrap_prepare(repo)
     elif mode == "models":
@@ -200,7 +205,7 @@ def main():
             dest.parent.mkdir(parents=True, exist_ok=True)
             if not dest.is_file():
                 temp = dest.with_suffix(".part")
-                subprocess.run(["curl.exe", "-fL", "--retry", "3",
+                hidden_run(["curl.exe", "-fL", "--retry", "3",
                                 f"https://huggingface.co/VAST-AI/UniRig/resolve/{MODEL_PIN}/{rel}",
                                 "-o", str(temp)], check=True)
                 if digest(temp) != expected:

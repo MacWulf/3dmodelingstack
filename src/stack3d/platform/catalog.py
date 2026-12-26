@@ -9,6 +9,8 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
+from ..process import hidden_check_output
+
 from filelock import FileLock
 
 
@@ -107,7 +109,7 @@ def windows_env():
 
 def gpu():
     try:
-        data = subprocess.check_output(
+        data = hidden_check_output(
             [
                 "nvidia-smi",
                 "--query-gpu=name,memory.total,memory.free",

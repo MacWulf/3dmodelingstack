@@ -33,31 +33,52 @@ def glb_document(path):
         return json.loads(stream.read(length))
 
 
-def scene_meshes(doc):
-    """Resolve each mesh instance in the active scene, ignoring unused definitions."""
+def scene_nodes(doc):
+    """Yield reachable node indices and objects in the delivered scene."""
     nodes = doc.get("nodes", [])
-    if not nodes and not doc.get("scenes"):
-        for index, mesh in enumerate(doc.get("meshes", [])):
-            yield {}, index, mesh
-        return
     scenes = doc.get("scenes")
     if scenes:
-        require(doc.get("scene", 0) >= 0, "Invalid scene")
-        pending = list(scenes[doc.get("scene", 0)].get("nodes", []))
+        index = doc.get("scene", 0)
+        require(type(index) is int and 0 <= index < len(scenes), "Invalid scene")
+        pending = list(scenes[index].get("nodes", []))
     else:
         children = {i for node in nodes for i in node.get("children", [])}
         pending = list(set(range(len(nodes))) - children)
     visited = set()
     while pending:
         i = pending.pop()
-        require(i >= 0 and i not in visited, "Invalid scene hierarchy")
+        require(type(i) is int and 0 <= i < len(nodes) and i not in visited, "Invalid scene hierarchy")
         visited.add(i)
         node = nodes[i]
         pending.extend(node.get("children", []))
+        yield i, node
+
+
+def scene_meshes(doc):
+    """Resolve each mesh instance in the active scene, ignoring unused definitions."""
+    if not doc.get("nodes") and not doc.get("scenes"):
+        for index, mesh in enumerate(doc.get("meshes", [])):
+            yield {}, index, mesh
+        return
+    meshes = doc.get("meshes", [])
+    for _, node in scene_nodes(doc):
         if "mesh" in node:
-            require(node["mesh"] >= 0, "Invalid mesh")
-            mesh = doc["meshes"][node["mesh"]]
-            yield node, node["mesh"], mesh
+            index = node["mesh"]
+            require(type(index) is int and 0 <= index < len(meshes), "Invalid mesh")
+            yield node, index, meshes[index]
+
+
+TRIANGLE_MODES = {4, 5, 6}
+
+
+def triangle_count(mode, corners):
+    """Count delivered triangle elements in glTF list, strip or fan topology."""
+    require(type(mode) is int and mode in TRIANGLE_MODES, "Expected triangle-producing primitive")
+    require(type(corners) is int and corners >= 3, "Invalid triangle corner count")
+    if mode == 4:
+        require(corners % 3 == 0, "Invalid triangle list corner count")
+        return corners // 3
+    return corners - 2
 
 
 class BinaryGLB:
@@ -85,7 +106,8 @@ class BinaryGLB:
     def layout(self, entry, kind, component, count):
         require(entry["bufferView"] >= 0, "Invalid buffer view")
         view = self.doc["bufferViews"][entry["bufferView"]]
-        width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[kind]
+        width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[kind]
+        require(kind != "MAT4" or component == 5126, "Only floating-point MAT4 accessors are supported")
         fmt = struct.Struct("<" + {5121: "B", 5123: "H", 5125: "I", 5126: "f"}[component] * width)
         stride = view.get("byteStride", fmt.size)
         start = view.get("byteOffset", 0)
@@ -120,18 +142,21 @@ class BinaryGLB:
                 require(all(map(math.isfinite, row)), "Nonfinite attribute")
                 yield row
 
+        # Sparse morph vectors and floating-point bind matrices share the
+        # same zero-base/overlay decoding; other accessors remain conservative.
+        sparse_width = 16 if kind == "MAT4" and component == 5126 else 3 if morph and kind == "VEC3" else 0
         if "bufferView" in a:
             result = list(rows(a, a["type"], component, count))
         else:
-            require(morph and kind == "VEC3", "Missing buffer view")
-            result = [(0.0, 0.0, 0.0)] * count
+            require(sparse_width > 0, "Missing buffer view")
+            result = [(0.0,) * sparse_width] * count
         if "sparse" in a:
             sparse = a["sparse"]
             size = sparse["count"]
             indices = sparse["indices"]
             encoding = indices["componentType"]
             require(
-                morph and 0 < size <= count and encoding in (5121, 5123, 5125), "Invalid sparse data"
+                sparse_width > 0 and 0 < size <= count and encoding in (5121, 5123, 5125), "Invalid sparse data"
             )
             previous = -1
             for (i,), value in zip(

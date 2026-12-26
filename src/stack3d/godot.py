@@ -1,5 +1,7 @@
 """Optional actual Godot importer smoke test on an isolated generated project."""
 from pathlib import Path
+
+from .process import hidden_run
 import tempfile
 import shutil
 import subprocess
@@ -32,7 +34,7 @@ def verify(source, executable="godot", timeout=120):
         (project/"check.gd").write_text(CHECK,encoding="utf-8")
         logs=[]
         for args in (["--editor","--import"],["--script","res://check.gd"]):
-            result=subprocess.run([executable,"--headless","--path",str(project),*args],
+            result=hidden_run([executable,"--headless","--path",str(project),*args],
                                   text=True,capture_output=True,timeout=timeout,stdin=subprocess.DEVNULL)
             logs.append(result.stdout+result.stderr)
             if result.returncode:
