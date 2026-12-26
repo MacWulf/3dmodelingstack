@@ -30,7 +30,7 @@ def stop_tree(process):
             taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
             hidden_run(
                 [str(taskkill), "/PID", str(process.pid), "/T", "/F"],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=True, leaf=True,
             )
         except (KeyError, OSError, subprocess.SubprocessError) as exc:
             print(f"[Stack3D WTiVo] taskkill failed: {exc}", flush=True)

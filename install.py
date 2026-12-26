@@ -15,6 +15,9 @@ HERE = Path(__file__).resolve().parent
 WIN = os.name == "nt"
 # A caller may be running inside a temporary project venv. Keep the launcher independent.
 HOST_PYTHON = getattr(sys, "_base_executable", None) or sys.executable
+MCP_PYTHON = str(Path(HOST_PYTHON).with_name("pythonw.exe")) if WIN else HOST_PYTHON
+if WIN and not Path(MCP_PYTHON).is_file():
+    MCP_PYTHON = HOST_PYTHON
 PYTHON = "Scripts/python.exe" if WIN else "bin/python"
 MARKER = "stack3d-install.json"
 
@@ -94,7 +97,7 @@ def plugin(home, revision):
             "mcpServers": {
                 "stack3d": {
                     "type": "stdio",
-                    "command": HOST_PYTHON,
+                    "command": MCP_PYTHON,
                     "args": ["-I", str(home / "launch.py"), "serve"],
                 }
             },
@@ -129,7 +132,7 @@ def codex(home, remove=False):
         if remove:
             call(*cmd, "remove", "stack3d")
             return
-        if config["transport"].get("command") == HOST_PYTHON and config.get("enabled"):
+        if config["transport"].get("command") == MCP_PYTHON and config.get("enabled"):
             return
     if not remove:
         call(
@@ -137,7 +140,7 @@ def codex(home, remove=False):
             "add",
             "stack3d",
             "--",
-            HOST_PYTHON,
+            MCP_PYTHON,
             "-I",
             home / "launch.py",
             "serve",
@@ -248,7 +251,7 @@ def main():
         state["codex"] = True
         write(marker, state)
     execute(home, revision, "doctor")
-    print("MCP command:", HOST_PYTHON, "-I", home / "launch.py", "serve")
+    print("MCP command:", MCP_PYTHON, "-I", home / "launch.py", "serve")
     print("Local plugin:", home / "stack3d-plugin.zip")
 
 

@@ -33,7 +33,7 @@ class TestNativeUniRig(unittest.TestCase):
                 Path(arg.partition("=")[2]).write_bytes(b"synthetic native export")
 
     def test_skeleton_stops_then_skin_and_merge_on_resume(self):
-        with patch.object(native.subprocess, "run", side_effect=self.fixture_call):
+        with patch.object(native, "hidden_run", side_effect=self.fixture_call):
             native.rig(self.home, self.source, self.dest, None, True)
             self.assertEqual([x[3] for x in self.calls], ["extract", "infer"])
             self.assertFalse((self.dest / "03-unirig-native.glb").exists())
@@ -46,7 +46,7 @@ class TestNativeUniRig(unittest.TestCase):
 
     def test_install_not_ready_cannot_run(self):
         (self.home / "native-ready").unlink()
-        with patch.object(native.subprocess, "run") as process:
+        with patch.object(native, "hidden_run") as process:
             with self.assertRaisesRegex(RuntimeError, "provision"):
                 native.rig(self.home, self.source, self.dest, None, False)
             process.assert_not_called()
