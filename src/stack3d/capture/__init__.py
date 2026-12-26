@@ -10,6 +10,9 @@ import tempfile
 import httpx
 
 from ..platform import catalog, flow
+from ..quality.animation import check_capture
+from ..quality.appearance import verify_appearance
+from ..quality.glb_data import BinaryGLB
 from ..storage import atomic, digest, read
 from . import v2
 from .schema import MAX_FRAMES, Motion, Request, compose
@@ -134,19 +137,9 @@ def capture(root, request: Request):
         execute([cfg["blender"], "-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1",
                  "--python", catalog.BASE / "engines/blender/capture.py", "--", target, plan, out],
                 folder / "blender.log", 900)
-        doc = flow.validate_glb(out)
-        animations = doc.get("animations", [])
-        if len(animations) != 1 or not animations[0].get("channels"):
-            raise ValueError("Expected one synchronized GLB animation")
-        animation = animations[0]
-        paths = {c["target"]["path"] for c in animation["channels"]}
-        expected = {"weights" if row["target"]["kind"] == "morph" else "rotation" for row in layers}
-        times = [doc["accessors"][s["input"]] for s in animation["samplers"]]
-        end = (result["frames"] - 1) / motion.fps
-        if not expected <= paths or any(
-            abs(t["min"][0]) > 1e-4 or abs(t["max"][0] - end) > 1e-4 for t in times
-        ):
-            raise ValueError("GLB lost requested tracks or source timing")
+        candidate = BinaryGLB(out)
+        result["appearance"] = verify_appearance(target, candidate)
+        result["channels"] = check_capture(candidate, layers, motion.fps, result["frames"])
         result.update(asset=str(out), blend=str(out.with_suffix(".blend")), sha256=digest(out),
                       source_file=out.relative_to(root / "imports").as_posix(), layers=str(plan))
     atomic(folder / "report.json", result)

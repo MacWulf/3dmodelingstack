@@ -6,13 +6,16 @@ are never rewritten to conceal changes. Fail closed on unsupported semantics.
 """
 import copy
 import json
-import math
 import re
 import struct
+import sys
 from collections import defaultdict
 from pathlib import Path
 from mathutils import Matrix, Quaternion, Vector
 from scope_match import pair_faces
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "quality"))
+from glb_data import BinaryGLB, require
 
 # These core material extensions are understood by the importer and its
 # scoped shader audit. Geometry compression, instancing, variants, custom
@@ -22,11 +25,6 @@ EXTENSIONS = {"KHR_texture_transform", "KHR_materials_emissive_strength",
               "KHR_materials_transmission", "KHR_materials_volume", "KHR_materials_sheen",
               "KHR_materials_anisotropy"}
 TANGENT_TOLERANCE = 2e-5
-
-
-def require(condition, reason):
-    if not condition:
-        raise ValueError(reason)
 
 
 def supported_extensions(obj):
@@ -56,23 +54,10 @@ def inside(p, bounds):
     return all(lo <= v <= hi for lo, v, hi in zip(bounds[0], p, bounds[1]))
 
 
-class RawSurface:
+class RawSurface(BinaryGLB):
     def __init__(self, path):
-        self.path = Path(path)
-        self.data = bytearray(self.path.read_bytes())
-        data = self.data
-        require(len(data) >= 28, "Truncated GLB")
-        magic, version, total, length, kind = struct.unpack_from("<4sIII4s", data)
-        require((magic, version, total, kind) == (b"glTF",2,len(data),b"JSON"), "Invalid GLB")
-        require(length % 4 == 0 and 28 + length <= total, "Invalid GLB JSON")
-        self.doc = doc = json.loads(data[20:20+length])
-        bin_length, kind = struct.unpack_from("<I4s", data, 20+length)
-        self.bin = 28+length
-        require(kind == b"BIN\0" and self.bin+bin_length == len(data), "Expected one GLB BIN chunk")
-        require(len(doc.get("buffers", [])) == 1 and "uri" not in doc["buffers"][0], "Expected embedded geometry")
-        require(all("uri" not in image for image in doc.get("images",[])), "Expected embedded textures")
-        self.bin_length = doc["buffers"][0]["byteLength"]
-        require(0 <= self.bin_length <= bin_length, "Invalid buffer length")
+        super().__init__(path)
+        doc = self.doc
         require(set(doc.get("extensionsUsed", [])) <= EXTENSIONS and set(doc.get("extensionsRequired", [])) <= EXTENSIONS, "Unsupported rendering extension")
         supported_extensions(doc)
         require(not doc.get("skins") and not doc.get("animations"), "Expected a static GLB")
@@ -80,7 +65,6 @@ class RawSurface:
         self.face_primitives = {}
         self.primitive_faces = defaultdict(list)
         self._extra_bin = bytearray()
-        self._texture_signatures = {}
         nodes = doc.get("nodes", [])
         require(len(doc.get("scenes", []))==1, "Unsupported alternate scenes")
         roots = doc["scenes"][doc.get("scene",0)].get("nodes", [])
@@ -173,73 +157,6 @@ class RawSurface:
                 # itself, and carry the unrotated face object through matching.
                 self.face_primitives[id(corners)]=(primitive_id,tuple(indices[i:i+3]))
                 self.primitive_faces[primitive_id].append(corners)
-
-    def location(self,index,i):
-        a=self.doc["accessors"][index]
-        require("sparse" not in a and "bufferView" in a,"Unsupported sparse accessor")
-        view=self.doc["bufferViews"][a["bufferView"]]
-        require(view.get("buffer",0)==0,"Unexpected buffer")
-        formats={5121:"B",5123:"H",5125:"I",5126:"f"}
-        require(a["componentType"] in formats and a["type"] in {"SCALAR","VEC2","VEC3","VEC4"},"Unsupported accessor encoding")
-        count={"SCALAR":1,"VEC2":2,"VEC3":3,"VEC4":4}[a["type"]]
-        fmt="<"+formats[a["componentType"]]*count
-        size=struct.calcsize(fmt); stride=view.get("byteStride",size)
-        off=view.get("byteOffset",0)+a.get("byteOffset",0)+i*stride
-        end=view.get("byteOffset",0)+view["byteLength"]
-        require(stride>=size and 0<=off<=end-size and end<=self.bin_length,"Invalid accessor bounds")
-        return self.bin+off,fmt
-
-    def accessor(self,index,kind,types):
-        a=self.doc["accessors"][index]
-        require((kind is None or a["type"]==kind) and a["componentType"] in types,"Unsupported accessor type")
-        require(type(a["count"]) is int and 0<a["count"]<=10_000_000,"Invalid accessor count")
-        result=[]
-        for i in range(a["count"]):
-            location,fmt=self.location(index,i)
-            row=struct.unpack_from(fmt,self.data,location)
-            require(all(math.isfinite(x) for x in row),"Nonfinite geometry attribute")
-            if a.get("normalized"):
-                require(kind != "SCALAR" and a["componentType"] in (5121,5123),"Unsupported normalized accessor")
-                maximum=255 if a["componentType"]==5121 else 65535
-                row=tuple(x/maximum for x in row)
-            result.append(row)
-        return result
-
-    def texture_slots(self, material):
-        """Raw channel/UV and sampler properties that import may collapse."""
-        result={}
-        if material is None:
-            return result
-        def visit(node,path=()):
-            for k,v in node.items():
-                if isinstance(v,dict):
-                    if k.endswith("Texture") and "index" in v:
-                        result[path+(k,)]=v
-                    elif k not in ("extras",):
-                        visit(v,path+(k,))
-        visit(self.doc["materials"][material])
-        return result
-
-    def sampler(self, slot):
-        texture=self.doc["textures"][slot["index"]]
-        require("source" in texture and not texture.get("extensions"), "Unsupported texture source")
-        sampler=self.doc["samplers"][texture["sampler"]] if "sampler" in texture else {}
-        return {k:sampler.get(k,default) for k,default in (("magFilter",None),("minFilter",None),("wrapS",10497),("wrapT",10497))}
-
-    def texture_signature(self, material):
-        if material in self._texture_signatures:
-            return self._texture_signatures[material]
-        result=[]
-        for path,slot in sorted(self.texture_slots(material).items()):
-            # Index is a document-local pointer; decoded image content is
-            # verified separately by the Blender shader fingerprint.
-            semantic={k:v for k,v in slot.items() if k not in ("index","extras")}
-            semantic.setdefault("texCoord",0)
-            if path[-1]=="normalTexture": semantic.setdefault("scale",1)
-            if path[-1]=="occlusionTexture": semantic.setdefault("strength",1)
-            result.append((path,semantic,self.sampler(slot)))
-        self._texture_signatures[material]=result
-        return result
 
     def restore_textures(self, source, source_material, material):
         before=source.texture_slots(source_material)

@@ -189,7 +189,7 @@ mesh in the editable Blender file and reimported GLB on every source frame.
 Use --download-missing only after approving selected Google task downloads.
 
 ~~~sh
-python tests/native/capture_smoke.py WORKSPACE reference.mp4 --origin Wikitongues --license CC0 --face-only
+python tests/native/capture_smoke.py WORKSPACE reference.mp4 --origin Wikitongues --license CC0 --face-only --godot godot
 python tests/native/capture_smoke.py WORKSPACE sign.mp4 --origin Wikitongues --license CC0
 python tests/native/capture_smoke.py WORKSPACE eagle16.mp4 --origin kehong/MoCapAnythingV2-data-sample --license research --v2-profile eagle
 ~~~
@@ -206,4 +206,31 @@ with the Eagle reference and real CPU inference, 16/16 poses verified.
 Peak sampled vertex discrepancy was below 0.000001 scene units on all
 three runs. These are round-trip checks. No quality claim for unseen rigs,
 animal gait, long footage, concurrent V2 and MediaPipe inference, CUDA,
-Windows, Godot or artistic acceptance. Keep inputs and outputs out of Git.
+Windows or artistic acceptance. Keep inputs and outputs out of Git.
+
+The capture fixture pairs a textured, normal-mapped surface with solid PBR,
+skin and two morphs. With `--godot godot`, the test also mutes only the second
+weight in a temporary copy and requires Godot 4 to detect the loss. Offline
+tests cover reindexing, lost slots, changed samplers, pixels, UVs, PBR factors,
+invalid tangents and separate objects sharing the same morph names.
+
+For an independent check of a new mapped clip, run
+
+~~~sh
+python src/stack3d/quality/verify-glb.py capture.glb --animated --new-clip --appearance-from target.glb --strict-tangents --report audit.json
+~~~
+
+Use the original static target for appearance. Without one, solid materials need
+review. External assets without tangents receive an advisory by default.
+For an existing approved clip replace `--new-clip` with
+`--preserve-from approved.glb --godot godot`. Verify the same named clips,
+bone poses and each blend shape path in Godot. The maximum absolute weight
+difference is 0.0001. Use independent files. For a geometry-changing split,
+omit `--appearance-from` and review the seam and materials separately.
+
+On a CUDA host replay the original MCP request in an isolated workspace with
+the same input hashes, reviewed rig, mapping and pinned V2 profile. Confirm
+CUDA availability in the profile interpreter and the configured runtime device.
+Check provenance.json for the actual device, revision and hashes. Use the
+direct MCP output without manual re-export, run the command above and review
+playback, contacts, mouth interiors and normal shading under fixed lighting.

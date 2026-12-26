@@ -22,9 +22,11 @@ def glb_document(path):
 
 
 def normal_map_check(doc):
+    from stack3d.quality.glb_data import scene_meshes
+
     materials = doc.get("materials", [])
     affected, warnings = 0, []
-    for mesh_index, mesh in enumerate(doc.get("meshes", [])):
+    for _, mesh_index, mesh in scene_meshes(doc):
         for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
             material = primitive.get("material")
             if material is None or "normalTexture" not in materials[material]:

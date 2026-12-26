@@ -9,6 +9,9 @@ import bmesh
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from export_action import export_animated
+
 
 def load(source):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -139,8 +142,7 @@ def export(path, objects):
     bpy.context.view_layer.objects.active = objects[0]
     # Imported GLB animation keys can be fractional at Blender's scene FPS.
     # A geometry-only split must not resample them onto integer scene frames.
-    bpy.ops.export_scene.gltf(filepath=str(path), use_selection=True, export_format="GLB",
-                              export_animations=True, export_tangents=True, export_force_sampling=False)
+    export_animated(path, sample=False, use_selection=True)
 
 
 def main():

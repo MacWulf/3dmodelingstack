@@ -105,6 +105,24 @@ Each selected component runs once per take.
   returned source_file with preview_glb or the animated verification workflow.
   Avoid ground correction on morph clips. Technical checks never grant visual approval.
 
+## Export checks
+
+For mapped output, inspect `appearance.status`, `channels.rotations` and
+`channels.morphs` in report.json. The reference is the approved static target.
+A solid material can remain solid. Its factors, texture bindings where present,
+decoded image content, UVs and assignments to rendered triangles must survive.
+Normal-mapped native output requires explicit tangent frames. Check the bake
+orientation in directional light even after this passes. The comparison expects
+embedded, uncompressed triangle geometry and supported embedded images, stable
+object and shape names and the same surface. Reindexing is allowed. A topology
+edit needs its own review. Unsupported representations can fail verification.
+
+Each requested shape is checked on its named object against the packed GLB
+weights at the source times. Rotations are checked for joint identity, coverage
+and sample layout. Confirm axes, IK reach and motion quality in playback.
+For CUDA, select the configured V2 profile and verify `v2.device` in
+provenance.json after inference. A supplied BVH cannot demonstrate GPU execution.
+
 ## Optional setup and rights
 
 Use only approved, licensed dependencies. Core installation stays model-free.

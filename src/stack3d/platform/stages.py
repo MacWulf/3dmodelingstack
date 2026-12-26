@@ -5,6 +5,9 @@ from pathlib import Path
 from collections.abc import Callable
 import sys
 import shutil
+from ..quality.animation import check_clip
+from ..quality.appearance import verify_appearance
+from ..quality.glb_data import BinaryGLB
 from ..storage import atomic, digest, read
 from .catalog import BASE
 from .flow import incoming
@@ -334,9 +337,16 @@ class Stage:
         if out.exists():
             raise FileExistsError(out)
         self.blender("retarget.py", current_asset(self.state), motion, mapping, out)
+        candidate = BinaryGLB(out)
+        clip = read(motion)
+        audit = self.path / "animation.json"
+        atomic(audit, {
+            "appearance": verify_appearance(current_asset(self.state), candidate),
+            "channels": check_clip(candidate, read(Path(mapping))["map"], clip.get("expressions", []), clip["fps"]),
+        })
         fit = latest(self.state, "attachment_bindings") or latest(self.state, "ornaments")
         self.blender("check_motion.py", out, self.path / "deformation.json", *([fit] if fit else []))
-        return {"asset": out, "deformation": self.path / "deformation.json"}
+        return {"asset": out, "deformation": self.path / "deformation.json", "animation": audit}
 
     def split(self):
         for filename in ("character.glb", "head.glb", "seam.json"):
@@ -383,6 +393,8 @@ class Stage:
         candidate = Path(result["candidate"]).resolve(strict=True)
         if not candidate.is_relative_to(output.resolve()):
             raise ValueError("Invalid ground correction output")
+        result["appearance"] = verify_appearance(current_asset(self.state), BinaryGLB(candidate))
+        atomic(report, result)
         deformation = self.path / "deformation.json"
         self.blender("check_motion.py", candidate, deformation)
         return {"asset": candidate, "ground": report, "deformation": deformation}
@@ -428,7 +440,7 @@ class Stage:
         if self.state["target"] == "animated":
             preserve = latest(self.state, "before_split")
             flags = ["--animated"] + (
-                ["--preserve-from", preserve, "--godot", self.cfg["godot"]]
+                ["--preserve-from", preserve, "--godot", self.cfg["godot"], "--strict-tangents"]
                 if preserve
                 else ["--new-clip"]
             )

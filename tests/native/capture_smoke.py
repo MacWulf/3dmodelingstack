@@ -4,7 +4,9 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
+import tempfile
 import sys
 import uuid
 
@@ -17,6 +19,27 @@ def binding(source, bone, axis, **params):
     if "chain" in params:
         target.update(kind="ik", chain=params.pop("chain"))
     return dict(source=source, target=target, **params)
+
+
+def check_godot(asset, godot):
+    """Corrupt only the second packed weight. The rig and first morph stay intact."""
+    from stack3d.quality.export_quality import compare_files
+    from stack3d.quality.glb_data import BinaryGLB
+
+    glb = BinaryGLB(asset)
+    clip, = glb.doc["animations"]
+    channel, = [c for c in clip["channels"] if c["target"]["path"] == "weights"]
+    output = clip["samplers"][channel["sampler"]]["output"]
+    with tempfile.TemporaryDirectory() as tmp:
+        candidate = Path(tmp) / "changed.glb"
+        for i in range(1, glb.doc["accessors"][output]["count"], 2):
+            offset, fmt = glb.location(output, i)
+            struct.pack_into(fmt, glb.data, offset, 0.)
+        candidate.write_bytes(glb.data)
+        report = compare_files(asset, candidate, godot, {"morph_difference": .0001})
+        row, = report["clips"]
+        assert row["morph_tracks"] == 2 and row["failed_metrics"] == ["morph_difference"], report
+        print("Godot rejected lost second morph", row)
 
 
 async def main(args):
@@ -40,6 +63,7 @@ async def main(args):
     else:
         request.update(tracks=[
             dict(source="face.jawOpen", target=dict(kind="morph", name="Pulse", mesh="Shell")),
+            dict(source="face.mouthPucker", target=dict(kind="morph", name="Fold", mesh="Shell")),
             binding("head.x", "Vane", "x"),
         ])
         if not args.face_only:
@@ -63,6 +87,8 @@ async def main(args):
         result = response.structuredContent or json.loads(response.content[0].text)
         print(json.dumps(result, indent=2), flush=True)
         subprocess.run([*blender, "verify", result["directory"]], check=True)
+        if args.godot and result["channels"]["morphs"]:
+            check_godot(result["asset"], args.godot)
 
 
 if __name__ == "__main__":
@@ -72,6 +98,7 @@ if __name__ == "__main__":
     parser.add_argument("--origin", required=True)
     parser.add_argument("--license", required=True)
     parser.add_argument("--blender", default="blender")
+    parser.add_argument("--godot", help="Also verify detection of a lost blend shape in Godot 4")
     parser.add_argument("--download-missing", action="store_true")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--face-only", action="store_true")

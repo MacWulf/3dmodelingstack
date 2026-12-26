@@ -16,6 +16,8 @@ def passing_report(state, stage, report):
             return None
         if not report["triangles"] or not report["materials"]:
             return None
+        if report.get("appearance", {}).get("status") == "review":
+            return None
         normals = report["normal_maps"]
         if normals["status"] not in {"not_applicable", "needs_visual_review", "warning"}:
             return None

@@ -28,6 +28,31 @@ def create(path):
     bpy.ops.object.mode_set(mode="OBJECT")
     mesh = bpy.data.meshes.new("Shell")
     mesh.from_pydata(vertices, [], triangles)
+    uv = mesh.uv_layers.new()
+    for i, loop in enumerate(uv.data):
+        loop.uv = ((0, 0), (0, 1), (1, 1))[i % 3]
+    painted = bpy.data.materials.new("Painted")
+    painted.use_nodes = True
+    tree = painted.node_tree
+    shader = tree.nodes.get("Principled BSDF")
+    for name, color in [("Base Color", (.3, .6, .1, 1)), ("Normal", (.5, .5, 1, 1))]:
+        image = bpy.data.images.new(name, 4, 4)
+        image.generated_color = color
+        texture = tree.nodes.new("ShaderNodeTexImage")
+        texture.image = image
+        output = texture.outputs["Color"]
+        if name == "Normal":
+            image.colorspace_settings.name = "Non-Color"
+            normal = tree.nodes.new("ShaderNodeNormalMap")
+            tree.links.new(output, normal.inputs["Color"])
+            output = normal.outputs["Normal"]
+        tree.links.new(output, shader.inputs[name])
+    mesh.materials.append(painted)
+    solid = bpy.data.materials.new("Solid")
+    solid.diffuse_color = (.35, .1, .2, 1)
+    solid.roughness = .65
+    mesh.materials.append(solid)
+    mesh.polygons[-1].material_index = 1
     obj = bpy.data.objects.new("Shell", mesh)
     bpy.context.scene.collection.objects.link(obj)
     obj.parent = rig
@@ -36,6 +61,7 @@ def create(path):
     obj.modifiers.new("Skin", "ARMATURE").object = rig
     obj.shape_key_add(name="Basis")
     obj.shape_key_add(name="Pulse").data[-1].co.x += .4
+    obj.shape_key_add(name="Fold").data[1].co.y += .2
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_animations=False)
 
 
@@ -49,7 +75,7 @@ def sample(count):
         deps = bpy.context.evaluated_depsgraph_get()
         points = [obj.matrix_world @ v.co for v in obj.evaluated_get(deps).data.vertices]
         angles = {b.name: b.matrix_basis.to_quaternion().angle for b in rig.pose.bones}
-        angles["Pulse"] = obj.data.shape_keys.key_blocks["Pulse"].value
+        angles.update({k.name: k.value for k in obj.data.shape_keys.key_blocks})
         result.append((points, angles))
     return result
 

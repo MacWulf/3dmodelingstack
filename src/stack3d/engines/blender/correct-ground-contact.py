@@ -15,6 +15,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from export_action import export_animated
+
 
 def load(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -513,12 +516,7 @@ def solve(src, cfg, dst, factor):
         floor=floor,
         scale=h,
     )
-    bpy.ops.export_scene.gltf(
-        filepath=str((dst / "corrected.glb").resolve()),
-        export_format="GLB",
-        export_animations=True,
-        export_force_sampling=True,
-    )
+    export_animated((dst / "corrected.glb").resolve(), sample=True)
     return r, contact, floor, h
 
 
