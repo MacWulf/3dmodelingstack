@@ -2,6 +2,11 @@
 import json
 import os
 from pathlib import Path
+
+import runpy
+_process_policy = runpy.run_path(str(Path(__file__).resolve().parents[2] / "process.py"))
+hidden_run = _process_policy["hidden_run"]
+hidden_popen = _process_policy["hidden_popen"]
 import shutil
 import signal
 import subprocess
@@ -23,7 +28,7 @@ def stop_tree(process):
         # Use the original process handle as a fallback, never a second PID lookup.
         try:
             taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
-            subprocess.run(
+            hidden_run(
                 [str(taskkill), "/PID", str(process.pid), "/T", "/F"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=True,
             )
@@ -60,7 +65,7 @@ def run_native(command, evidence, *, timeout=TIMEOUT_SECONDS, cpu_limit=None):
                 args[i] = str(Path(scratch) / Path(command[i]).name)
             with log_path.open("wb") as stream:
                 worker = args if cpu_limit is None else [args[0], "-u", str(Path(__file__).with_name("wtivo_affinity.py")), str(cpu_limit), *args[1:]]
-                process = subprocess.Popen(
+                process = hidden_popen(
                     worker, env=env, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT,
                     start_new_session=(os.name != "nt"),
                 )

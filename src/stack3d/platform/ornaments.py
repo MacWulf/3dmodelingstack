@@ -6,6 +6,8 @@ import subprocess
 import tarfile
 import tempfile
 from pathlib import Path
+
+from ..process import hidden_run
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -104,12 +106,11 @@ def build(stage, source):
             archive.extractfile("package/build/three.core.min.js").read()
         )
         geometry = Path(tmp) / "geometry.json"
-        subprocess.run(
+        hidden_run(
             ["node", "--max-old-space-size=512", script, recipe, geometry],
             check=True,
             timeout=60,
             stdin=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         stage.blender("ornaments.py", source, recipe, geometry, path)
     return {

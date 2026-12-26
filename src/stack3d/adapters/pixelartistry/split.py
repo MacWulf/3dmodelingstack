@@ -1,6 +1,11 @@
 """Run author-pinned Comfy workflows, starting an isolated localhost instance."""
 import os,sys,json,time,subprocess,shutil,argparse,socket,urllib.request
 from pathlib import Path
+
+import runpy
+_process_policy = runpy.run_path(str(Path(__file__).resolve().parents[2] / "process.py"))
+hidden_popen = _process_policy["hidden_popen"]
+hidden_check_output = _process_policy["hidden_check_output"]
 w=Path(os.environ.get('CHARACTER_RUN_DIR','character-run')).resolve()
 comfy=Path(os.environ.get('CHARACTER_COMFY_DIR','ComfyUI')).resolve()
 src=Path(os.environ.get('CHARACTER_SPLIT_DIR','PixelArtistry-Split-Character')).resolve()
@@ -35,6 +40,7 @@ def session(run, disable=True, cpu=False, remesh=False, wtivo_threads=None):
         shutil.copyfile(Path(__file__).with_name("remesh_node.py"), node / "__init__.py")
         shutil.copyfile(Path(__file__).with_name("cgal_worker.py"), node / "cgal_worker.py")
         shutil.copyfile(Path(__file__).with_name("budget_policy.py"), node / "budget_policy.py")
+        shutil.copyfile(Path(__file__).resolve().parents[2] / "process.py", node / "process_policy.py")
         config = run / "stack3d-model-paths.yaml"
         config.write_text(json.dumps({"stack3d": {"custom_nodes": str(private.resolve())}}), encoding="utf-8")
         cmd += ["--extra-model-paths-config", str(config.resolve())]
@@ -50,7 +56,7 @@ def session(run, disable=True, cpu=False, remesh=False, wtivo_threads=None):
     if wtivo_threads is not None:
         env.update(WTIVO_SUBPROCESS="1", STACK3D_WTIVO_LOG_DIR=str((run/"wtivo").resolve()), STACK3D_WTIVO_THREADS=str(wtivo_threads))
     log=(run/'comfy.log').open('w',encoding='utf-8')
-    proc=subprocess.Popen(cmd,cwd=run,env=env,stdout=log,stderr=subprocess.STDOUT)
+    proc=hidden_popen(cmd,cwd=run,env=env,stdout=log,stderr=subprocess.STDOUT)
     start=time.monotonic()
     try:
         while time.monotonic()-start<180:
@@ -75,7 +81,7 @@ def submit(port,nodes,where,timeout=3600):
     peak=0
     while time.monotonic()-stamp<timeout:
         try:
-            v=int(subprocess.check_output(['nvidia-smi','--query-gpu=memory.used','--format=csv,noheader,nounits'],text=True).strip())
+            v=int(hidden_check_output(['nvidia-smi','--query-gpu=memory.used','--format=csv,noheader,nounits'],text=True).strip())
             peak=max(v,peak)
         except (OSError,ValueError,subprocess.SubprocessError):pass
         try:

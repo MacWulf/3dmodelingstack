@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from ..process import hidden_run
+
 from mcp.server.fastmcp import Image
 from mcp.types import ToolAnnotations
 
@@ -116,7 +118,7 @@ def register(mcp, root):
             raise ValueError("Source changed")
         flow.validate_glb(source)
         with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run(blender_command(tools(root)["blender"], BASE / "engines/blender/render-import-cpu.py",
+            hidden_run(blender_command(tools(root)["blender"], BASE / "engines/blender/render-import-cpu.py",
                                            source, tmp, "front"), check=True, stdout=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,timeout=180)
             return [Image(data=(Path(tmp)/"front.png").read_bytes(),format="png"),

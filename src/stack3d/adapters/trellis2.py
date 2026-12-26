@@ -8,6 +8,10 @@ import argparse
 import json
 import os
 from pathlib import Path
+
+import runpy
+_process_policy = runpy.run_path(str(Path(__file__).resolve().parents[1] / "process.py"))
+hidden_popen = _process_policy["hidden_popen"]
 import secrets
 import shutil
 import socket
@@ -171,7 +175,7 @@ def _run_once(repo, reference, output, resolution, seed, deadline, target_triang
                "--user-directory", str(user)]
         nodes = graph(resolution, seed, target_triangles=target_triangles)
         with log.open("w", encoding="utf-8") as handle:
-            process = subprocess.Popen(cmd, cwd=repo, env=env, stdout=handle, stderr=subprocess.STDOUT)
+            process = hidden_popen(cmd, cwd=repo, env=env, stdout=handle, stderr=subprocess.STDOUT)
             try:
                 startup_deadline = min(deadline, time.monotonic()+180)
                 while time.monotonic() < startup_deadline:

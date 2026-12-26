@@ -2,14 +2,18 @@
 import json
 import math
 from pathlib import Path
+
 import subprocess
 import tempfile
 
 # Blender scripts also import this file by its standalone module name.
 if __package__:
     from .glb_data import glb_document
+    from ..process import hidden_run
 else:
+    import runpy
     from glb_data import glb_document
+    hidden_run = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'process.py'))['hidden_run']
 
 
 def normal_map_check(doc):
@@ -56,7 +60,7 @@ def compare_files(reference, candidate, godot, limits):
             output.unlink(missing_ok=True)
             command = [godot, "--headless", "--path", str(project), "--script", "compare_pose.gd", "--",
                        str(Path(reference).resolve()), str(Path(candidate).resolve()), name, str(output)]
-            run = subprocess.run(command, capture_output=True, text=True, timeout=120)
+            run = hidden_run(command, capture_output=True, text=True, timeout=120)
             if run.returncode or not output.is_file():
                 raise ValueError(f"Native Godot pose check failed for {name}: {(run.stderr or run.stdout)[-2000:]}")
             row = json.loads(output.read_text(encoding="utf-8"))

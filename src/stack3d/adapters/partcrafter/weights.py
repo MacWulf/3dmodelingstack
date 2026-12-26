@@ -1,6 +1,10 @@
 """Fetch only official safetensors/configs, not pickled weights or remote code."""
 import hashlib
 from pathlib import Path
+
+import runpy
+_process_policy = runpy.run_path(str(Path(__file__).resolve().parents[2] / "process.py"))
+hidden_run = _process_policy["hidden_run"]
 import sys
 import subprocess
 
@@ -30,7 +34,7 @@ def fetch(root, native_http=False):
             if native_http and not dest.is_file():
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 temp = dest.with_suffix(".part")
-                subprocess.run([
+                hidden_run([
                     "curl.exe", "-fL", "--retry", "3",
                     f"https://huggingface.co/{repo}/resolve/{revision}/{file}",
                     "-o", str(temp),

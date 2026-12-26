@@ -10,6 +10,10 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import runpy
+_process_policy = runpy.run_path(str(Path(__file__).resolve().parents[2] / "process.py"))
+hidden_run = _process_policy["hidden_run"]
+
 import numpy as np
 import torch
 
@@ -28,7 +32,7 @@ def prompt_embedding(args):
         prompt = Path(work) / "prompt.txt"
         output = Path(work) / "prompt.f32"
         prompt.write_bytes(args.prompt.encode("utf-8"))
-        subprocess.run(
+        hidden_run(
             [args.encoder.resolve(strict=True), args.encoder_model.resolve(), prompt, output],
             check=True,
         )

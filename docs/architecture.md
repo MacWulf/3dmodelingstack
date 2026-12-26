@@ -22,6 +22,10 @@ The installable package is in `src/stack3d`. The server and CLI share local conf
 
 The MCP tool list is the executable API. `describe_capabilities` projects the same component and planning registries into a discoverable catalog; it neither installs nor executes anything. Optional `requirements` are normalized once, pinned with the project plan, and measured on the final GLB by the existing verifier. Manual review, queue completion and export use the same gate. A missing or failed measurement cannot be waived. Free-form briefs and independently selected registered adapters remain supported; no second workflow engine or duplicated catalog is introduced.
 
+## Native Windows background visibility
+
+All unattended runtime executable launches share the process policy in `process.py`: leaf probes have no console, and backend process trees inherit a hidden console so native child commands cannot flash a new visible window by default. Windows Task Scheduler still starts the queue and worker via pythonw. Headless Blender and Godot retain their normal arguments and logs. Standalone adapters load only the lightweight process policy without mixing external Python environments; the private CGAL/Comfy node receives the same file. User-opened previews and explicitly interactive tools are unaffected.
+
 ## Execution and recovery
 
 Character projects keep a plan, component fingerprints and numbered attempts in `workspace/projects`. A project lock serializes changes. A worker lock tracks liveness and a workspace compute lock limits heavy work. A worker runs one stage, records hashes and returns control for review. Reconciliation can mark an abandoned attempt failed and clean up its Windows task. It never retries generation automatically.

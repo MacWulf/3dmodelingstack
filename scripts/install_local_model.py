@@ -15,6 +15,7 @@ import venv
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/"src"))
 from stack3d.adapters.trellis2 import MODEL_FILES  # noqa: E402
+from stack3d.process import hidden_run  # noqa: E402
 
 COMFY_SHA = "f87f531462dd4dab331ee3ae66eeae4e21b73cd1"
 COMFY_URL = "https://github.com/Comfy-Org/ComfyUI.git"
@@ -23,7 +24,7 @@ ADAPTER = ROOT/"src"/"stack3d"/"adapters"/"trellis2.py"
 
 
 def call(*args, **kwargs):
-    return subprocess.run([str(x) for x in args], check=True, **kwargs)
+    return hidden_run([str(x) for x in args], check=True, **kwargs)
 
 
 def python_path(root):

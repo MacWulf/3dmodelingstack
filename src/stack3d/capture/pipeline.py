@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 import importlib.util
 from pathlib import Path
+
+from ..process import hidden_run
 import subprocess
 import sys
 import tempfile
@@ -58,7 +60,7 @@ def _select_models(root, cfg, groups, download):
 
 def execute(cmd, log, timeout):
     with log.open("wb") as stream:
-        result = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=stream,
+        result = hidden_run(cmd, stdin=subprocess.DEVNULL, stdout=stream,
                                 stderr=subprocess.STDOUT, timeout=timeout)
     if result.returncode:
         raise ValueError(f"See {log}: " + log.read_bytes()[-800:].decode(errors="replace"))
